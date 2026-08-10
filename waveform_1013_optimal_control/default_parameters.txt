@@ -1,0 +1,16 @@
+Steady_state_amp	0.38
+Steady_state_freq	105
+gaussian_plus_deexc_v10
+t_max	15.0
+amplitude	0.42
+f0	107.0
+f_cut	120.0
+f_deexc	105.0
+sigma	0.25
+t_center	1.25
+t_adjust	0.6
+t_delay	0.3
+t_deexcitation	30.0
+t_cut	0.5
+ratio_deexc	1.0
+t_ramp_deexc	0.0

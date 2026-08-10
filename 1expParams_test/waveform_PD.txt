@@ -1,0 +1,18 @@
+Steady_state_amp	0.002
+Steady_state_freq	110
+microwave_four_pulses_v2
+offset_phase	0.0
+t_max	5.0
+amplitude	1.5
+f0	80.0
+twait_one	0.0
+tpulse_one	0.5
+twait_two	0.2
+tpulse_two	0.0
+phase_two	0.5
+twait_three	0.2
+tpulse_three	0.0
+phase_three	0.5
+twait_four	0.2
+tpulse_four	0.0
+phase_four	0.5

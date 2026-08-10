@@ -1,0 +1,27 @@
+Steady_state_amp	0.32
+Steady_state_freq	30
+Hxy-Hxyz_n_cycles_adaptable_gaussian_pulses_spin_ex_ini_gaussian_read_gaussian_v6
+offset_phase	0.0
+t_max	4.0
+amplitude	0.894
+sigma	0.0168
+f0	170
+shift	0.0
+tau2	0.075
+tau3	0.075
+n	15
+phase_2	-0.25
+phase_3	0.25
+t1_duration_Hxy	0.0
+t2_duration_Hxy	0.0
+tpulse_ini1	0.0442
+phase_ini1	0.0
+delay_btwn_ini1_ini2	0.31
+delay_btwn_ini2_ini3	0.08
+tpulse_ini2	0.26
+phase_ini2	0.0
+ratio_ini1	0.79
+ratio_ini2	0.119
+phase_ini3	0.0
+phase_read	0.5
+tscan(ns)	300.0

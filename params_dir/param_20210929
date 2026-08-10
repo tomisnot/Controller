@@ -1,0 +1,18 @@
+Steady_state_amp	0.0
+Steady_state_freq	30
+
+offset_phase	0.0
+t_max	5.1
+amplitude	0.8
+f0	170
+twait_one	1.0
+tpulse_one	19.0
+twait_two	0.0
+tpulse_two	0.0
+phase_two	0.0
+twait_three	0.0
+tpulse_three	0.0
+phase_three	0.0
+twait_four	0.0
+tpulse_four	0.0
+phase_four	0.0

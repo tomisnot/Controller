@@ -1,0 +1,12 @@
+Schlag Box Digital	True	15
+Schlag Box Analog 1	False
+Schlag Box Analog 2	False
+Blue AWG	False
+Red AWG	False
+VSG	False
+SP AWG	False
+SP AWG DC	False
+PD AWG	False
+Addressing AWG	False
+Single addressing AWG	False
+Single addressing AWG 250MHz	False

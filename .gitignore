@@ -1,0 +1,4 @@
+waveform_dir/
+Calibrations/
+waveform_data/
+*.pyc

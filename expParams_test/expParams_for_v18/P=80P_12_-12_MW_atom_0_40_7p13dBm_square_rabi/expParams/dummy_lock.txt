@@ -1,0 +1,3 @@
+Schlag Box Digital	False
+Schlag Box Analog 1	False
+Schlag Box Analog 2	False

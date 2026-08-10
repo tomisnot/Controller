@@ -1,0 +1,19 @@
+Steady_state_amp	0.32
+Steady_state_freq	30
+
+t_max	2.2
+amplitude	1.2
+f0	170
+t_wait_1	0.0
+t_pulse_1	0.05
+phase_1	0.0
+t_wait_2	0.4
+t_rise	0.0001
+t_sweep	0.13
+t_fall	0.0001
+f0_sweep	104.0
+df_sweep	0
+amplitude_sweep	0.4
+t_wait_3(ns)	10000
+t_pulse_3	0.0
+phase_3	0.0

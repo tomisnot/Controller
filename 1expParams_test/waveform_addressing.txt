@@ -1,0 +1,16 @@
+Steady_state_amp	0.5
+Steady_state_freq	110
+addressing_four_pulses_ns_v3
+offset_phase	0.0
+t_max	10.0
+amplitude	0.9
+f0	110.0
+twait_one(ns)	440.0
+tpulse_one(ns)	480.0
+twait_two(ns)	0.0
+twait_two_offset(ns)	-230.0
+tpulse_two(ns)	430.0
+twait_three(ns)	0.0
+tpulse_three(ns)	0.0
+twait_four(ns)	0.0
+tpulse_four(ns)	0.0

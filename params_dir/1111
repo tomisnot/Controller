@@ -1,0 +1,20 @@
+Steady_state_amp	-10.0
+Steady_state_freq	100
+VSG_microwave_four_pulses_ns_Cheng
+carrier_phase	0
+f0(MHz)	100.0
+amplitude(dBm)	0
+Actual_Ext_Delay(us)	6
+t_max(us)	1
+twait_one(ns)	0
+phase_one(0-360)	0.0
+tpulse_one(ns)	50
+twait_two(ns)	50
+phase_two(0-360)	90
+tpulse_two(ns)	25
+twait_three(ns)	100
+phase_three(0-360)	180
+tpulse_three(ns)	50
+twait_four(ns)	100
+phase_four(0-360)	270
+tpulse_four(ns)	50

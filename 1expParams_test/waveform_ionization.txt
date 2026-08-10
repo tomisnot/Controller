@@ -1,0 +1,10 @@
+Steady_state_amp	0.002
+Steady_state_freq	110
+DC_pulses_v3
+offset_phase	0.25
+t_max	7.0
+amplitude	10
+twait_one(ns)	2500.0
+tpulse_one(ns)	0.0
+twait_two(ns)	0.0
+tpulse_two(ns)	0.0

@@ -1,0 +1,1801 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Oct 15 15:08:54 2021
+
+@author: CHADOQ
+
+A new version of the control software of Chadoq, containing:
+    - a Digital and Analog Controller (DAO Control) with the NI Card
+    - 2 Delay Generators
+    - a Pulse Controller (Schlag Box)
+    - the 2 AWG for the Rydberg excitation
+    - one AWG for the Rydberg addressing
+    - two AWG for the microwave excitations
+    - 1 AWG for the single Addressing AOM (optional)
+    - the Vector Signal Generator (VSG) (coded by Cheng Chen).
+
+In v9: a few bugs are solved, some improvements on the loading of parameters and on the Schlag Box.
+(by Bastien Gely and Gabriel Emperauger)
+"""
+
+import sys
+import os
+from PyQt4 import QtGui, QtCore
+import PyDAQmx
+import numpy as np
+import time
+
+import DAOControl
+import WindowDelayGenerator
+import WindowAddLoops6 as WindowAddLoops 
+import WindowAddInstruments6 as WindowAddInstruments
+import ThreadRunExperiment6 as ThreadRunExperiment
+import CountIterations
+import DialogExpName
+#import WindowAWG as WindowAWG
+import WindowAWG_with_Siglent as WindowAWG
+import AWG_AOM_Addressing as AWG_AOM_Addressing
+#import AWG_singleAddressing as AWG_singleAddressing
+import AWG_SP_MW as AWG_SP_MW
+import AWG_PD_MW as AWG_PD_MW
+import VSG_SMM100A_Widget as VSG_SMM100A_Widget
+import WindowSchlag
+
+import generalFunc
+import pandas as pd
+import platform
+if platform.system() == 'Windows':
+    import win32file
+    import win32con
+
+#Directory where the sequences are stored
+DIR_SEQUENCES = 'C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/Sequences'
+#Directory where the information (number of iterations, SuperLoop parameters) are stored
+#in the Exp Control computer, and where the Detektor program will look for them
+DIR_INFO_EXCHANGE = 'C:/Users/CHADOQ/Desktop/InfoExchange'
+CRAB_DIR = 'C:/Users/CHADOQ/Desktop/RedCRAB_Client_v1.1.3_CNRS/pulse_fom'
+
+
+def savefile2D(filename,data):
+    '''
+    Save the data list as
+        data[0][0]  data[0][1]   data[0][2] ...
+        data[1][0]  data[1][1]   data[1][2] ...
+
+     all tab-separated
+    '''
+    filename += '.txt'
+    with open(filename, 'w') as f :
+        for line in data :
+            msg = ''
+            firstWord = True
+            for word in line :
+                if firstWord :
+                    msg += str(word)
+                    firstWord = False
+                else :
+                    msg += '\t' + str(word)
+            msg += '\n'
+            f.write(msg)
+    f.close()
+        
+def loadfile2D(filename):
+    '''
+    Load the data which are in a 2D array in the file into a list
+    '''
+    filename += '.txt'
+    data_list = []
+    with open(filename,'r') as f:
+        #Get the datas
+        for line in f :
+            #strip() removes the \n, split('\t') return a list whose elements where separated by a \t
+            data_list.append(line.strip().split('\t'))
+    f.close()
+
+    return data_list
+    
+def loadfile1D(filename):
+    '''
+    Load the data which are in a 1D array in the file into a list
+    '''
+    filename += '.txt'
+    data_list = []
+    with open(filename,'r') as f:
+        line = f.readline()
+        data_list.append(line.split('\t'))
+    f.close()
+
+    return data_list
+
+def writeDigitalData (nlines, nsteps, time_instruction,invertchart,samp_per_step_table):
+    '''
+    Create a 1d-array to be send to the digital NI card.
+
+        [DIO A0_t0, DIO A0_t1, ... DIO A0_tf, DIO A1_t0, ..., DIO A1_tf, ..., DIO C7_tf]
+
+    Each time step correspond to 1 us. 
+    '''
+    #Create the 1d-lists
+    data=[]    
+
+    for line in range(nlines):
+        for step in range(nsteps):
+            #Get the invert boolean (=1 if the invert box is checked in GUI)
+            invert_bool = invertchart[0][line]
+            
+            #Get the digital booelan (=1 is the digital box is high = colored in GUI)
+            digital_bool = time_instruction[line+1][step]
+            
+            #Invert the logic if invert_bool=True=1
+            digital_bool = (digital_bool + invert_bool)%2      
+            
+            #Write the digital bool as many time as microsecond in the step
+            data += [digital_bool]*samp_per_step_table[step]
+        
+    return data
+    
+def writeAnalogData(nbChannelsAO, nbSteps, timeInstructionAO, samp_per_step_table):
+    '''
+    Create a 1d-array to be send to the analog NI card.
+
+        [AO0_t0, AO0_t1, ... AO0_tf, AO1_t0, ..., AO1_tf, ..., AO7_tf]
+
+    Each time step correspond to 2 us !
+    The rate of the analog card is half the one of the digital card
+    
+    For each channel :
+        a) We first create a dataIntermediate based on a 1us timebase (digital timebase)
+        b) Then take only half the values (the even index ones) to have a 2us timebase
+    '''
+    data = []   
+
+    for i in range(nbChannelsAO):
+        #a) first create the 1us timebase dataIntermediate line for one channel       
+        
+        for j in range(nbSteps):
+            #We have to distiguish two cases:
+            
+            # 1) The analog value has not changed compared to the previous step.
+            # The output is then constant
+            if timeInstructionAO[i][j]==timeInstructionAO[i][(j-1)%nbSteps]:#modulo nbSteps for the edge case j=0          
+                data+= [timeInstructionAO[i][j]]*samp_per_step_table[j]
+                
+            # 2) The value has changed, then the output evolves linearly from the previous
+            # value to the actual one.
+            else:                
+                for k in range(samp_per_step_table[j]):
+                    time = float(k) / float(samp_per_step_table[j])
+                    init_value = timeInstructionAO[i][(j-1)%nbSteps]
+                    final_value = timeInstructionAO[i][j]
+                    data += [init_value + (final_value-init_value)* time]
+        
+       
+    return data
+
+
+
+class AnaconThread(QtCore.QThread):   
+    value_signal = QtCore.pyqtSignal(str)
+    def __init__(self,parent):
+        QtCore.QThread.__init__(self)
+        #ExpControl window is the parent
+        self.parent = parent
+#        self.memory = '2.0'
+        self.filename = DIR_INFO_EXCHANGE + '/Done.dat'
+       
+    def __del__(self):
+        if self.f:
+            self.f.close()
+        self.wait()
+        
+    def run(self):
+        while self.parent.perform_AnaconThread == True :
+            time.sleep(0.5)
+            with open(self.filename,'r') as self.f:
+                for line in self.f :
+#                    print('OKThread')
+#                    print(line)
+                    line = line.strip().split('\t')
+                    value = line[0]
+#                    print(value)
+                    if int(value) == 1:
+#                        print('OKone')
+                        self.value_signal.emit(value)
+#                        self.memory = value
+        self.f.close()
+#        self.terminate()        
+
+
+#class CrabThread(QtCore.QThread):
+#    
+#    new_crab_signal = QtCore.pyqtSignal(str)
+#    def __init__(self,parent):
+#        QtCore.QThread.__init__(self)
+#        #ExpControl window is the parent
+#        self.parent = parent
+#        self.memory = '2.0'
+#       
+#    def __del__(self):
+#        self.wait()
+#        
+#    def run(self):
+#
+#        while self.parent.perform_CrabThread == True :
+#            data_list = []
+##            print('threadlaunch')
+#            time.sleep(0.5)
+#            with open(CRAB_DIR + '/pulse_1.txt','r') as f:
+##                print('OK open')
+#                for line in f :
+#                    data_list.append(line.strip().split('\t'))
+##                    print(line)
+#                    value = line[0]
+##                    print(value)
+#                if data_list != self.memory:
+#                    print('OK if')
+#                    print(data_list)
+#                    self.new_crab_signal.emit(value)
+#                    print('signal')
+#                    self.memory = data_list
+#                    print('memory')
+                        
+
+class CrabThread(QtCore.QThread):
+    '''
+    Monitors a chosen file for changes and returns a signal with the new text added to the file
+    '''
+    new_crab_signal = QtCore.pyqtSignal(str)
+    def __init__(self,parent):
+        QtCore.QThread.__init__(self)
+        self.file_to_watch = os.path.normpath(CRAB_DIR + '/pulse_1.txt')
+        self.path_to_watch = os.path.normpath(CRAB_DIR)
+        self.data_file = None
+        self.buffer=""
+        self.parent = parent
+
+    def __del__(self):
+        if self.data_file :
+            self.data_file.close()
+        self.wait()
+
+
+    def setting(self):
+        '''
+        self.path_to_watch : look at the current directory
+        file_to_watch : look for changes to a file
+        '''
+        FILE_LIST_DIRECTORY = 0x0001
+        self.hDir = win32file.CreateFile (
+          self.path_to_watch,
+          FILE_LIST_DIRECTORY,
+          win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
+          None,
+          win32con.OPEN_EXISTING,
+          win32con.FILE_FLAG_BACKUP_SEMANTICS,
+          None
+        )
+
+    def run(self):
+
+        self.setting()
+        self.is_running = True
+        
+
+        with open(self.file_to_watch, "r") as self.data_file:
+            # Throw away any existing log data
+            self.data_file.read()
+
+            #WE ENTER HERE OUR THREAD INFINITE LOOP
+            # Wait for new data and call ProcessNewData for each new chunk that's written
+            while self.is_running:
+                # Wait for a change to occur
+                results = win32file.ReadDirectoryChangesW(
+                  self.hDir,
+                  1024,
+                  False,
+                  win32con.FILE_NOTIFY_CHANGE_LAST_WRITE,
+                  None,
+                  None
+                 )
+
+                # For each change, check to see if it's updating the file we're interested in
+                for action, file in results:
+                  full_filename = os.path.normpath(os.path.join(self.path_to_watch, file))
+                  
+                  #if the updating file is the one we are watching
+                  #update the data 
+                  if full_filename == self.file_to_watch:
+                      value = 1
+                      self.new_crab_signal.emit(str(value))
+#                      try : 
+#                          changedText = self.data_file.read()
+#                          changedText = self.buffer + changedText
+#                      except : 
+#                          pass
+#                      self.buffer = ""
+#                      if changedText != "":
+#                         listText=changedText.splitlines(True)
+#                         for element in listText:
+#                             #send the data as soon as a full line has been received
+#                             if element[-1]=="\n":
+#                                 ### send signal to main thread that data was acquired
+#                                 self.emit( QtCore.SIGNAL('packetReceived(PyQt_PyObject)'), element[:-1])
+#                             else:
+#                                 self.buffer += element
+                         
+
+        self.data_file.close()
+        self.data_file = []
+        self.terminate()
+
+                        
+
+class ExpControl(QtGui.QWidget):
+    '''
+    Main Class of the GUI. It contents the save and load buttons,
+    the thread to run experiments, the counters for iterations and superLoops
+    and the ControlDAO class
+    '''
+    
+    #signal which is sent to the ExperimentThread to trigger a "stop clock"
+    #and know how long an experiment is
+    start_time_signal = QtCore.pyqtSignal(float)
+    
+        
+    def __init__(self) :
+        QtGui.QWidget.__init__(self)
+        #We define here some variables. Some of them will be modified in the 
+        #other parts of the program
+        self.AnaconFlag = False
+        self.perform_AnaconThread = False
+        self.Anacontek_thread = AnaconThread(self)
+        self.connect(self.Anacontek_thread,QtCore.SIGNAL("finished()"),self.AnaconDone)
+        self.Anacontek_thread.value_signal.connect(self.Anaconpretek)  
+        self.perform_CrabThread = False
+        self.Crab_thread = CrabThread(self)
+        self.connect(self.Crab_thread,QtCore.SIGNAL("finished()"),self.CrabDone)
+        self.Crab_thread.new_crab_signal.connect(self.Anacontek)
+        
+        self.nbChannelsDO = 24 #Number of Digital output channels (fixed)
+        self.nbSteps = 21 #Number of Steps
+        self.nbChannelsAO = 8 #Number of Analog output channels (fixed)
+        self.time_resolution = 1
+        
+        #Array containing the actions names operated by DO channnels
+        self.labelActionDOChart = np.asarray([["Action"]*self.nbChannelsDO],dtype = (np.str_,25))
+        
+        #Array containing the steps names
+        self.labelStepDAOChart = np.asarray([["Step"]*self.nbSteps],dtype = (np.str_,25))
+        
+        #The first row of this array contains the duration in µs of the steps
+        #The other rows (one for each DO Channel) contain the state (up or down,
+        #which is 1 or 0) of the DO Channel for each step 
+        self.timeInstructionDO = np.zeros((self.nbChannelsDO+1,self.nbSteps),dtype = int)
+        
+        #For each DO channel, if the value of this array is 1, the logic is inverted
+        #which means 1 in timeInstructionDO would correspond to the down state
+        self.invertDOChart = np.zeros((1,self.nbChannelsDO),dtype = int)
+        
+        #Array containing the actions names operated by AO channnels
+        self.labelActionAOChart = np.asarray([["Action"]*self.nbChannelsAO],dtype = (np.str_,25))
+        
+        #This array contains for each AO channel (rows) the output analog value
+        #for each step (columns)
+        self.timeInstructionAO = np.zeros((self.nbChannelsAO,self.nbSteps),dtype = float)
+        
+        #To check if any array has changed, to rewrite tasks on NI Cards if needed
+        # These memory arrays will be compared to the regular ones in the function
+        # get_task_changes
+        self.nbSteps_memory = 0
+        self.duration_steps_memory = np.zeros((1,self.nbSteps), dtype = int)
+        self.digital_value_memory = np.zeros((self.nbChannelsDO,self.nbSteps), dtype = int)
+        self.analog_value_memory = np.zeros((self.nbChannelsAO,self.nbSteps), dtype = float)
+        self.inversion_memory = np.zeros((1,self.nbChannelsDO), dtype = int)
+        self.time_resolution_memory = self.time_resolution
+        
+        #==============================================================================
+        #  Loops
+        #==============================================================================
+        # variables linked to the SuperLoop operation
+        # paramSL is a list of lists, each list for one SuperLoop (possibility to do
+        # nested SuperLoops). One list contains eigth varaiables:
+        # 1) the key_parameter (a string to define which parameter changes)
+        # 2) the step index
+        # 3) the channel index
+        # 4) the scale (type = string)
+        # 5) the direction (unless the scale is "at will" hence the 5th is the list
+        #   of values taken by the parameter during its loop)
+        # 6) the start value
+        # 7) the step value
+        # 8) the number of steps
+        # paramSL is created in the AddLoopsWindow, while filling the GUI
+        self.paramSL = []
+        self.despacito_list = []
+        #list_params_SL is also a list of lists, each list for one SuperLoop
+        # one list contains five variables. 
+        # 1) the key_parameter
+        # 2) the step index
+        # 3) the channel index
+        # 4) the number of steps
+        # 5) the list of values the parameter is going to take during the loop.
+        # list_params_SL is created in the AddLoopsWindow, function create_list_params_SL
+        self.list_params_SL = []
+        #SLUsed is a boolean to say if we are using SuperLoops or not
+        self.SLUsed = False
+        #SLPanelCreatedFlag is a boolean to know if the SLPanel (widget that counts 
+        #SL Iterations, from CountIterations.py) has been created (allow a better
+        # GUI management)
+        self.SLPanelCreatedFlag = 0
+        
+        #==============================================================================
+        #   Instruments
+        #==============================================================================
+        # variables linked to the use of instruments (Microwave Generator, EOM blue frequency etc.) 
+        # paramInstru is a list of list, each list for one instrument.
+        #Each list contains two parameters
+        # 1) the key_instrument, type = str, which describes the instrument controlled.
+        # 2) the frequency we want to set for the instrument. 
+        self.paramInstru = []
+        
+        
+        #==============================================================================
+        #   Delay Generator
+        #==============================================================================
+        
+        #FAUX!!!
+        # paramDG contains 32 elements, for each of the 16 channels of the Delay
+        # Generator, we have to precise the reference (even index) and the delay (odd index) 
+        self.paramDG = np.asarray([['0']*6]*8,dtype = (np.str_,25))    
+        
+        
+        self.creationThread()
+        self.creationInterface()
+        self.show()
+        
+        self.initialize_NIcards()
+#        self.open_latest_sequence()
+        
+    def creationThread(self):
+        '''
+        Thread : 
+        
+        the runningThread is the thread to perform experiments (set the instruments 
+        to the right values, change the experimental settings or rewrite the 
+        experimental sequence on the NI if needed at each SuperLoop Iterations..)
+        while the GUI is still active (not freezing)
+        
+        The running thread is counting each experimental Iterations and SL Iterations. To
+        update the value of the progress bar on the GUI, we cannot do it from the thread
+        that is why the thread is sending signals to the GUI to make it modify the
+        progress bars it contains. The signals are created in the thread (before the
+        __init__ method), and we connect them here with the GUI functions
+        '''
+        # creation of the thread
+        self.runningThread = ThreadRunExperiment.runExperimentThread(self)
+        
+        # signal to update the GUI (change the values printed on the DAO Control board)
+        self.runningThread.updateGUISignal.connect(self.updateInterface)
+        
+        # signal to manage the progress bars
+        self.runningThread.updateCompteurSLSignal.connect(self.updateCompteurSL)
+        self.runningThread.resetCompteurSLSignal.connect(self.resetCompteurSL)
+        self.runningThread.completeCompteurSLSignal.connect(self.completeCompteurSL)
+        self.runningThread.resetCompteurIterationsSignal.connect(self.resetCompteurIterations)
+        self.runningThread.updateCompteurIterationsSignal.connect(self.updateCompteurIterations)
+        
+        # signal for the end of the thread ()
+        self.connect(self.runningThread,QtCore.SIGNAL("finished()"),self.done)
+
+    def creationInterface(self):
+        self.setWindowTitle("Experiment Control HW")
+                
+        self.layout = QtGui.QVBoxLayout(self)
+        self.layout.setObjectName("layoutExpControl")
+        
+        self.sublayout = QtGui.QHBoxLayout()
+        self.sublayout.addStretch()
+
+        #==============================================================================
+        #        Anacontek control
+        #==============================================================================
+        
+        
+        subsublayout0=QtGui.QVBoxLayout()
+        self.ACTcheck = QtGui.QCheckBox('Enable Anacontek')
+        self.AnaconloopButton = QtGui.QPushButton("Enter loop",self)
+
+        self.AnaconloopButton.clicked.connect(self.AnaconLoop)
+        
+        subsublayout0.addWidget(self.ACTcheck)
+        subsublayout0.addWidget(self.AnaconloopButton)
+
+        self.sublayout.addLayout(subsublayout0)
+        self.sublayout.addStretch()       
+        #==============================================================================
+        #        Save / Load button
+        #==============================================================================
+        subsublayout1=QtGui.QVBoxLayout()
+        
+        #Save and Load Buttons
+        self.saveButton= QtGui.QPushButton("Save",self)
+        self.loadButton = QtGui.QPushButton("Load",self)
+        self.loadallButton = QtGui.QPushButton("Load all",self)
+        #the load_and_save_label is updated to indicate the name of the
+        # saved\loaded sequence
+        self.loadandsavelabel = QtGui.QLabel(self)
+        self.loadandsavelabel.setAlignment(QtCore.Qt.AlignCenter)
+        
+        self.saveButton.clicked.connect(self.saveSequence)
+        self.loadButton.clicked.connect(self.select_load_sequence)
+        self.loadallButton.clicked.connect(self.loadall_sequence)
+        
+        subsubsublayout1 = QtGui.QHBoxLayout()        
+        subsubsublayout1.addWidget(self.saveButton)
+        subsubsublayout1.addWidget(self.loadButton)
+        subsublayout1.addLayout(subsubsublayout1)
+        subsublayout1.addWidget(self.loadallButton)
+        subsublayout1.addWidget(self.loadandsavelabel)
+
+        self.sublayout.addLayout(subsublayout1)
+        self.sublayout.addStretch()
+        
+        #==============================================================================
+        # Write / Start / Stop / Counters
+        #==============================================================================
+        #Here we create the three buttons to perform experiments:
+        #The write button writes sequences on the card
+        # The start button launches the experimental thread
+        # The stop button stops the thread
+        subsublayout2 = QtGui.QVBoxLayout()
+        
+        self.writeButton = QtGui.QPushButton("Write",self) 
+        self.startButton = QtGui.QPushButton("Start",self)
+        #If the sequence is not written on cards, we cannot start the experiment!
+        #So the button is not yet available
+        self.startButton.setEnabled(False)
+        self.stopButton = QtGui.QPushButton("Stop",self)
+        # If the sequence did not start, we cannot stop it!
+        self.stopButton.setEnabled(False)
+        
+        
+        subsublayout2bis = QtGui.QVBoxLayout()
+        self.OKrestartButton = QtGui.QPushButton("OK loops \n + \n Stop \n + \n Write",self)
+        
+        
+        subsublayout3 = QtGui.QVBoxLayout()
+        self.saveExpButton = QtGui.QPushButton("Save Exp Seq.",self)
+        
+        subsublayout4 = QtGui.QHBoxLayout()
+        
+        self.time_resolution_label = QtGui.QLabel("Time resolution (us)")
+        self.time_resolution_LE = QtGui.QLineEdit(str(self.time_resolution))
+        
+      
+
+        self.controlIterations = CountIterations.IterationsControl(self)
+        
+        self.writeButton.clicked.connect(self.writeSequence)
+        self.startButton.clicked.connect(self.runExperiment)
+        self.stopButton.clicked.connect(self.stopExperiment)
+        self.OKrestartButton.clicked.connect(self.restartExperiment)
+        self.saveExpButton.clicked.connect(self.saveExpSequence)
+        
+        subsublayout2.addWidget(self.writeButton)        
+        subsublayout2.addWidget(self.startButton)
+        subsublayout2.addWidget(self.stopButton)
+        self.sublayout.addLayout(subsublayout2)
+        self.sublayout.addStretch()
+        subsublayout2bis.addWidget(self.OKrestartButton) 
+        self.sublayout.addLayout(subsublayout2bis)
+        self.sublayout.addStretch()
+        subsublayout3.addWidget(self.saveExpButton)
+        self.sublayout.addLayout(subsublayout3)
+        self.sublayout.addStretch()
+        subsublayout4.addWidget(self.time_resolution_label)
+        subsublayout4.addWidget(self.time_resolution_LE)
+        self.sublayout.addLayout(subsublayout4)
+        self.sublayout.addStretch()
+        self.sublayout.addWidget(self.controlIterations)
+        self.sublayout.addStretch()
+         
+        
+        
+        
+        
+        #==============================================================================
+        # Tabs 
+        #==============================================================================
+        self.tabs = QtGui.QTabWidget()                
+        
+        self.tab_DAOcontrol = QtGui.QWidget()
+        self.tab_DelayGenerator = QtGui.QWidget()
+        self.tab_Instruments = QtGui.QWidget()
+        self.tab_Loops = QtGui.QWidget()
+        self.tab_AWG = QtGui.QWidget()
+        self.tab_Schlag = QtGui.QWidget()
+ 		
+        self.tabs.addTab(self.tab_DAOcontrol,"DAO Control")
+        self.tabs.addTab(self.tab_DelayGenerator,"Delay Generator")
+        self.tabs.addTab(self.tab_Instruments,"Instruments")
+        self.tabs.addTab(self.tab_Loops,"Loops")
+        self.tabs.addTab(self.tab_AWG,"AWG")
+        self.tabs.addTab(self.tab_Schlag,"Schlag Box")
+        
+        self.initTab_DAOcontrol()
+        self.initTab_DelayGenerator()
+        self.initTab_Instruments()
+        self.initTab_Loops()
+        self.initTab_AWG()
+        self.initTab_Schlag()
+        
+        self.layout.addLayout(self.sublayout)        
+        self.layout.addWidget(self.tabs)
+        
+        
+        self.setLayout(self.layout)
+                
+    def initTab_DAOcontrol(self):
+        '''
+        Create the Digital and Analog Control panel
+        '''
+        self.controlDAO=DAOControl.ControlDAO(
+            parent = self,
+            labelActionDOChart = self.labelActionDOChart,
+            labelStepDAOChart = self.labelStepDAOChart,
+            timeInstructionDO = self.timeInstructionDO,
+            invertDOChart = self.invertDOChart,
+            labelActionAOChart = self.labelActionAOChart,
+            timeInstructionAO = self.timeInstructionAO,
+            nbChannelsAO = self.nbChannelsAO,
+            nbChannelsDO = self.nbChannelsDO,
+            nbSteps = self.nbSteps,
+            tab = self.tab_DAOcontrol
+            )
+                
+    def initTab_Instruments(self):
+        '''
+        Create the instrument panel 
+        '''
+        self.addInstrumentsWindow = WindowAddInstruments.AddInstrumentsWindow(
+            parent = self,
+            tab = self.tab_Instruments
+            )
+        #this signal creates the list paramInstru for the ExpControl window
+        self.addInstrumentsWindow.setInstruParamSignal.connect(self.createParamInstru)
+    
+    def initTab_Loops(self):
+        '''
+        Create the loops panel
+        '''
+        self.addLoopsWindow = WindowAddLoops.AddLoopsWindow(
+            parent = self,
+            tab = self.tab_Loops
+            )
+        #this signal creates the lists paramSL and list_params_SL for the ExpControl window,
+        #and the SL progressBars in the GUI
+        self.addLoopsWindow.setSLParamSignal.connect(self.createSLPanel)
+        
+        #this signal allows to erase the SL porgressBars if there were any
+        self.addLoopsWindow.eraseSLSignal.connect(self.eraseSLPanel)     
+    
+    def initTab_DelayGenerator(self):
+        '''
+        Create the delay generator panel
+        '''
+        self.delayGeneratorWindow = WindowDelayGenerator.DelayGenratorWindow(
+            parent = self,
+            tab = self.tab_DelayGenerator
+            )
+            
+        #this signal creates the list paramDG for the ExpControl window
+        self.delayGeneratorWindow.editParamDGSignal.connect(self.getParamDG)
+        
+        
+    def initTab_AWG(self):
+        '''
+        Create AWG panel
+        '''
+        self.awgWindow = WindowAWG.AWG_window(
+        parent = self,
+        tab = self.tab_AWG
+        )
+        
+        # OPEN THE WINDOW FOR THE ADDRESSING AWG
+        self.awgWindow_addressing = AWG_AOM_Addressing.AWG_window()
+        
+                # OPEN THE WINDOW FOR THE singleAddressing AWG
+#        self.awgWindow_singleAddressing = AWG_singleAddressing.AWG_window()
+
+        # OPEN THE WINDOW FOR THE SP AWG
+        self.awgWindow_SP = AWG_SP_MW.AWG_window()
+
+        # OPEN THE WINDOW FOR THE PD AWG
+        self.awgWindow_PD = AWG_PD_MW.AWG_window()
+        
+        # OPEN THE WINDOW FOR THE VSG_SMM100A
+        self.awgWindow_VSG = VSG_SMM100A_Widget.AWG_window()
+
+        
+        
+        
+    def initTab_Schlag(self):
+        '''
+        Create AWG panel
+        '''
+        self.schlagWindow = WindowSchlag.Schlag_window(
+        parent = self,
+        tab = self.tab_Schlag
+        ) 
+   
+    def getParamDG(self):
+        """
+        creates the list paramDG for the ExpControl window
+        """
+        self.paramDG = self.delayGeneratorWindow.paramDG
+        
+    def createParamInstru(self):
+        """
+        creates the list paramInstru for the ExpControl window
+        """
+        self.paramInstru = self.addInstrumentsWindow.paramInstru
+        
+    def createSLPanel(self):
+        """
+        1) creates the lists paramSL and list_params_SL for the ExpControl window
+        2) creates the SL progressBars in the GUI
+        """
+        
+        #1) creates the lists paramSL and list_params_SL for the ExpControl window
+        self.paramSL =self.addLoopsWindow.paramSL
+        self.list_params_SL = self.addLoopsWindow.list_params_SL
+        self.despacito_list = self.addLoopsWindow.despacito_list
+        
+        #2) creates the SL progressBars in the GUI (SLPanel)
+        # SLPanel is created in CountIterations, from the data in list_params_SL
+        
+        self.SLUsed = True
+        self.nbLoops = len(self.list_params_SL)
+        
+        # We have to know before adding the SLPanel in the GUI if there was one previously
+        if self.SLPanelCreatedFlag == 0:
+            self.SLPanelCreatedFlag = 1
+            self.SLPanel = CountIterations.IterationsSL(self)
+            self.sublayout.addWidget(self.SLPanel)
+        else:
+            self.sublayout.removeWidget(self.SLPanel)
+            self.SLPanel.hide()
+            self.SLPanel = CountIterations.IterationsSL(self)
+            self.sublayout.addWidget(self.SLPanel)
+            
+    def eraseSLPanel (self):
+        """
+        erases the lists and SL porgressBars if there were any
+        """
+        self.paramSL = []
+        self.list_params_SL = []
+        self.SLUsed = False
+        if self.SLPanelCreatedFlag == 1:
+            self.sublayout.removeWidget(self.SLPanel)
+            self.SLPanel.hide()
+            self.SLPanelCreatedFlag = 0
+            
+    def select_load_sequence(self):
+        """
+        To know in which directory we have to load the different files that define a sequence,
+        we use a QFileDialog. Be careful, you have to select a folder and not a file!
+        """
+        #dirname is DIR_SEQUENCE+/folder_name
+        self.dirname = QtGui.QFileDialog.getExistingDirectory(self, 'Load Sequence',DIR_SEQUENCES)
+        self.loadSequence()
+
+    def saveSequenceAuto(self):
+        '''
+        Allows to save the sequence (in the format of several files) in a folder.
+        You may want to create a new folder if you want to save the sequence with
+        a new name. If you choose an existing folder, the sequence will be stored under the name of the 
+        folder, and the sequence previously stored under that name will be erased!!
+        '''
+        savefile2D(self.dirname+"\\labelActionDOChart",self.controlDAO.labelActionDOChart)
+        savefile2D(self.dirname+"\\labelStepDAOChart",self.controlDAO.labelStepDAOChart)
+        savefile2D(self.dirname+"\\timeInstructionDO",self.controlDAO.timeInstructionDO)
+        savefile2D(self.dirname+"\\nbSteps",np.array([[self.controlDAO.nbSteps]]))
+        savefile2D(self.dirname+"\\invertDOChart",self.controlDAO.invertDOChart)
+        savefile2D(self.dirname+"\\labelActionAOChart",self.controlDAO.labelActionAOChart)
+        savefile2D(self.dirname+"\\timeInstructionAO",self.controlDAO.timeInstructionAO)
+        savefile2D(self.dirname+"\\nbIterations",np.array([[self.controlIterations.nbIterations]]))
+        savefile2D(self.dirname+"\\paramDG",np.array(self.paramDG))
+        savefile2D(self.dirname+"\\paramInstru",self.paramInstru)
+        if self.SLUsed:
+            savefile2D(self.dirname+"\\paramSL",self.paramSL)
+        # As dirname is DIR_SEQUENCE+/folder_name, the folder_name (which is the sequence
+        # name) is dirname[len(DIR_SEQUENCES)+1:]
+            
+        self.dirnameforAWG = self.dirname + "\\waveform1.txt"
+        self.awgWindow.AWG_window_1.save_params_auto()
+        self.dirnameforAWG = self.dirname + "\\waveform2.txt"
+        self.awgWindow.AWG_window_2.save_params_auto()        
+#        self.dirnameforAWG = self.dirname + "\\waveform3.txt"
+#        self.awgWindow.AWG_window_3.save_params_auto()   
+        self.dirnameforSchlag = self.dirname + "\\schlagBox.txt"
+        self.schlagWindow.digital_control.save_gui_values()
+        
+        # SAVE THE WAVEFORM OF THE ADDRESSING AWG
+        self.dirnameforAWG = self.dirname + "\\waveform_addressing.txt"
+        self.awgWindow_addressing.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+        
+#        # SAVE THE WAVEFORM OF THE singleADDRESSING AWG
+#        self.dirnameforAWG = self.dirname + "\\waveform_singleAddressing.txt"
+#        self.awgWindow_singleAddressing.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+        
+        # SAVE THE WAVEFORM OF THE SP AWG
+        self.dirnameforAWG = self.dirname + "\\waveform_SP.txt"
+        self.awgWindow_SP.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+
+        # SAVE THE WAVEFORM OF THE PD AWG
+        self.dirnameforAWG = self.dirname + "\\waveform_PD.txt"
+        self.awgWindow_PD.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+        
+        # SAVE THE WAVEFORM OF THE VSG
+        self.dirnameforAWG = self.dirname + "\\waveform_VSG.txt"
+        self.awgWindow_VSG.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+
+
+        
+    def saveSequence(self):
+        '''
+        Allows to save the sequence (in the format of several files) in a folder.
+        You may want to create a new folder if you want to save the sequence with
+        a new name. If you choose an existing folder, the sequence will be stored under the name of the 
+        folder, and the sequence previously stored under that name will be erased!!
+        '''
+        dirname_ini = self.dirname # remember the initial dirname to be able to change it back at the end of saveSequence
+        
+        self.dirname = QtGui.QFileDialog.getExistingDirectory(self, 'Save Sequence',DIR_SEQUENCES)
+        savefile2D(self.dirname+"/labelActionDOChart",self.controlDAO.labelActionDOChart)
+        savefile2D(self.dirname+"/labelStepDAOChart",self.controlDAO.labelStepDAOChart)
+        savefile2D(self.dirname+"/timeInstructionDO",self.controlDAO.timeInstructionDO)
+        savefile2D(self.dirname+"/nbSteps",np.array([[self.controlDAO.nbSteps]]))
+        savefile2D(self.dirname+"/invertDOChart",self.controlDAO.invertDOChart)
+        savefile2D(self.dirname+"/labelActionAOChart",self.controlDAO.labelActionAOChart)
+        savefile2D(self.dirname+"/timeInstructionAO",self.controlDAO.timeInstructionAO)
+        savefile2D(self.dirname+"/nbIterations",np.array([[self.controlIterations.nbIterations]]))
+        savefile2D(self.dirname+"/paramDG",np.array(self.paramDG))
+        savefile2D(self.dirname+"/paramInstru",self.paramInstru)
+        if self.SLUsed:
+            savefile2D(self.dirname+"/paramSL",self.paramSL)
+        # As dirname is DIR_SEQUENCE+/folder_name, the folder_name (which is the sequence
+        # name) is dirname[len(DIR_SEQUENCES)+1:]
+        self.loadandsavelabel.setText("Sequence saved as: "+self.dirname[len(DIR_SEQUENCES)+1:])
+            
+        self.dirnameforAWG = self.dirname + "\\waveform1.txt"
+        self.awgWindow.AWG_window_1.save_params_auto()
+        self.dirnameforAWG = self.dirname + "\\waveform2.txt"
+        self.awgWindow.AWG_window_2.save_params_auto()        
+#        self.dirnameforAWG = self.dirname + "\\waveform3.txt"
+#        self.awgWindow.AWG_window_3.save_params_auto()   
+        self.dirnameforSchlag = self.dirname + "\\schlagBox.txt"
+        self.schlagWindow.digital_control.save_gui_values()
+        
+        # SAVE THE WAVEFORM OF THE ADDRESSING AWG
+        self.dirnameforAWG = self.dirname + "\\waveform_addressing.txt"
+        self.awgWindow_addressing.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+        
+#        # SAVE THE WAVEFORM OF THE singleADDRESSING AWG
+#        self.dirnameforAWG = self.dirname + "\\waveform_singleAddressing.txt"
+#        self.awgWindow_singleAddressing.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+        
+        # SAVE THE WAVEFORM OF THE SP AWG
+        self.dirnameforAWG = self.dirname + "\\waveform_SP.txt"
+        self.awgWindow_SP.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+
+        # SAVE THE WAVEFORM OF THE PD AWG
+        self.dirnameforAWG = self.dirname + "\\waveform_PD.txt"
+        self.awgWindow_PD.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+        
+        # SAVE THE WAVEFORM OF THE VSG
+        self.dirnameforAWG = self.dirname + "\\waveform_VSG.txt"
+        self.awgWindow_VSG.AWG_window_1.save_params_auto_bis(self.dirnameforAWG)
+        
+        # back to the previous dirnames (in case some other changes are made after)
+        self.dirname = dirname_ini
+        self.dirnameforSchlag = self.dirname + "\\schlagBox.txt"
+        self.dirnameforAWG = self.dirname + "\\waveform_addressing.txt"
+
+
+    def loadSequence(self):
+        '''
+        Allows to load the sequence (we have to load in fact an entire folder)
+        This function then create the entire GUI with this new sequence
+        '''
+        
+        # 1) load the arrays stored in different files
+        self.labelActionDOChart = np.asarray(loadfile1D(self.dirname+"/labelActionDOChart"),dtype = (np.str_,25))
+        self.labelActionAOChart = np.asarray(loadfile1D(self.dirname+"/labelActionAOChart"),dtype = (np.str_,25))        
+        self.labelStepDAOChart = np.asarray(loadfile1D(self.dirname+"/labelStepDAOChart"),dtype = (np.str_,25))
+        self.timeInstructionDO = np.asarray(loadfile2D(self.dirname+"/timeInstructionDO"), dtype = int)
+        self.timeInstructionAO = np.asarray(loadfile2D(self.dirname+"/timeInstructionAO"), dtype = float)
+        self.invertDOChart = np.asarray(loadfile1D(self.dirname+"/invertDOChart"),dtype = int)
+        self.paramDG = np.asarray(loadfile2D(self.dirname+"/paramDG"),dtype = (np.str_,25))
+        
+        result = np.asarray(loadfile2D(self.dirname+"/nbSteps"), dtype = int)
+        self.nbSteps = result[0][0]
+        
+        result = np.asarray(loadfile2D(self.dirname+"/nbIterations"), dtype = int)
+        
+        # 2) update the total number of iterations (modify the progressBar)
+        self.controlIterations.nbIterations = result[0][0]
+        self.controlIterations.onChanged(str(self.controlIterations.nbIterations))
+        self.controlIterations.progressBarIterations.setValue(0)
+        
+        # 3) complete the last column of the Digital Outputs and Analog Outputs Panels
+        # The value in this colum must be the same as in the first column, and the
+        # duration of this last step must be such as the total duration of the sequence
+        # in us is a multiple of 4
+        self.complete_last_column()
+        # 4) We compare the new timeInstruction arrays and compare them to the previous ones.
+        # If there is any change, we modify the tasks written in the NI cards
+        self.get_task_changes()
+        # 5) Once we modified the tasks written on the NI Cards, we create memory arrays
+        # to know for next time if we have made any change in the tasks.
+        self.create_memory_tables()
+ 
+        self.loadandsavelabel.setText("Sequence loaded: "+self.dirname[len(DIR_SEQUENCES)+1:])
+
+        #Update the DAO control
+        self.controlDAO.updateCharts(
+            self.labelActionDOChart,
+            self.labelStepDAOChart,
+            self.timeInstructionDO,
+            self.invertDOChart,
+            self.labelActionAOChart,
+            self.timeInstructionAO,
+            self.nbChannelsAO,
+            self.nbChannelsDO,
+            self.nbSteps
+            )
+        
+        #Update the delay generator
+        self.delayGeneratorWindow.load_params_DG()
+        
+        #Update superloop and instruments only if in the loading sequence there
+        # are some information stored about Superloop and instruments
+        for file_name in os.listdir(self.dirname):
+            if file_name == "paramSL.txt":
+                self.SLUsed = True
+                self.paramSL = np.asarray(loadfile2D(self.dirname+"/paramSL"))
+                                
+                for j in range(len(self.paramSL)):
+                    if self.paramSL[j][3] == "at will":
+                        self.paramSL = loadfile2D(self.dirname+"/paramSL")
+#                       local_paramSL4 = self.paramSL[j][4][1:-1].split(",")
+#                       for i in range(len(local_paramSL4)):
+#                           local_paramSL4[i] = local_paramSL4[i].replace("'","")
+#                           local_paramSL4[i] = local_paramSL4[i].replace(" ","")
+                        local_paramSL4 = self.paramSL[j][4][2:-2].split("', '")
+                        self.paramSL[j][4] = local_paramSL4
+                
+#                if self.paramSL[0][3] == "at will":
+#                    self.paramSL = loadfile2D(self.dirname+"/paramSL")
+##                    local_paramSL4 = self.paramSL[0][4][1:-1].split(",")
+##                    for i in range(len(local_paramSL4)):
+##                        local_paramSL4[i] = local_paramSL4[i].replace("'","")
+##                        local_paramSL4[i] = local_paramSL4[i].replace(" ","")
+#                    local_paramSL4 = self.paramSL[0][4][2:-2].split("', '")
+#                    self.paramSL[0][4] = local_paramSL4
+                                
+                self.addLoopsWindow.create_SL_window()
+                
+            if file_name == "paramInstru.txt":
+                self.paramInstru = np.asarray(loadfile2D(self.dirname+"/paramInstru"))
+                self.addInstrumentsWindow.create_instru_window()
+
+
+    def loadall_sequence(self):
+        '''
+        load all the experimental parameters (DAO Control, Delay Generator, Instruments, Loops, Schlag Box, AWGs and VSG)
+        and update the values of the Schlag Box, the AWGs and the VSG.
+        
+        /!\ Still require a "Stop Write Start" after the loading in some cases (to be investigated).
+        '''
+        #Select save folder to load
+        self.dirname = QtGui.QFileDialog.getExistingDirectory(self, 'Load Sequence',DIR_SEQUENCES)    
+        self.dirname_local = self.dirname
+        
+        if self.dirname=="":
+            return
+        
+        #Load of 'DAO Control', 'Delay Generator' and 'Instruments' tabs parameters followed by write and start button
+        self.loadSequence()
+        self.addInstrumentsWindow.setInstruParam() #Button OK in Instruments tab
+        try:
+            self.writeSequence()
+        except:
+            pass
+        
+        try:        
+            self.runExperiment()
+        except:
+            pass          
+        
+        #Load in Schlag Box tab       
+        try:
+            self.schlagWindow.analog_control_1.load_params_with_file(self.dirname_local+"/waveform3.txt")#Analog output 0 
+        except:
+            pass
+        self.schlagWindow.analog_control_1.updateAWG()
+
+        try:
+            self.schlagWindow.analog_control_2.load_params(self.dirname_local+"/waveform3.txt")#Analog output 1
+        except:
+            pass
+        self.schlagWindow.analog_control_2.updateAWG()
+        
+
+        self.schlagWindow.digital_control.load_gui_values_with_file(self.dirname_local+"/schlagBox.txt")    #Digital Output  
+        self.schlagWindow.digital_control.write_values()
+               
+        
+        #Load in AWG tab and windows 
+        self.awgWindow.AWG_window_1.load_params_with_file(self.dirname_local+"/waveform1.txt")
+        self.awgWindow.AWG_window_1.updateAWG()
+        self.awgWindow.AWG_window_2.load_params_with_file(self.dirname_local+"/waveform2.txt")
+        self.awgWindow.AWG_window_2.updateAWG()
+        
+        self.awgWindow_addressing.AWG_window_1.load_params_with_file(self.dirname_local+"/waveform_addressing.txt")
+        self.awgWindow_addressing.AWG_window_1.updateAWG()
+        
+        self.awgWindow_SP.AWG_window_1.load_params_with_file(self.dirname_local+"/waveform_SP.txt")
+        self.awgWindow_SP.AWG_window_1.updateAWG()
+        
+        self.awgWindow_PD.AWG_window_1.load_params_with_file(self.dirname_local+"/waveform_PD.txt")
+        self.awgWindow_PD.AWG_window_1.updateAWG()
+        
+        self.awgWindow_VSG.AWG_window_1.load_params_with_file(self.dirname_local+"/waveform_VSG.txt")
+        self.awgWindow_VSG.AWG_window_1.updateAWG()
+        
+        
+
+
+
+    def open_latest_sequence(self):
+        """
+        Load the latest sequence
+        """        
+        # 1) We first find the latest sequence in the DIR_SEQUENCES directory
+        search_dir = os.path.join(DIR_SEQUENCES)
+        max_mtime = 0
+        for dir_seq_name,subdirs,files in os.walk(search_dir):
+            for fname in files:
+                full_name = os.path.join(dir_seq_name,fname)
+                mtime     = os.stat(full_name).st_mtime
+                if (mtime > max_mtime):
+                    max_mtime = mtime
+                    max_dir   = dir_seq_name
+                   
+        self.dirname = max_dir
+        
+        # 2) dirname is the folder to load
+        if self.dirname:
+            print('Loading : ',self.dirname)
+            self.loadSequence()
+            
+    def initialize_NIcards(self):
+        """
+        At the beginning of teh sequence, we initialized the tasks on the NI cards
+        We use the task object from the module PyDAQmx.
+        
+        For each task, we define some channels, and configure the trigger
+        We have 24 Digital Outputs, but we can only join 16 within the same task.
+        So taskDO1 corresponds to the first 16 DO channels, taskDO2 to the 8 following,
+        and taskAO for the 8 Analogic Outputs channels.
+        
+        Dev1 is the NI card for digital outputs pci 6534. The port0 contains the 8 A outputs,
+        port1 the 8 B outputs and port2 the 8 C outputs. Within the ports there are 8 lines,
+        which are 8 DO Channels.
+        
+        Dev3 is the NI card for analogic outputs pci 6713.
+        """
+        
+        #First task
+        self.taskDO1 = PyDAQmx.Task()
+        # to create the DO Channels, we have to precise in which device there are. 
+        # /Dev1/port0/line0:7 are the 8 channels in the A port of pci 6534.
+        # the constant DAQmx_Val_ChanPerLine means we encode in timeInstructions
+        # all the digital values for all the time steps channel by channel,
+        # and not all the digital values for all the channels time step by time step.
+        self.taskDO1.CreateDOChan('/Dev1/port0/line0:7',"",PyDAQmx.DAQmx_Val_ChanPerLine)
+        self.taskDO1.CreateDOChan('/Dev1/port1/line0:7',"",PyDAQmx.DAQmx_Val_ChanPerLine)
+        # The trigger has to be sent on the PFI6 port of the NI card
+        # the constant DAQmx_Val_Rising means the sequence will be trigged on
+        # the rising edge of the triggering signal
+        self.taskDO1.CfgDigEdgeStartTrig('/Dev1/PFI6',PyDAQmx.DAQmx_Val_Rising)
+        
+        # Second task
+        self.taskDO2 = PyDAQmx.Task()
+        self.taskDO2.CreateDOChan('/Dev1/port2/line0:7',"",PyDAQmx.DAQmx_Val_ChanPerLine)
+        self.taskDO2.CfgDigEdgeStartTrig('/Dev1/PFI7',PyDAQmx.DAQmx_Val_Rising)
+        
+        # Third task
+        self.taskAO = PyDAQmx.Task()
+        # to create the AO Channels, we precise in which device these channels are.
+        # We also precise the minimum and maximum values of the outputs (-10 and 10 here).
+        # the constant DAQmx_Val_Volts means the unit is Volt.
+        self.taskAO.CreateAOVoltageChan('/Dev3/ao0:7',"",-10.,10.,PyDAQmx.DAQmx_Val_Volts,None)
+        # The trigger has to be sent on the PFI0 prot af the anaolgic card PCI 6713
+        self.taskAO.CfgDigEdgeStartTrig('/Dev3/PFI0',PyDAQmx.DAQmx_Val_Rising)   
+        
+    def configure_timing_tasks (self):
+        """
+        Once the total duration of the sequence is set, we have to configure it on the NI cards.
+        We have to tell how many samples correspond to the sequence for one channel (in the 
+        CfgSampClkTiming function) and the total number of samples for all the channels in
+        teh CfgOutputBuffer function.
+        Check on the NI website the definitions of the DAQmx functions used  
+        """
+        self.durationSequence = self.sampPerSeqDO * self.time_resolution #Duration of a sequence in µs
+        # We inform the user on the GUI about the duration of the sequence (in ms)
+        self.controlIterations.durationSeqLabel.setText("Duration of one cycle: "+str(self.durationSequence/1000)+" ms")
+        
+        self.rateDO = int(np.rint(1000000/self.time_resolution))  #sample rate in MHz for Digital Outputs
+        print(self.sampPerSeqDO) #Number of samples per sequence
+        # to know the total number of samples for all of the channels for each task
+        # we multiply sampPerSeqDO by the number of DO channels. There are 16 channels
+        # for taskDO1 and 8 for taskDO2
+        self.totSampPerSeqDO1 = int(16*self.sampPerSeqDO)
+        self.totSampPerSeqDO2 = int(8*self.sampPerSeqDO)
+        
+        # In CfgSampClkTiming, we precise:
+        # 1) the source for the sampling clock, here default value ""
+        # 2) the number of samples per second, here 1000000 corresponding to 1 MHz (rateDO)
+        # 3) the activeEdge, here Rising
+        # 4) the sample mode, here DAQmx_Val_FiniteSamps, means we know the finite number of samples
+        # we have to write for one channel for one sequence
+        # 5) The number of samples for one channel, which is sampPerSeqDO
+        # In CfgOutputBuffer, we precise the total number of samples for all the channels
+        self.taskDO1.CfgSampClkTiming("",self.rateDO,PyDAQmx.DAQmx_Val_Rising,PyDAQmx.DAQmx_Val_FiniteSamps,self.sampPerSeqDO)
+        self.taskDO1.CfgOutputBuffer(self.totSampPerSeqDO1)
+        self.taskDO2.CfgSampClkTiming("",self.rateDO,PyDAQmx.DAQmx_Val_Rising,PyDAQmx.DAQmx_Val_FiniteSamps,self.sampPerSeqDO)
+        self.taskDO2.CfgOutputBuffer(self.totSampPerSeqDO2)
+        
+        self.rateAO = int(np.rint(500000/self.time_resolution))  #sample rate in MHz for Analogic Outputs
+        # For the AO channels, we write a value for each 2us, so we have to distinguish
+        # between two cases, as a function of the parity of durationSequence                
+     
+        # to know the total number of samples for all the channels for taskAO
+        # we multiply sampPerSeqAO by the number of AO channels.
+        self.totSampPerSeqAO = self.nbChannelsAO*self.sampPerSeqAO
+        
+        # be careful, here, the number of samples per second is 500000, as rateAO is 500 kHz
+        self.taskAO.CfgSampClkTiming("",self.rateAO,PyDAQmx.DAQmx_Val_Rising,PyDAQmx.DAQmx_Val_FiniteSamps,self.sampPerSeqAO)
+        self.taskAO.CfgOutputBuffer(self.totSampPerSeqAO)
+        
+    def configure_digital_value (self):
+        """
+        From the information written in the GUI, we create a data nparray
+        that will be written on the NI Card.        
+        """
+        # 1) Create a data array from the information on the GUI (DO Panel and invertDO).
+        # Shape of this data array: 
+        # [DIO A0_t0, DIO A0_t1, ... DIO A0_tf, DIO A1_t0, ..., DIO A1_tf, ..., DIO C7_tf]
+        # There are sampPerSeqDO elements from DIO A0_t0 to DIO A0_tf 
+        self.dataDO = writeDigitalData(self.nbChannelsDO, self.nbSteps, self.timeInstructionDO, self.invertDOChart,self.sample_per_step_table_DO)
+        # We have to split the dataDO into two parts, one for the first 16 DO channels, 
+        # for taskDO1, and the other part for the other 8 DO channels for taskDO2
+        self.dataDO1 = np.asarray(self.dataDO[:16*self.sampPerSeqDO],dtype = np.uint8)
+        self.dataDO2 = np.asarray(self.dataDO[16*self.sampPerSeqDO:],dtype = np.uint8)
+        
+        # 2) write the data array on the NI card.
+        # In the WriteDigitalLines function, we have to precise:
+        # a) number of samples per channel, which is sampPerSeqDO here
+        # b) autoStart bool, here it is 0 because the card is triggered
+        # c) the timeout, maximum time you can wait until the data is written on the card, here 10 seconds.
+        # d) the dataLayout, here DAQmx_Val_GroupByChannel, which means we write all the digital values for
+        # one channel time step by time step (non interleaved mode)
+        # e) the array to write on the card
+        # the two last values have to be None
+        self.taskDO1.WriteDigitalLines(self.sampPerSeqDO,0,10.0,PyDAQmx.DAQmx_Val_GroupByChannel,self.dataDO1,None,None)
+        self.taskDO2.WriteDigitalLines(self.sampPerSeqDO,0,10.0,PyDAQmx.DAQmx_Val_GroupByChannel,self.dataDO2,None,None)
+       
+    def configure_analog_value (self):
+        """
+        From the information written in the GUI, we create a data nparray
+        that will be written on the NI Card.  
+        Same logic as in configure_digital_value
+        """
+        self.dataAO = writeAnalogData(self.nbChannelsAO,self.nbSteps,self.timeInstructionAO,self.sample_per_step_table_AO)
+        self.dataAO1 = np.asarray(self.dataAO,dtype = np.float64)
+        self.taskAO.WriteAnalogF64(self.sampPerSeqAO,0,-1.,PyDAQmx.DAQmx_Val_GroupByChannel,self.dataAO1,None,None)
+
+    def create_memory_tables(self):
+        """
+        We store here on some memory variables the values of the different arrays
+        we use to configure the tasks on the NI cards. This way, we will know
+        the next time we want to write the sequence on the cards what has changed, not 
+        to have to reconfigure completely the cards (which can take some time, about 1s,
+        for nothing if there was no change in the sequence)
+        """
+        self.nbSteps_memory = self.nbSteps
+        self.time_resolution_memory = self.time_resolution
+        
+        self.duration_steps_memory = np.zeros((1,self.nbSteps), dtype = int)
+        for j in range(self.nbSteps):
+            self.duration_steps_memory[0][j] = self.timeInstructionDO[0][j] 
+            
+        self.digital_value_memory = np.zeros((self.nbChannelsDO,self.nbSteps), dtype = int)
+        for i in range(self.nbChannelsDO):
+            for j in range(self.nbSteps):
+                self.digital_value_memory[i][j] = self.timeInstructionDO[i+1][j]
+                
+                
+        self.analog_value_memory = np.zeros((self.nbChannelsAO,self.nbSteps), dtype = float)
+        for i in range(self.nbChannelsAO):
+            for j in range(self.nbSteps):
+                self.analog_value_memory[i][j] = self.timeInstructionAO[i][j]
+                
+        self.inversion_memory = np.zeros((1,self.nbChannelsDO), dtype = int)
+        for i in range(self.nbChannelsDO):
+            self.inversion_memory[0][i] = self.invertDOChart[0][i]        
+
+    def writeSequence (self):
+        """
+        Once we configure the sequence as we want with the GUI we:
+        1) Initialize all counting variables and progress bars to 0
+        2) Share the information of the sequence with the Detektor program
+        3) Get the information in the GUI (controlDAO variables) to the ExpControl main window
+        4) Complete last column
+        5) Get changes in the tasks to write the new sequence in the NI cards if needed
+        6) create the memory tables
+        """
+        
+        # 1) Initialize all counting variables and progress bars to 0
+        self.controlIterations.compteurIterations=0
+        self.controlIterations.progressBarIterations.setValue(self.controlIterations.compteurIterations)
+
+        # initialize the SL counting variables if they exist (boolean SLPanelCreatedFlag)
+        if self.SLPanelCreatedFlag==1:
+            for i in range(len(self.paramSL)):
+                self.SLPanel.compteurSL[i] = 0
+                self.SLPanel.progressBarSL[i].setValue(self.SLPanel.compteurSL[i])
+                self.SLPanel.progress_SL_label[i].setText(str(self.SLPanel.compteurSL[i])+"/"+str(self.list_params_SL[i][3]))
+
+#        TO DO: We want to define the name of the experiment from the CondeTrol program
+#        instead of from the Detektor program
+#        self.appear_dialog_exp_name()
+        
+        # 2) Share the information of the sequence with the Detektor program and save exp sequence to temporary folder
+        self.write_info_exchange()
+        self.saveExpSequence()        
+       
+        # 3) Get the information in the GUI (controlDAO variables) to the ExpControl main window
+        self.timeInstructionDO = self.controlDAO.timeInstructionDO
+        self.timeInstructionAO = self.controlDAO.timeInstructionAO
+        self.invertDOChart = self.controlDAO.invertDOChart
+        self.nbSteps = self.controlDAO.nbSteps
+        self.time_resolution = int(self.time_resolution_LE.text())
+        
+        # 4) Complete last column
+        self.complete_last_column()
+        # 5) Get changes in the tasks to write the new sequence in the NI cards if needed
+        self.get_task_changes()
+        # 6) create the memory tables
+        self.create_memory_tables()
+        
+        print("SL in use: "+str(self.SLUsed))
+
+        
+        self.startButton.setEnabled(True)
+        
+    def complete_last_column(self):
+        """
+        Complete the last column of the Digital Outputs and Analog Outputs Panels
+        1) The value in this colum must be the same as in the first column
+        2) the duration of this last step must be such as the total duration of the sequence
+           in us is a multiple of 4
+        """
+        
+        # 1) The value in this colum must be the same as in the first column
+        for i in range(self.nbChannelsDO):
+            if self.timeInstructionDO[i+1][self.nbSteps-1] != self.timeInstructionDO[i+1][0]:
+                self.timeInstructionDO[i+1][self.nbSteps-1] = self.timeInstructionDO[i+1][0]
+                
+        for i in range(self.nbChannelsAO):
+            if self.timeInstructionAO[i][self.nbSteps-1] != self.timeInstructionAO[i][0]:
+                self.timeInstructionAO[i][self.nbSteps-1] = self.timeInstructionAO[i][0]
+                
+                
+        # 2) the duration of this last step must be such as the number of samples in the sequence
+        #    in us is a multiple of 4  
+        self.sample_per_step_table_DO = []
+        self.sample_per_step_table_AO = []       
+        for duration in self.timeInstructionDO[0]:
+            self.sample_per_step_table_DO.append(duration//self.time_resolution)
+            self.sample_per_step_table_AO.append(duration//(2*self.time_resolution))
+            
+            
+            
+        self.sampPerSeqDO = sum(self.sample_per_step_table_DO)
+        self.sampPerSeqAO = sum(self.sample_per_step_table_AO)
+        self.sample_per_step_table_DO[self.nbSteps-1] += 4-self.sampPerSeqDO%4
+        self.sample_per_step_table_AO[self.nbSteps-1] += 2 - self.sampPerSeqAO%2
+        
+        self.sampPerSeqDO = sum(self.sample_per_step_table_DO)
+        self.sampPerSeqAO = sum(self.sample_per_step_table_AO)
+                
+    def get_task_changes(self):
+        """
+        As we don't want to reconfigure all the NI cards every time we write a sequence,
+        we compare our current configuring arrays to the ones we used before to write
+        the sequence (so called memory arrays).
+        As a function of the nature of the changes, we will have to reconfigure the cards
+        more deeply. We work with five configuring arrays:
+        a) the number of steps (we will have to reconfigure all the cards again if it has changed)
+        b) the duration step array (which is timeInstructionDO[0]). We will have
+           to reconfigure all the cards again if it has changed.
+        c) the digital values. We only have to rewrite the digital data if changed 
+        d) the invert_logic_array. We only have to rewrite the digital data if changed 
+        e) the analogical values. We only have to rewrite the analogical data if changed 
+        
+        In this function:
+        1) We compare the configuring arrays to the memory ones
+        2) We configure the cards if needed
+        """
+        
+        # 1) We compare the configuring arrays to the memory ones
+        # These five booleans allows to know if there was any change in the 
+        # five configuring arrays
+        self.nbSteps_changes_flag = False
+        self.duration_changes_flag = False
+        self.time_resolution_changes_flag = False
+        self.inversion_changes_flag = False
+        self.digital_changes_flag = False
+        self.analog_changes_flag = False
+        
+        if self.nbSteps != self.nbSteps_memory:
+            self.nbSteps_changes_flag = True
+            
+        if np.any(self.timeInstructionDO[0]!=self.duration_steps_memory):   
+            self.duration_changes_flag = True
+            
+        if self.time_resolution != self.time_resolution_memory:
+            self.time_resolution_changes_flag = True
+        
+        if np.any(self.timeInstructionDO[1:]!=self.digital_value_memory):
+            self.digital_changes_flag = True
+        
+        if np.any(self.invertDOChart != self.inversion_memory):
+            self.inversion_changes_flag = True            
+        
+        if np.any(self.timeInstructionAO != self.analog_value_memory):
+            self.analog_changes_flag = True
+            
+        print(self.nbSteps_changes_flag,self.duration_changes_flag,self.time_resolution_changes_flag,self.digital_changes_flag,self.inversion_changes_flag,self.analog_changes_flag)
+            
+        # 2) We configure the cards if needed
+        # case a) or b)    
+        if self.nbSteps_changes_flag or self.duration_changes_flag or self.time_resolution_changes_flag:
+            self.configure_timing_tasks()
+            self.configure_digital_value()
+            self.configure_analog_value()
+            print("Changement total")
+        else:
+            # case c) or d)
+            if self.digital_changes_flag or self.inversion_changes_flag:
+                self.configure_digital_value()
+                print("Changement digital")
+            # case e)
+            if self.analog_changes_flag:
+                self.configure_analog_value()
+                print("Changement analogique")
+    
+    def appear_dialog_exp_name(self):
+        """
+        Not in use for now
+        It will be for choosing the name of the experiment from this program.
+        """
+        self.dialog_window = DialogExpName.Dialog_window(self)
+        self.list_exp_names = []
+        if self.dialog_window.accepted:
+            self.list_exp_names.append(self.dialog_window.exp_name_LE.text())
+#            if self.SLUsed:
+#                for lineEdit in self.dialog_window.list_name_LE:
+#                    self.list_exp_names.append(lineEdit.text())
+            
+            print(self.list_exp_names)
+            self.dirname = self.dialog_window.experimentDirectory + '\\expParams'
+            if not os.path.exists(self.dirname):
+                os.makedirs(self.dirname)
+            self.saveSequenceAuto()
+            
+    def write_info_exchange(self):
+        """
+        Share info with Detektor program. 
+        We have to tell it (line by line):
+        1) the total number of iterations (controlIterations.nbIterations)
+        2) the nb of nested SuperLoops
+        3) the nb of SuperLoop iterations for each nested SuperLoop
+        4) all the values the parameter on which we are doing a SuperLoop will have
+        (one line per SuperLoop)
+        
+        If we are not doing any SuperLoop, the nb of nested SuperLoop is 0
+        and the nb of SuperLoop iterations is 1
+        """
+        with open(DIR_INFO_EXCHANGE+'/InfoCounter1.dat','w') as f:
+#            share the Name of the experiment (not in use for now)
+#            f.write('Name of experiment'+'\t'+str(self.list_exp_names[0])+'\n')
+            # 1) the total number of iterations (controlIterations.nbIterations)
+            f.write('Accumulations'+'\t'+str(self.controlIterations.nbIterations)+'\n')
+            
+            # if we are doing some SuperLoop
+            if self.SLUsed:
+                
+                # 2) the nb of nested SuperLoops
+                self.nbLoops = len(self.list_params_SL)
+                f.write('Nb of Loops'+'\t'+str(self.nbLoops)+'\n')
+                
+                # 3) the nb of SuperLoop iterations for each nested SuperLoop
+                # which is list_params_SL[index_SuperLoop][3]
+                f.write('SuperLoop Iterations')
+                for i in range(self.nbLoops):                    
+                    f.write('\t'+str(self.list_params_SL[i][3]))
+                f.write('\n')
+                
+                # 4) all the values the parameter on which we are doing a SuperLoop will have
+                #    (one line per SuperLoop),
+                #    which is the list of values in list_params_SL[index_SuperLoop][4]
+                for i in range(self.nbLoops):
+#                    we want to precise a name of experiment for each nested SuperLoop
+#                    not in use for now
+#                    f.write('Parameter values SL'+str(i+1)+'\t'+str(self.list_exp_names[i+1]))
+                    f.write('Parameter values SL'+str(i+1))                    
+                    for values in self.list_params_SL[i][4]:                        
+                        f.write('\t'+str(values))
+                    f.write('\n')
+                
+            # if we are not doing any SuperLoop    
+            else:
+                f.write('Nb of Loops'+'\t'+str(0)+'\n')
+                f.write('SuperLoop Iterations'+'\t'+str(1)+'\n')
+                
+        f.close()
+
+    def runExperiment(self):
+        """
+        Once the start button is clicked, we launch the thread. It will be active
+        until all the experiments are performed (nbIterations experiments per SL iterations)
+        and while performMeasurement (boolean) is True. The boolean performMeasurment
+        is changed to False with the stopExperiment function, connected to the stopButton
+        """
+        self.writeButton.setEnabled(False)
+        self.stopButton.setEnabled(True)
+        self.startButton.setEnabled(False)
+        self.performMeasurement = True
+        self.startButton.setText("Running")
+
+        #we start the "stop clock" to know how log it takes to start the runExperiment thread
+        self.start_time = time.time()
+        self.runningThread.start()
+        self.start_time_signal.emit(self.start_time)
+        
+#    def saveExpSequence(self):
+#        self.appear_dialog_exp_name()
+    
+    #I am changing the saving protocol to make it automatic, if I can.
+
+    def restartExperiment(self):
+        
+        self.schlagWindow.digital_control.write_values() #Button Write Schlag        
+        self.addLoopsWindow.setSLParameters() #Button OK in Loops
+        self.addInstrumentsWindow.setInstruParam() #Button OK in Instruments tab
+        self.stopExperiment()#Button STOP
+        self.writeSequence() #Button WRITE
+        
+#        self.runExperiment() #Button START
+       
+     
+        
+
+    def saveExpSequence(self):
+#        self.dirname = 'C:/Users/CHADOQ/Dropbox/CHADOQ/Andor-python/Detektor/expParams'
+        self.dirname = 'S:/Control_exp/expParams'
+        
+        if not os.path.exists(self.dirname):
+            os.makedirs(self.dirname)
+        self.saveSequenceAuto()
+        
+        
+        
+    
+    def updateInterface(self,x):                                      # A travailler, il faut faire une update plus maligne
+        print("update interface a travailler")
+#        self.durationSequence = sum(self.timeInstructionDO[0])
+#        self.controlIterations.durationSeqLabel.setText("Duration of one cycle: "+str(self.durationSequence/1000)+" ms")
+#        self.layout.removeWidget(self.controlDAO)        
+#        self.controlDAO.hide()
+#        self.controlDAO=DAOControl.ControlDAO(self,self.labelActionDOChart,self.labelStepDAOChart,self.timeInstructionDO,self.invertDOChart,self.labelActionAOChart,self.timeInstructionAO,self.nbChannelsAO,self.nbChannelsDO,self.nbSteps)
+#        self.layout.addWidget(self.controlDAO)
+#        self.controlDAO.editPanel()
+
+    def uncontrolCondetrol(self):
+        filename = DIR_INFO_EXCHANGE + '/Done.dat'
+        print('control')
+        generalFunc.save(filename,[[2]], header = None)
+
+    def controlCondetrol(self):
+        filename = DIR_INFO_EXCHANGE + '/Done.dat'
+        print('control')
+        generalFunc.save(filename,[[1]], header = None)
+        
+    def controlDetektor(self):
+        filename = DIR_INFO_EXCHANGE + '/DoExperiment.dat'
+        print('control')
+        generalFunc.save(filename,[[1]], header = None)        
+        
+
+    def Anaconpretek(self):
+        anaconpath = DIR_INFO_EXCHANGE + '/anacondata/data.dat'
+        if self.writeButton.isEnabled() == True:
+            if os.path.exists(anaconpath):
+                print('launch FOM')
+                self.AnaconFOM()
+                self.AnaconDelete()
+#        self.AnaconFlag = True
+                
+    def Anacontek(self):
+        """
+        Main function of Anacontek, triggered by AnaconThread.
+        This function analyse the data experiment, wait for RedCrab, send the new pulses 
+        and launch a new experiment on Detektor.
+        """
+#        anaconpath = DIR_INFO_EXCHANGE + '/anacondata/data.dat'
+#        if self.writeButton.isEnabled() == True:
+#            if os.path.exists(anaconpath):
+#                print('launch FOM')
+#                self.AnaconFOM()
+#                self.AnaconDelete()
+#            while self.AnaconFlag == False:
+#                print('waitFlag')
+#                time.sleep(0.2)
+        if self.writeButton.isEnabled() == True:
+            self.AnaconPulse()
+            time.sleep(1.5)
+            self.writeSequence()
+            time.sleep(1.5)
+            self.runExperiment()
+            print('launched!')
+            if self.ACTcheck.isChecked():
+                self.controlDetektor()
+            self.uncontrolCondetrol()
+#            self.AnaconFlag = False
+
+
+    def AnaconLoop(self):
+        if self.ACTcheck.isChecked():
+            self.AnaconDelete()
+            self.AnaconLaunch()
+
+    def AnaconLaunch(self):
+        """
+        This function creates a Thread that look at Detektor and see when the experiment is finished to do an automatic re-trigger.
+        """
+        self.controlCondetrol()
+        self.perform_AnaconThread = True
+        self.perform_CrabThread = True
+        self.Anacontek_thread.start()
+        self.Crab_thread.start()
+        print('AnaconLaunch')
+
+        
+    def AnaconDone(self):
+        
+#        self.lock_from_ext_button.setEnabled(True)
+#        self.stop_lock_button.setEnabled(False)
+        self.Anacontek_thread.terminate()
+
+#    def AnaconCrab(self):
+#        print('DONE anacrab')
+#        self.AnaconFlag = True        
+
+
+        
+    def CrabDone(self):
+        
+#        self.lock_from_ext_button.setEnabled(True)
+#        self.stop_lock_button.setEnabled(False)
+        self.Crab_thread.terminate()
+        
+    def AnaconData(self):
+        """
+        This function is a sum up of the useful Analiza functions to create the booleans.
+        """
+        filename = DIR_INFO_EXCHANGE + '/anacondata/data.dat'
+        filepath = DIR_INFO_EXCHANGE + '/anacondata'
+
+#        with open(filename) as f:
+#            ncols = len(f.readline().split('\t'))
+#
+#        red=[i for i in range(1,ncols)]
+#        data = pd.read_csv(filename, header=None, delimiter = '\t',usecols = red)
+        data = np.loadtxt(filename, delimiter = '\t', usecols = (1,2,3,4,5))
+        self.data = data
+#        self.data = pd.DataFrame.as_matrix(data)
+#        f.close()
+        
+        self.initial_fluo  = data[:,2::5] - data[:,1::5]
+        self.assembled_fluo = data[:,3::5] - data[:,1::5]
+        self.recap_fluo = data[:,4::5] - data[:,1::5]  
+        
+        initial_bool = self.initial_fluo > 0
+        assembled_bool = self.assembled_fluo > 0
+        recapture_bool = self.recap_fluo > 0  
+        
+        self.initial_bool = initial_bool.astype(int)
+        self.assembled_bool = assembled_bool.astype(int)
+        self.recapture_bool = recapture_bool.astype(int)
+        self.x_column = self.data[:,0]
+        np.save(os.path.join(filepath, 'x_values.npy'), self.data[:,0])
+        np.save(os.path.join(filepath, 'initial_bool.npy'), self.initial_bool)
+        np.save(os.path.join(filepath, 'assembled_bool.npy'), self.assembled_bool)
+        np.save(os.path.join(filepath, 'recap_bools.npy'), self.recapture_bool)
+
+    def AnaconFOM(self):
+        """
+        This function creates and saves the FOM sent to RedCRAB.
+        """
+        
+        self.AnaconData()
+        self.FOM = self.calculate_mean_recapture(2,3)
+        print(self.FOM)
+        outfile1 = CRAB_DIR + '/fom/fom.txt'
+        outfile2 = CRAB_DIR + '/fom/std.txt'
+        generalFunc.save(outfile1,[[self.FOM[0]]], header = None)
+        generalFunc.save(outfile2,[[self.y_error[0]]], header = None)
+        print('FOM saved')
+
+    def AnaconDelete(self):
+        """
+        After creating the FOM, this function delete the file in order to let Detektor create another one.
+        """
+        anaconpath = DIR_INFO_EXCHANGE + '/anacondata/data.dat'
+        if os.path.exists(anaconpath):
+            os.remove(anaconpath)
+        
+    def AnaconPulse(self):
+        filename = DIR_INFO_EXCHANGE + '/UpdatePulse.dat'
+        generalFunc.save(filename,[[1]], header = None)
+        print('Pulse supdate')
+        
+    def calculate_mean_recapture(self, start=1, stop=2):
+        '''
+        Calculate the recapture probability averaged over all ROIs between two images.
+
+        Code for the images :
+            1 -> initial image
+            2 -> assembled image
+            3 -> recapture image
+        '''
+        if start == 1 :
+            start_bool = np.asarray(self.initial_bool).astype(float)
+        elif start == 2 :
+            start_bool = np.asarray(self.assembled_bool).astype(float)
+        elif start == 3 :
+            start_bool = np.asarray(self.recapture_bool).astype(float)
+
+        if stop == 1 :
+            stop_bool = np.asarray(self.initial_bool).astype(float)
+        elif stop == 2 :
+            stop_bool = np.asarray(self.assembled_bool).astype(float)
+        elif stop == 3:
+            stop_bool = np.asarray(self.recapture_bool).astype(float)
+
+        x_list= np.unique(self.x_column)
+        mean_list = np.zeros(len(x_list))
+        N_list = np.zeros(len(x_list))
+
+        for i, x in enumerate(x_list) :
+            indices = np.where(self.x_column ==x)
+            start_bool_i = start_bool[indices]
+            stop_bool_i = stop_bool[indices]
+            #For each atom, calculate the mean recapture and the number N of valid run (atoms is present in the fail image)
+            #by summing over all runs i such that self.x_column[i] = x.
+            number_atoms = len(start_bool[0])
+            mean_list[i] = 0
+            N_list[i] = 0
+            
+            for atom in range(number_atoms):
+                good_experiment = np.where(start_bool_i[:,atom])
+                N_list[i] += np.sum(start_bool_i[:,atom])
+                mean_list[i] += np.sum(stop_bool_i[good_experiment,atom])
+            
+            mean_list[i] *= 1./N_list[i]
+            
+        self.y_error = np.sqrt((mean_list * (1-mean_list)) / N_list)
+        self.x_data = x_list
+        self.number_of_points = N_list
+
+        return mean_list
+
+        
+        
+        
+    def updateCompteurSL(self,x):
+        """
+        In the thread, we have changed the value of the compteurSL (index x because we are
+        updating the x SuperLoop). Now we asked the GUI to update the value on
+        the progressBar
+        """
+        self.SLPanel.progressBarSL[x].setValue(self.SLPanel.compteurSL[x])
+        self.SLPanel.progress_SL_label[x].setText(str(self.SLPanel.compteurSL[x])+"/"+str(self.list_params_SL[x][3]))
+        
+    def resetCompteurSL(self,x):
+        """
+        In the thread, we have changed the value of the compteurSL (index x because we are
+        updating the x SuperLoop). Now we asked the GUI to update the value on
+        the progressBar
+        """
+        self.SLPanel.progressBarSL[x].setValue(self.SLPanel.compteurSL[x])
+        self.SLPanel.progress_SL_label[x].setText(str(self.SLPanel.compteurSL[x])+"/"+str(self.list_params_SL[x][3]))
+        
+    def completeCompteurSL(self):
+        """
+        At the end of the sequence, we make all the SLprogressBars complete
+        """
+        for i in range(len(self.paramSL)):
+            self.SLPanel.progressBarSL[i].setValue(self.list_params_SL[i][3])
+            self.SLPanel.progress_SL_label[i].setText(str(self.list_params_SL[i][3])+"/"+str(self.list_params_SL[i][3]))
+
+    def resetCompteurIterations(self):
+        """
+        In the thread, we have changed the value of the compteurIterations.
+        Now we asked the GUI to update the value on the progressBar
+        """
+        self.controlIterations.progressBarIterations.setValue(self.controlIterations.compteurIterations)
+        self.controlIterations.progress_iterations_label.setText(str(self.controlIterations.compteurIterations)+"/"+str(self.controlIterations.nbIterations))
+
+    def updateCompteurIterations(self):
+        """
+        In the thread, we have changed the value of the compteurIterations.
+        Now we asked the GUI to update the value on the progressBar
+        """
+        self.controlIterations.progressBarIterations.setValue(self.controlIterations.compteurIterations)
+        self.controlIterations.progress_iterations_label.setText(str(self.controlIterations.compteurIterations)+"/"+str(self.controlIterations.nbIterations))
+             
+    def stopExperiment(self):
+        """
+        The boolean performMeasurement is evaulated at each step in the runExperimentThread.
+        If it is False, the tread will go out its loop, and finish.
+        """
+        self.performMeasurement = False     
+        
+    def done(self):
+        """
+        Once the runExperimentThread is finished, we make the write and start buttons
+        clickable again 
+        """
+        self.startButton.setText("Start")
+        self.stopButton.setEnabled(False)
+        self.writeButton.setEnabled(True)
+        self.runningThread.terminate()
+            
+def main():        
+    
+    app=QtGui.QApplication(sys.argv)   
+
+    fen=ExpControl()
+    
+    try :
+        ret = app.exec_()
+    except Exception as err:
+        print('Error occurred',type(err))
+    finally :
+        #We have to clear the tasks when we close the program
+        #or we will have problems when we restart it (if the tasks are not cleared
+        #the program won't be able to create them again at the beginning) 
+        fen.taskDO1.ClearTask()
+        fen.taskDO2.ClearTask()
+        fen.taskAO.ClearTask()
+        print('It has been great to work with you guys')
+        print("Tasks cleared")
+    return ret
+
+if __name__ == '__main__':
+    main()

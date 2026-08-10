@@ -1,0 +1,20 @@
+Steady_state_amp	0.1
+Steady_state_freq	110
+addressing_pulse_expo_pulse_corrected_21042023_v3
+offset_phase	0.0
+t_max	10.0
+amplitude	0.9
+f0	110.0
+twait_one	0.4
+tpulse_one(ns)	400.0
+twait_two	0.0
+tau_expo	0.3
+t_cut(ns)	5000000.0
+t_cut_offset	0.0
+f0_cut	110.0
+twait_four(ns)	100.0
+tpulse_four	0.0
+amplitude_tpulse_four	0.364
+amplitude_1_pulse_unit_PD	0.364
+amplitude_expo_unit_PD	0.364
+V_PD_max	0.364

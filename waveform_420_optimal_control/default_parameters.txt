@@ -1,0 +1,10 @@
+Steady_state_amp	1.1
+Steady_state_freq	110
+gaussian_v2
+light_shift	0.0
+P0	2.0
+t_max	8.0
+amplitude	1.1
+f0	110.0
+sigma	0.28
+t_center	1.04
