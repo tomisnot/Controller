@@ -2746,14 +2746,18 @@ class ExpControl(QtWidgets.QWidget):
 
     def restartExperiment(self):
         self.stopExperiment()#Button STOP
-        self.schlagWindow.digital_control.write_values() #Button Write Schlag        
-        self.addLoopsWindow.setSLParameters() #Button OK in Loops
-        self.addInstrumentsWindow.setInstruParam() #Button OK in Instruments tab
+        if hasattr(self, 'schlagWindow') and self.schlagWindow is not None:
+            self.schlagWindow.digital_control.write_values() #Button Write Schlag        
+        if hasattr(self, 'addLoopsWindow') and self.addLoopsWindow is not None:
+            self.addLoopsWindow.setSLParameters() #Button OK in Loops
+        if hasattr(self, 'addInstrumentsWindow') and self.addInstrumentsWindow is not None:
+            self.addInstrumentsWindow.setInstruParam() #Button OK in Instruments tab
         self.writeSequence() #Button WRITE
         self.parent.processEvents() # refresh the whole windows
         
         #todo:
-        self.awgWindow_addressing.AWG_window_1.updateAWG()
+        if hasattr(self, 'awgWindow_addressing') and self.awgWindow_addressing is not None:
+            self.awgWindow_addressing.AWG_window_1.updateAWG()
         
         self.runExperiment() #Button START
 
