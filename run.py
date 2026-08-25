@@ -1,22 +1,18 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-run.py — 项目统一启动入口（带运行模式选择弹窗）
+run.py — 项目统一启动入口
 =================================================
-    python run.py
-        → 弹出小窗选择「模拟模式」或「正式模式」，自动以对应模式启动
-        → 点「取消」直接退出
+默认以「模拟模式」启动（无硬件，NI卡/仪器全部使用本地模拟器）。
 
-    PowerShell : $env:SIM_MODE='1'; python run.py   （跳过弹窗，直接模拟模式）
-    cmd        : set SIM_MODE=1 & python run.py     （同上）
-
-    模拟模式 = 无硬件，NI卡/仪器全部使用本地模拟器（开发/调试推荐）
-    正式模式 = 连接实验室真实设备（需 NI-DAQmx 驱动 + pyvisa + 仪器就绪）
+正式上线（接真机）时再切正式模式：
+    PowerShell : $env:SIM_MODE='0'; python run.py
+    cmd        : set SIM_MODE=0 & python run.py
 
 说明：
     - 本入口把项目根加入 sys.path 并注册所有分类目录（path_setup），
       然后以 __main__ 方式执行 main/ControlExp_v20.py。
-    - 弹窗选择后通过"重启自身"传递模式（独立进程，避免 QApplication 冲突）。
+    - 模拟模式 = SIM_MODE=1；正式模式 = SIM_MODE=0。
 """
 import os
 import sys
@@ -37,53 +33,26 @@ def _launch() -> None:
     try:
         runpy.run_path(_MAIN_ENTRY, run_name="__main__")
     except NotImplementedError as e:
-        # 常见情形：正式模式下 import PyDAQmx 加载了真实版
-        # （vendored PyDAQmx/ 包装器），而本机未装 NI-DAQmx 驱动。
+        # 正式模式且本机未装 NI-DAQmx 驱动时，真实 PyDAQmx 包装器会抛此异常
         if "niDAQmx" in str(e):
-            print("\n[run.py] 未检测到 NI-DAQmx 驱动。")
-            print("        若是在无硬件电脑上调试，请用模拟模式启动：")
-            print("            PowerShell : $env:SIM_MODE='1'; python run.py")
-            print("            cmd        : set SIM_MODE=1 & python run.py")
-            print("        真机模式需要先安装 NI-DAQmx 驱动与 pyvisa。")
+            print("\n[run.py] 当前为正式模式但未检测到 NI-DAQmx 驱动。")
+            print("        默认应使用模拟模式；若误设了 SIM_MODE=0，请去掉后重跑：")
+            print("            PowerShell : Remove-Item Env:SIM_MODE; python run.py")
             sys.exit(2)
         raise
 
 
-def _ask_mode() -> str:
-    """Qt 小弹窗：选择模拟/正式模式。返回 '1'（模拟）或 '0'（正式）。"""
+if __name__ == "__main__":
+    # 依赖预检：GUI 必需 PyQt5（模拟模式同样需要）
     try:
-        from PyQt5 import QtWidgets
+        import PyQt5  # noqa: F401
     except ModuleNotFoundError:
-        print("\n[run.py] 当前 Python 环境没有 PyQt5，无法弹出模式选择窗。")
-        print("        请用装有 PyQt5 的解释器运行（如本机 python310）：")
-        print("            D:\\python310\\python.exe run.py")
-        print("        或先设置 SIM_MODE 环境变量跳过弹窗：")
-        print("            PowerShell : $env:SIM_MODE='1'; python run.py")
+        print("\n[run.py] 当前 Python 环境缺少 PyQt5。")
+        print("        请用装有 PyQt5 的解释器运行，如：D:\\python310\\python.exe run.py")
         sys.exit(3)
 
-    app = QtWidgets.QApplication(sys.argv[:1])
-    box = QtWidgets.QMessageBox()
-    box.setWindowTitle("启动模式")
-    box.setText("请选择运行模式：\n\n"
-                "· 模拟模式 —— 无硬件，NI卡/仪器全部使用本地模拟器（推荐调试）\n"
-                "· 正式模式 —— 连接实验室真实设备")
-    btn_sim = box.addButton("模拟模式", QtWidgets.QMessageBox.AcceptRole)
-    btn_hw = box.addButton("正式模式", QtWidgets.QMessageBox.AcceptRole)
-    box.addButton(QtWidgets.QMessageBox.Cancel)  # 取消
-    box.exec_()
-    clicked = box.clickedButton()
-    if clicked is btn_sim:
-        return "1"
-    if clicked is btn_hw:
-        return "0"
-    sys.exit(0)  # 用户取消
+    # 运行模式：默认模拟（"1"）；仅当显式设置 SIM_MODE=0 时为正式模式
+    mode = os.environ.get("SIM_MODE", "1")
+    os.environ["SIM_MODE"] = "1" if mode != "0" else "0"
 
-
-if __name__ == "__main__":
-    # 已显式设置 SIM_MODE（1=模拟 / 0=正式）→ 跳过弹窗直接启动（脚本/命令行直通）
-    if os.environ.get("SIM_MODE", "") not in ("1", "0"):
-        mode = _ask_mode()
-        os.environ["SIM_MODE"] = mode
-        # 重启自身：让模式选择与主程序运行处于不同进程，避免两个 QApplication 冲突
-        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
     _launch()

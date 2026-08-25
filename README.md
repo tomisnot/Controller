@@ -121,25 +121,24 @@ Controller/                              项目根
 
 ## 启动方式
 
-### 最简单：直接运行（带模式选择弹窗）
+### 直接运行（默认模拟模式）
 
 ```bash
-python run.py
+D:\python310\python.exe run.py
 ```
 
-首次会弹出小窗让你选「模拟模式 / 正式模式」，选完自动启动。
-- 模拟模式：无硬件，NI卡/仪器全用本地模拟器（推荐开发调试）
-- 正式模式：连接实验室真实设备
-
-已设置 `SIM_MODE` 环境变量时跳过弹窗直接启动（适合脚本/命令行）：
+默认以**模拟模式**启动（无硬件，NI卡/仪器全用本地模拟器，推荐开发调试）。
+正式上线（接真机）时再切正式模式：
 
 ```bash
 # PowerShell
-$env:SIM_MODE='1'; python run.py        # 模拟模式
 $env:SIM_MODE='0'; python run.py        # 正式模式
+Remove-Item Env:SIM_MODE                # 恢复默认（模拟）
 # cmd
-set SIM_MODE=1 & python run.py
+set SIM_MODE=0 & python run.py
 ```
+
+> 环境要求：GUI 需要 PyQt5（本机在 python310 环境）。
 
 等价写法：`python main\ControlExp_v20.py`（需自行设置 SIM_MODE）。
 

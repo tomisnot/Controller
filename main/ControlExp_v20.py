@@ -47,7 +47,7 @@ from PyQt5.QtGui import QFont
 # line 10/12/16 三个 import 点（其他 50+ import pyvisa/serial 的
 # 模块因 v20 顶部注释未启用，无需覆盖）
 # ============================================================
-_SIM_MODE = os.environ.get("SIM_MODE", "0") == "1"
+_SIM_MODE = os.environ.get("SIM_MODE", "1") == "1"  # 默认模拟模式（上线时改回 "0" 或显式 SIM_MODE=0）
 if _SIM_MODE:
     from sim_bootstrap import enable_all
     enable_all(force=True)
