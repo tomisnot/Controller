@@ -655,6 +655,100 @@ class ExternalComPixelPerfect(QtCore.QThread):
 
 
 
+# =============================================================================
+# R30 Null Object 模式（紧急模拟模式 GUI 加固）
+# -----------------------------------------------------------------------------
+# 用户在 py310 下 SIM_MODE=1 打开主界面后点按钮连续撞崩
+# (`AttributeError: 'ExpControl' object has no attribute 'schlagWindow'` 等等)，
+# 因为 sim 模式注释了 initTab_Schlag/Loops/Instruments/AWG/Calibrations/VSG，
+# self.xxxWindow* 这 ~250 处引用大多数会 AttributeError。
+#
+# 队长已在 baf3ddd 给 restartExperiment 加 hasattr 守卫，**但全文件 250 处引用
+# 不可能逐个加守卫**。本处用 Null Object 模式一劳永逸：
+#   1) _NullWindow 任何属性/方法调用都安全 no-op
+#   2) ExpControl.__getattr__ 在 sim 模式下对白名单内的名字返回 _NullWindow
+#   3) L832-836 的 None 占位（runningThread / taskDO*/calibrationsWindow）
+#      保持不动——它们是"显式 None"且有 is not None 守卫，__getattr__ 不接管
+#   4) hasattr 语义变化：hasattr(self,'schlagWindow') 在 sim 模式返回 True
+#      → 队长热修的 hasattr 守卫会走"存在"分支 → 调 _NullWindow 方法 → no-op，
+#      与原意图（跳过）不同但同样安全
+# =============================================================================
+class _NullWindow:
+    """sim 模式占位：任何属性访问/方法调用都安全 no-op。"""
+
+    def __getattr__(self, name):  # noqa: D401  任何属性链
+        if name.startswith("_") and name not in ("__bool__", "__call__", "__iter__", "__len__"):
+            # dunder/单下划线属性抛 AttributeError，避免干扰 pickle / copy 等
+            raise AttributeError(name)
+        return _NullWindow()
+
+    def __call__(self, *a, **kw):  # 任何方法调用
+        return None
+
+    def __bool__(self):  # if window: 类守卫 → False
+        return False
+
+    def __iter__(self):  # for x in window: → 空迭代
+        return iter(())
+
+    def __len__(self):  # len(window) → 0
+        return 0
+
+    def __getitem__(self, key):  # window[0] → _NullWindow
+        return _NullWindow()
+
+    def __setitem__(self, key, value):  # window[0]=x → no-op
+        return None
+
+    def __contains__(self, item):  # x in window → False
+        return False
+
+    def __eq__(self, other):  # window == None → True（兼容 None 比较）
+        return other is None or isinstance(other, _NullWindow)
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):  # 可哈希（与 None 同 hash）
+        return hash(None)
+
+    def __repr__(self):
+        return "<_NullWindow (sim-mode placeholder)>"
+
+    def __str__(self):
+        return ""
+
+
+# sim 模式占位的属性白名单（被 __getattr__ 接管 → _NullWindow）
+_SIM_WINDOW_ATTRS = frozenset({
+    # initTab_* 注释掉的窗口（按报告 P1.1 配对注释，sim 模式不创建）
+    "schlagWindow",
+    "addLoopsWindow",
+    "addInstrumentsWindow",
+    "calibrationsWindow",
+    "awgWindow",
+    "awgWindow_addressing",
+    "awgWindow_ionization",
+    "awgWindow_PD",
+    "awgWindow_singleAddressing",
+    "awgWindow_singleAddressing_250MHz",
+    "awgWindow_SP",
+    "awgWindow_SP_DC",
+    "awgWindow_VSG",
+    "delayGeneratorWindow",
+    # 线程类（sim 模式不启动）
+    "Calibration_Thread",
+    # 下面这些在 L832-836 显式置 None（hasattr False），__getattr__ 不会触发；
+    # 为求稳健仍加进白名单——以防未来删占位行时 sim 模式不崩
+    "runningThread",
+    "taskDO1",
+    "taskDO2",
+    "taskAO",
+})
+
+_NULL = _NullWindow()  # 共享单例（无状态，安全）
+
+
 class ExpControl(QtWidgets.QWidget):
     '''
     Main Class of the GUI. It contents the save and load buttons,
@@ -666,12 +760,29 @@ class ExpControl(QtWidgets.QWidget):
     #and know how long an experiment is
     start_time_signal = QtCore.pyqtSignal(float)
     writeToDetektorSignal = QtCore.pyqtSignal(str)
-    writeToPixelPerfectSignal = QtCore.pyqtSignal(str)    
-    
+    writeToPixelPerfectSignal = QtCore.pyqtSignal(str)
+
+    def __getattr__(self, name):
+        """R30: sim 模式 Null Object 兜底（仅白名单内名字 → _NullWindow）。
+
+        - dunder 抛 AttributeError，避免干扰 pickle / copy / Qt 内部。
+        - 硬件模式（_SIM_MODE=False）按原行为抛 AttributeError。
+        - 白名单外的属性也抛 AttributeError（保持原有报错语义）。
+        - L832-836 显式置 None 的属性（runningThread/taskDO*/calibrationsWindow）
+          不走 __getattr__：__dict__ 直接命中 None，is not None 守卫照常工作。
+        """
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(name)
+        if _SIM_MODE and name in _SIM_WINDOW_ATTRS:
+            return _NULL
+        raise AttributeError(
+            f"{type(self).__name__!r} object has no attribute {name!r}"
+        )
+
     def __init__(self,parent) :
-        
+
         self.parent = parent
-        
+
         QtWidgets.QWidget.__init__(self)
         #We define here some variables. Some of them will be modified in the 
         #other parts of the program
@@ -827,13 +938,29 @@ class ExpControl(QtWidgets.QWidget):
         self.showMaximized()
         if not _SIM_MODE:
             self.initialize_NIcards()### TO COME BACK
-        # sim-mode 占位（让 hasattr 兜底永远成立）
+        # sim-mode 占位（R30：显式置 _NullWindow 而非 None，
+        # 避免 self.xxx.method() 在 init 占位 None 上 .method 崩溃。
+        # 原 L943-947 用 None 让 hasattr 兜底永远 False，但 .method() 仍崩。
+        # 改为 _NullWindow 后 hasattr 永远 True，.method() 走 Null Object 链
+        # 安全 no-op。注意：L2842 `if not _SIM_MODE and self.runningThread
+        # is not None` 在 sim 模式被 `not _SIM_MODE` 短路，安全性不受影响；
+        # L3116 finally 也有 `if not _SIM_MODE:` 守卫，亦安全。）
         if _SIM_MODE:
-            self.runningThread = None
-            self.taskDO1 = None
-            self.taskDO2 = None
-            self.taskAO = None
-            self.calibrationsWindow = None
+            self.runningThread = _NULL
+            self.taskDO1 = _NULL
+            self.taskDO2 = _NULL
+            self.taskAO = _NULL
+            self.calibrationsWindow = _NULL
+            # R30: dirname 类路径属性也设占位——原代码 L948 注释了
+            # self.open_latest_sequence()，导致 sim 模式无 dirname，
+            # saveSequence/loadSequence/writeSequence 即崩。给个临时目录占位
+            # 让方法能继续走（与用户已点开目录的状态一致；smoke/真机均可
+            # 后续被真实 dirname 覆盖）。
+            import tempfile as _tf
+            _sim_tmpdir = _tf.mkdtemp(prefix="expcontrol_sim_")
+            self.dirname = _sim_tmpdir
+            self.dirnameforAWG = _sim_tmpdir
+            self.dirnameforCalib = _sim_tmpdir
 #        self.open_latest_sequence()
         
         
@@ -2739,7 +2866,10 @@ class ExpControl(QtWidgets.QWidget):
     def _sim_experiment_done(self):
         """sim-mode 专用：无 thread 跑循环，模拟'立即完成'实验。"""
         print("[SIM] Experiment simulated complete (no runningThread in sim mode)")
-        self.is_ready_signal.emit(False)
+        # R30: 原 self.is_ready_signal.emit(False) 是 typo（ExpControl 没有
+        # is_ready_signal 属性——那是 runningThread 的属性，sim 模式无 thread）。
+        # 改调真实存在的方法 is_ready_label_update(False)（L3117）。
+        self.is_ready_label_update(False)
         self.done()
 
         
