@@ -9,13 +9,20 @@ from PyQt5 import QtWidgets,QtCore
 import os
 import generalFunc
 
+# R8 P1.2: 硬编码值提到 gui.config（环境变量可覆盖）
+try:
+    from gui.config import DIR_INFO_EXCHANGE as _DIR_INFO_EXCHANGE_CFG, DIR_CALIBRATIONS as _DIR_CALIBRATIONS_CFG
+except Exception:  # pragma: no cover  兜底：保留原硬编码
+    _DIR_INFO_EXCHANGE_CFG = 'D:/Controller_Share/InfoExchange'
+    _DIR_CALIBRATIONS_CFG = "D:/Controller/Calibrations"
+
 # DIR_INFO_EXCHANGE = 'C:/Users/CHADOQ/Desktop/InfoExchange' # communication folder between Detektor and Condetrol
 # DIR_CALIBRATIONS = "C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/2020/Calibrations/"
 # DIR_INFO_EXCHANGE = 'D:/CondeTrol/CondeTrol_Desktop/InfoExchange' # communication folder between Detektor and Condetrol
 # DIR_CALIBRATIONS = "D:/CondeTrol/2020/Calibrations"
 #to do
-DIR_INFO_EXCHANGE = 'D:/Controller_Share/InfoExchange' 
-DIR_CALIBRATIONS = "D:/Controller/Calibrations"
+DIR_INFO_EXCHANGE = _DIR_INFO_EXCHANGE_CFG
+DIR_CALIBRATIONS = _DIR_CALIBRATIONS_CFG
 CHOOSE = "Choose calibration"
 
 class CalibrationWindow (QtWidgets.QWidget):

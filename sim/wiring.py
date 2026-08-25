@@ -42,7 +42,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from sim.scpi_engine import Engine, ScpiTCPServer
-from sim.scpi_devices import register_all_from_registry
+from sim.scpi_devices import register_all_from_registry, register_3d_electrode_devices
 
 
 # 防止重复 patch
@@ -255,6 +255,8 @@ def install(registry_path: Optional[str] = None,
         # 构造 Engine + 注册 15 仪器
         engine = Engine(waveform_root=waveform_root)
         register_all_from_registry(engine, registry)
+        # t22: 3D 电极 labels (V000~V111) 逐个注册进 Engine（labels 不走 register_all_from_registry）
+        register_3d_electrode_devices(engine)
 
         # 构造 visa 路由表
         visa_routes = _build_address_routes(registry)

@@ -20,6 +20,12 @@ from pulsestreamer import enums
 # from pulse_streamer_jrpc import PulseStreamer # import Pulse Streamer wrapper class
 from pulsestreamer import PulseStreamer, Sequence
 
+# R8 P1.2/P1.4: 仪器 IP 来自统一配置（环境变量可覆盖）
+try:
+    from gui.config import WINDOWSCHLAG_IP  # R8 引入
+except Exception:  # pragma: no cover  兜底：保持原硬编码
+    WINDOWSCHLAG_IP = "192.168.1.5"
+
 class Schlag_window(QtWidgets.QWidget):
     
     
@@ -32,16 +38,32 @@ class Schlag_window(QtWidgets.QWidget):
     def initUI(self):
         #AWG
         # self.ip_hostname='10.117.48.117'
-        self.ip_hostname='192.168.1.5' # the IP address of PulseStreamer
-        
-        self.pulser = PulseStreamer(self.ip_hostname)
-        respond = self.pulser.isStreaming()
-        
+        # R8 P1.2/P1.4: 从 gui.config 读取，模拟调试可设 WINDOWSCHLAG_IP=127.0.0.1
+        self.ip_hostname = WINDOWSCHLAG_IP  # the IP address of PulseStreamer
+        # R8 P1.4: 连接失败不崩，记日志/状态
+        try:
+            self.pulser = PulseStreamer(self.ip_hostname)
+            respond = self.pulser.isStreaming()
+            self.pulser_connected = True
+        except Exception as e:
+            print(f"[Schlag_window] WARNING: cannot connect to PulseStreamer at {self.ip_hostname}: {e}")
+            self.pulser = None
+            respond = None
+            self.pulser_connected = False
+        self.is_connected = self.pulser_connected  # 公开状态给外部查询
+
+        # R8 P1.4: 仅连接成功才设置 trigger 模式；不成功则跳过
+        if self.pulser is not None:
 #        setting the trigger mode
-        start = enums.TriggerStart.HARDWARE_RISING
-        # mode = Mode.NORMAL #retrigger enable
-        mode = enums.TriggerRearm.AUTO #retrigger enable
-        self.pulser.setTrigger(start=start, rearm=mode)
+            start = enums.TriggerStart.HARDWARE_RISING
+            # mode = Mode.NORMAL #retrigger enable
+            mode = enums.TriggerRearm.AUTO #retrigger enable
+            try:
+                self.pulser.setTrigger(start=start, rearm=mode)
+            except Exception as e:
+                print(f"[Schlag_window] WARNING: setTrigger failed: {e}")
+                self.pulser_connected = False
+                self.is_connected = False
 
         self.seq = Sequence()
 

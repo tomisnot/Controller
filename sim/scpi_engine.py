@@ -326,7 +326,9 @@ class Engine:
 # -----------------------------------------------------------------------------
 def parse_freq(s: str) -> float:
     """FREQ 100e6 / FREQ 100MHz / FREQ 100.0 都接受，返 Hz。"""
-    s = s.strip()
+    s = s.strip() if isinstance(s, str) else ""
+    if not s:
+        return 0.0  # R1 fix: 空输入/None 不抛 ValueError
     mul = 1.0
     for suffix, factor in [("GHz", 1e9), ("MHz", 1e6), ("kHz", 1e3),
                             ("GHz".lower(), 1e9), ("MHz".lower(), 1e6),
@@ -339,7 +341,10 @@ def parse_freq(s: str) -> float:
 
 
 def parse_voltage(s: str) -> float:
-    return float(s.strip())
+    s = s.strip() if isinstance(s, str) else ""
+    if not s:
+        return 0.0  # R1 fix: 空输入/None 不抛 ValueError
+    return float(s)
 
 
 def parse_int(s: str) -> int:

@@ -112,39 +112,201 @@ def keysight_awg_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
                          ActionKind.RECORD,
                          state_key=None,
                          parser=lambda m: {f"sweep_time_ch{m['ch']}": parse_voltage(m["val"])}),
-        # BB Arbitrary waveform（MW BB）
+        # ---------------------------------------------------------------------------
+        # BB Arbitrary waveform — 含通道号版本（t23：Sinolink SLVS44A / KSWVSG02）
+        # ---------------------------------------------------------------------------
+        # 通用原则：(?P<ch>\d+)? 匹配可选通道号；带通道的写 state_ch{ch}，无通道的写全局 state_key
+        # ---- WAVeform:SELect ----
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WAVeform:SELect\s+\"(?P<path>[^\"]+)\"$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_waveform_ch{m['ch']}": m["path"]}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:WAVeform:SELect\s+\"(?P<path>[^\"]+)\"$",
                          ActionKind.RECORD,
                          state_key="bb_waveform",
                          parser=lambda m: m["path"]),
+        # ---- TRIGger:SEQuence / :SLENgth / :SOURce ----
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:TRIGger:SEQuence\s+(?P<val>\w+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_seq_ch{m['ch']}": m["val"]}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:TRIGger:SEQuence\s+(?P<val>\w+)$",
                          ActionKind.RECORD,
                          state_key="bb_trig_seq",
                          parser=lambda m: m["val"]),
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:TRIGger:SLENgth\s+(?P<val>[-+0-9.eE]+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_slen_ch{m['ch']}": parse_int(m["val"])}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:TRIGger:SLENgth\s+(?P<val>[-+0-9.eE]+)$",
                          ActionKind.RECORD,
                          state_key="bb_trig_slen",
                          parser=lambda m: parse_int(m["val"])),
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:TRIGger:SOURce\s+(?P<val>\w+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_src_ch{m['ch']}": m["val"]}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:TRIGger:SOURce\s+(?P<val>\w+)$",
                          ActionKind.RECORD,
                          state_key="bb_trig_src",
                          parser=lambda m: m["val"]),
+        # ---- TRIGger:EXTernal:SYNChronize:OUTPut / DELay / INHibit ----
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:TRIGger:EXTernal:SYNChronize:OUTPut\s+(?P<val>ON|OFF|1|0)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_sync_out_ch{m['ch']}": m["val"] in ("ON", "1")}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:TRIGger:EXTernal:SYNChronize:OUTPut\s+(?P<val>ON|OFF|1|0)$",
                          ActionKind.RECORD,
                          state_key="bb_trig_sync_out",
                          parser=lambda m: m["val"] in ("ON", "1")),
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:TRIGger:EXTernal:DELay\s+(?P<val>[-+0-9.eE]+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_ext_delay_ch{m['ch']}": parse_voltage(m["val"])}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:TRIGger:EXTernal:DELay\s+(?P<val>[-+0-9.eE]+)$",
                          ActionKind.RECORD,
                          state_key="bb_trig_ext_delay",
                          parser=lambda m: parse_voltage(m["val"])),
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:TRIGger:EXTernal:INHibit\s+(?P<val>[-+0-9.eE]+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_ext_inhibit_ch{m['ch']}": parse_voltage(m["val"])}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:TRIGger:EXTernal:INHibit\s+(?P<val>[-+0-9.eE]+)$",
                          ActionKind.RECORD,
                          state_key="bb_trig_ext_inhibit",
                          parser=lambda m: parse_voltage(m["val"])),
+        # ---- STATe ----
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:STATe\s+(?P<val>ON|OFF|1|0)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_state_ch{m['ch']}": m["val"] in ("ON", "1")}),
         PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:STATe\s+(?P<val>ON|OFF|1|0)$",
                          ActionKind.RECORD,
                          state_key="bb_state",
                          parser=lambda m: m["val"] in ("ON", "1")),
+        # ---------------------------------------------------------------------------
+        # t23：新增 Sinolink SLVS44A WSEGment 命令（带通道号）
+        # ---------------------------------------------------------------------------
+        # OFILe — 加载 binary list（.bin）到 arbitrary buffer
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:CONFigure:OFILe\s+(?P<path>.+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_wseg_file_ch{m['ch']}": m["path"].strip()}),
+        # WSEGment:STATe — 片段使能
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:STATe\s+(?P<val>ON|OFF|1|0)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_wseg_state_ch{m['ch']}": m["val"] in ("ON", "1")}),
+        # WSEGment:CONfigure:NEW — 创建新片段
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:CONFigure:NEW\s+(?P<path>.+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_wseg_new_ch{m['ch']}": m["path"].strip()}),
+        # WSEGment:CONfigure:SEGMent:APPend — 追加波形片段
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:CONFigure:SEGMent:APPend\s+(?P<path>.+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_wseg_append_ch{m['ch']}": m["path"].strip()}),
+        # WSEGment:CONfigure:FS <idx>,<freq> — 设定片段时钟频率
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:CONFigure:FS\s+(?P<idx>\d+)\s*,\s*(?P<freq>[-+0-9.eE]+)(?:kHz|Hz|Mhz|GHz)?$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_wseg_fs_ch{m['ch']}_seg{m['idx']}": parse_freq(m["freq"]) if not m["freq"].endswith(("MHz","GHz","kHz","Hz")) else parse_freq(m["freq"] + "Hz")} if not any(c.isalpha() for c in m["freq"]) else {f"bb_wseg_fs_ch{m['ch']}_seg{m['idx']}": parse_freq(m["freq"])}),
+        # WSEGment:CONfigure:LEVel:MODEUNCH — 电平模式未定义（信息性）
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:CONFigure:LEVel:MODEUNCH$",
+                         ActionKind.LOG,
+                         state_key="bb_wseg_level_mode"),
+        # WSEGment:TRIGger:SMODe SAME — 触发模式相同
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:TRIGger:SMODe\s+(?P<mode>\w+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_wseg_trig_mode_ch{m['ch']}": m["mode"]}),
+        # WSEGment:NEXT: <n> — 选择第 n 个片段
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:NEXT:\s+(?P<n>\d+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_wseg_next_ch{m['ch']}": int(m["n"])}),
+        # WSEGment:NEXT:SOURce NSEGM — 下一段源
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARBitrary:WSEGment:NEXT:SOURce\s+\w+$",
+                         ActionKind.LOG,
+                         state_key="bb_wseg_next_src"),
+        # POFFset <phase> — 相位偏移（Sinolink SLVS44A 专有）
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:POFFset\s+(?P<phase>[-+0-9.eE]+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_poffset_ch{m['ch']}": float(m["phase"])}),
+        # POFFset,<phase>（逗号分隔无空格）
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:POFFset,\s*(?P<phase>[-+0-9.eE]+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_poffset_ch{m['ch']}": float(m["phase"])}),
+        # BB SWITCH — 带通道号版
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:SWITCH\s+(?P<val>ON|OFF|1|0|True|False)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_switch_ch{m['ch']}": m["val"] in ("ON", "1", "True")}),
+        # BB SWITCH — 无通道号全局版
+        PatternSpec.make(r"^:?SOUR(?:ce)?:BB:SWITCH\s+(?P<val>ON|OFF|1|0|True|False)$",
+                         ActionKind.RECORD,
+                         state_key="bb_switch",
+                         parser=lambda m: m["val"] in ("ON", "1", "True")),
+        # ---------------------------------------------------------------------------
+        # t23：新增 KSWVSG02 ARB 短写命令（带通道号）
+        # ---------------------------------------------------------------------------
+        # ARB:SWITCH — KSWVSG02 用 ARB 而非 ARBitrary
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARB:SWITCH\s+(?P<val>ON|OFF|1|0|True|False)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_arp_switch_ch{m['ch']}": m["val"] in ("ON", "1", "True")}),
+        # ARB:TYPE — 波形类型
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARB:TYPE\s+(?P<type>\w+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_arp_type_ch{m['ch']}": m["type"]}),
+        # ARB:SINgle:FILE — 单次文件路径
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARB:SINgle:FILE\s+(?P<path>.+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_arp_single_file_ch{m['ch']}": m["path"].strip()}),
+        # ARB:SRATe:VALue — 采样率
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARB:SRATe:VALue\s+(?P<freq>[-+0-9.eE]+)(?:Hz|kHz|MHz|GHz)?$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_arp_rate_ch{m['ch']}": parse_freq(m["freq"]) if not any(c.isalpha() for c in m["freq"]) else parse_freq(m["freq"] + "Hz")} if not any(c.isalpha() for c in m["freq"]) else {f"bb_arp_rate_ch{m['ch']}": parse_freq(m["freq"])}),
+        # ARB:LOAD — 加载（兼容 true/false/True/False/ON/OFF）
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARB:LOAD\s+(?P<val>ON|OFF|1|0|true|false|True|False)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_arp_load_ch{m['ch']}": m["val"].lower() in ("on", "1", "true")}),
+        # ARB:RMSLEVEL:VAlue — RMS 电平
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:ARB:RMSLEVEL:VAlue\s+(?P<val>[-+0-9.eE]+)(?:dBFS)?$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_arp_rms_ch{m['ch']}": float(m["val"])}),
+        # TRIGger:MODE — 触发模式
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:TRIGger:MODE\s+(?P<mode>\w+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_mode_ch{m['ch']}": m["mode"]}),
+        # TRIGger:SOURce — 触发源
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:TRIGger:SOURce\s+(?P<src>\w+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_src_ch{m['ch']}": m["src"]}),
+        # TRIGger:EXTernal:POLARity — 触发极性
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:TRIGger:EXTernal:POLARity\s+(?P<poly>\w+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_polarity_ch{m['ch']}": m["poly"]}),
+        # TRIGger:EXTernal:DELAY:VALue — 触发延迟值
+        PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):BB:TRIGger:EXTernal:DELAY:VALue\s+(?P<val>[-+0-9.eE]+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"bb_trig_extdelay_ch{m['ch']}": float(m["val"])}),
+        # query — bb_trig:PTIme?（无通道号版，回归覆盖）
+        PatternSpec.make(r"^:?SOUR(?:ce)?:BB:ARBitrary:TRIGger:PTIMe\?$",
+                         ActionKind.RESPOND,
+                         responder=lambda st, m: "0"),
         # query 类 — 兼容 SOUR1:FREQ? / SOURce1:FREQ? / SOUR1:FREQ:CW?
         # 注意：SCPI 中 FREQ? 是 FREQuency? 的标准缩写，所以两种形式都要支持
         PatternSpec.make(r"^:?SOUR(?:ce)?(?P<ch>\d+):FREQ(?:uency)?:CW\?$",

@@ -10,6 +10,12 @@ import os
 import sys
 import time
 
+# R8 P1.2: 网络盘根从 gui.config 读取（环境变量 GUI_NETWORK_STORAGE_ROOT 可覆盖）
+try:
+    from gui.config import NETWORK_STORAGE_ROOT as _NET_ROOT
+except Exception:  # pragma: no cover  兜底：保留 S:/
+    _NET_ROOT = "S:/"
+
 class TestDialog(QtWidgets.QWidget):
     
     
@@ -58,7 +64,8 @@ class Dialog_window(QtWidgets.QDialog):
         self.parent = parent
         self.experimentName = "test"
 #        self.dateDirectory = os.path.expanduser(os.path.join("~", "Desktop", "Experiments", time.strftime("%Y").lstrip("0"),time.strftime("%m"),time.strftime("%d")))
-        self.dateDirectory = os.path.join('S:\\' + time.strftime("%Y") + '\\' + time.strftime("%m") + '\\' + time.strftime("%d"))
+        # R8 P1.2: 网络盘根从 gui.config.NETWORK_STORAGE_ROOT 读（默认 S:/）
+        self.dateDirectory = os.path.join(_NET_ROOT, time.strftime("%Y"), time.strftime("%m"), time.strftime("%d"))
         self.creationInterface()
         self.exec_()
         
@@ -115,7 +122,8 @@ class Dialog_window(QtWidgets.QDialog):
             self.exp_name_LE.setStyleSheet('QLineEdit {color: red; font: bold}')    
 
     def applyExpName(self):
-        self.dateDirectory = os.path.join('S:\\' + time.strftime("%Y") + '\\' + time.strftime("%m") + '\\' + time.strftime("%d"))
+        # R8 P1.2: 同上，改为从 _NET_ROOT 拼
+        self.dateDirectory = os.path.join(_NET_ROOT, time.strftime("%Y"), time.strftime("%m"), time.strftime("%d"))
         self.experimentName = self.exp_name_LE.text()  ## read the name for the experiment from the textbox
         self.experimentDirectory = os.path.join(self.dateDirectory, self.experimentName)
         if not os.path.exists(self.experimentDirectory):

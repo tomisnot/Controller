@@ -513,6 +513,197 @@ def test_keysight_awg_voltage():
 
 
 # -----------------------------------------------------------------------------
+# 测试 14（t23）：Sinolink SLVS44A / KSWVSG02 BB 命令补表全覆盖
+# -----------------------------------------------------------------------------
+def test_vsg_bb_commands():
+    """t23: 验证 Sinolink SLVS44A + KSWVSG02 BB 命令全部匹配。
+
+    覆盖两个设备族的全部新 pattern：
+    - Sinolink SLVS44A：WSEGment:OFILe/STATe/NEW/APPend/FS/LEVel:MODEUNCH/TRIGger:SMODe/NEXT:/NEXT:SOURce/STATe + POFFset + SWITCH
+    - KSWVSG02：ARB:SWITCH/TYPE/SINgle:FILE/SRATe:VALue/LOAD/RMSLEVEL + TRIGger:MODE/SOURce/EXTernal:POLARity/DELAY:VALue
+    - 原有无通道号 BB pattern 仍兼容（回归）
+    """
+    print("\n=== test_vsg_bb_commands (t23) ===")
+    eng = Engine()
+    eng.register("VSG_SLVS44A", keysight_awg_table(), state={})
+
+    ch = "SOURce1"  # 带通道号版
+    no_ch = "SOURce"  # 无通道号版
+
+    cmds_slvs44a = [
+        # ---- OFILe ----
+        (f"{ch}:BB:ARBitrary:WSEGment:CONFigure:OFILe /data/vsg/ch1_list.bin",
+         {"bb_wseg_file_ch1": "/data/vsg/ch1_list.bin"}),
+        # ---- WSEGment:STATe 0 ----
+        (f"{ch}:BB:ARBitrary:WSEGment:STATe 0",
+         {"bb_wseg_state_ch1": False}),
+        # ---- NEW ----
+        (f"{ch}:BB:ARBitrary:WSEGment:CONFigure:NEW /data/vsg/ch1_list.txt",
+         {"bb_wseg_new_ch1": "/data/vsg/ch1_list.txt"}),
+        # ---- SEGMent:APPend x2 ----
+        (f"{ch}:BB:ARBitrary:WSEGment:CONFigure:SEGMent:APPend /data/vsg/sig.wv",
+         {"bb_wseg_append_ch1": "/data/vsg/sig.wv"}),
+        (f"{ch}:BB:ARBitrary:WSEGment:CONFigure:SEGMent:APPend /data/vsg/align.wv",
+         {"bb_wseg_append_ch1": "/data/vsg/align.wv"}),  # 覆盖最后一条（同名 key）
+        # ---- FS 0,{freq} ----
+        (f"{ch}:BB:ARBitrary:WSEGment:CONFigure:FS 0,100000000",
+         {}),  # state key bb_wseg_fs_ch1_seg0 = 1e8
+        (f"{ch}:BB:ARBitrary:WSEGment:CONFigure:FS 1,50000000",
+         {}),  # bb_wseg_fs_ch1_seg1 = 5e7
+        # ---- LELvel:MODEUNCH ----
+        (f"{ch}:BB:ARBitrary:WSEGment:CONFigure:LEVel:MODEUNCH",
+         {}),  # ActionKind.LOG → 不写 state，但 log matched=True
+        # ---- TRIGger:SMODe SAME ----
+        (f"{ch}:BB:ARBitrary:WSEGment:TRIGger:SMODe SAME",
+         {"bb_wseg_trig_mode_ch1": "SAME"}),
+        # ---- NEXT: n ----
+        (f"{ch}:BB:ARBitrary:WSEGment:NEXT: 1",
+         {"bb_wseg_next_ch1": 1}),
+        # ---- NEXT:SOURce NSEGM ----
+        (f"{ch}:BB:ARBitrary:WSEGment:NEXT:SOURce NSEGM",
+         {}),  # LOG action
+        # ---- WSEGment:STATe 1 ----
+        (f"{ch}:BB:ARBitrary:WSEGment:STATe 1",
+         {"bb_wseg_state_ch1": True}),
+        # ---- STATe ON（无 WSEGment） ----
+        (f"{no_ch}:BB:ARBitrary:STATe OFF",
+         {"bb_state": False}),
+        # ---- POFFset {phase} ----
+        (f"{ch}:BB:POFFset 45.5",
+         {"bb_poffset_ch1": 45.5}),
+        # ---- POFFset,{phase} 逗号分隔 ----
+        ("SOURce1:BB:POFFset,0",
+         {"bb_poffset_ch1": 0.0}),
+        # ---- SWITCH True （无通道号 → 全局 state） ----
+        (f"{no_ch}:BB:SWITCH False",
+         {"bb_switch": False}),
+    ]
+
+    for cmd, expected in cmds_slvs44a:
+        r = eng.write("VSG_SLVS44A", cmd)
+        assert r == "", f"write 返回非空: cmd={cmd!r}, resp={r!r}"
+        log = eng.get_command_log("VSG_SLVS44A")[-1]
+        assert log["matched"], f"UNMATCHED: {cmd}"
+        if expected:
+            s = eng.get_state("VSG_SLVS44A")
+            for k, v in expected.items():
+                assert s.get(k) == v, f"state[{k}] 期望 {v}, got {s.get(k)}; cmd={cmd}"
+
+    # FS 特殊检查
+    s = eng.get_state("VSG_SLVS44A")
+    assert s.get("bb_wseg_fs_ch1_seg0") == 1e8, f"FS seg0: {s.get('bb_wseg_fs_ch1_seg0')}"
+    assert s.get("bb_wseg_fs_ch1_seg1") == 5e7, f"FS seg1: {s.get('bb_wseg_fs_ch1_seg1')}"
+    print(f"  Sinolink SLVS44A WSEGment 系列命令全部 matched + state 正确")
+
+    # ===================== KSWVSG02 ARB 短写命令 =====================
+    cmds_ksw = [
+        # ---- ARB:SWITCH 0 ----
+        (":SOURce1:BB:ARB:SWITCH 0", {"bb_arp_switch_ch1": False}),
+        # ---- ARB:SWITCH 1 ----
+        (":SOURce1:BB:SWITCH 1", {"bb_switch_ch1": True}),
+        # ---- ARB:TYPE Single ----
+        (":SOURce1:BB:ARB:TYPE Single", {"bb_arp_type_ch1": "Single"}),
+        # ---- ARB:SINgle:FILE ----
+        (":SOURce1:BB:ARB:SINgle:FILE D:\\\\VSG\\\\VSG_Data\\\\Custom\\\\test_Cheng.bin",
+         {"bb_arp_single_file_ch1": "D:\\\\VSG\\\\VSG_Data\\\\Custom\\\\test_Cheng.bin"}),
+        # ---- ARB:SRATe:VALue 100MHz ----
+        (":SOURce1:BB:ARB:SRATe:VALue 100000000", {"bb_arp_rate_ch1": 1e8}),
+        # ---- TRIGger:MODE Single ----
+        (":SOURce1:BB:TRIGger:MODE Single", {"bb_trig_mode_ch1": "Single"}),
+        # ---- TRIGger:SOURce External ----
+        (":SOURce1:BB:TRIGger:SOURce External", {"bb_trig_src_ch1": "External"}),
+        # ---- TRIGger:EXTernal:POLARity pos ----
+        (":SOURce1:BB:TRIGger:EXTernal:POLARity pos", {"bb_trig_polarity_ch1": "pos"}),
+        # ---- TRIGger:EXTernal:DELAY:VALue 500 ----
+        (":SOURce1:BB:TRIGger:EXTernal:DELAY:VALue 500", {"bb_trig_extdelay_ch1": 500.0}),
+        # ---- ARB:LOAD true ----
+        (":SOURce1:BB:ARB:LOAD true", {"bb_arp_load_ch1": True}),
+        # ---- ARB:LOAD false ----
+        (":SOURce1:BB:ARB:LOAD false", {"bb_arp_load_ch1": False}),
+        # ---- ARB:RMSLEVEL:VAlue 0dBFS ----
+        (":SOURce1:BB:ARB:RMSLEVEL:VAlue 0dBFS", {"bb_arp_rms_ch1": 0.0}),
+    ]
+
+    for cmd, expected in cmds_ksw:
+        r = eng.write("VSG_SLVS44A", cmd)
+        assert r == "", f"KSW write 返回非空: cmd={cmd!r}, resp={r!r}"
+        log = eng.get_command_log("VSG_SLVS44A")[-1]
+        assert log["matched"], f"KSW UNMATCHED: {cmd}"
+        if expected:
+            s = eng.get_state("VSG_SLVS44A")
+            for k, v in expected.items():
+                assert s.get(k) == v, f"KSW state[{k}] 期望 {v}, got {s.get(k)}; cmd={cmd}"
+    print(f"  KSWVSG02 ARB 短写命令全部 matched + state 正确")
+
+    # ===================== 回归：无通道号原版仍可用 =====================
+    # BB Arbitrary WAVeform:SELect 无通道号版
+    eng.write("VSG_SLVS44A", ":SOURce:BB:ARBitrary:WAVeform:SELect \"/var/user/test\"")
+    assert eng.get_state("VSG_SLVS44A")["bb_waveform"] == "/var/user/test"
+    # BB Arbitrary STATe ON 无通道号版
+    eng.write("VSG_SLVS44A", ":SOURce:BB:ARBitrary:STATe ON")
+    assert eng.get_state("VSG_SLVS44A")["bb_state"] is True
+    print("  无通道号原版 BB pattern 回归 OK")
+
+    # ===================== 通断：log 全部 matched =====================
+    log = eng.get_command_log("VSG_SLVS44A")
+    unmatched = [e for e in log if not e["matched"]]
+    assert not unmatched, f"存在 UNMATCHED 条目: {unmatched}"
+    print(f"  log {len(log)} 条命令全部 matched=True，零 UNMATCHED")
+    print("  PASS")
+
+
+# -----------------------------------------------------------------------------
+# 测试 15（t29 R1 fix）：parse_freq / parse_voltage 空输入守卫
+# -----------------------------------------------------------------------------
+def test_parse_empty_input_guards():
+    """t29 R1 fix: parse_freq / parse_voltage 接受空字符串/纯空白/None 不抛异常。
+
+    旧实现: float("") 抛 ValueError，被 parser 内部吞掉记 parse_error，
+           但 state 静默丢，外部无感。本次 fix 改为返 0.0。
+    """
+    print("\n=== test_parse_empty_input_guards (t29 R1) ===")
+    # 1) 空字符串
+    assert parse_freq("") == 0.0, f"parse_freq('') 应 0.0, got {parse_freq('')}"
+    assert parse_voltage("") == 0.0, f"parse_voltage('') 应 0.0, got {parse_voltage('')}"
+    print("  空字符串 → 0.0 OK")
+
+    # 2) 纯空白
+    assert parse_freq("   ") == 0.0, f"parse_freq('   ') 应 0.0"
+    assert parse_freq("\t\n") == 0.0, f"parse_freq('\\t\\n') 应 0.0"
+    assert parse_voltage("   ") == 0.0, f"parse_voltage('   ') 应 0.0"
+    print("  纯空白 → 0.0 OK")
+
+    # 3) None
+    assert parse_freq(None) == 0.0, f"parse_freq(None) 应 0.0"
+    assert parse_voltage(None) == 0.0, f"parse_voltage(None) 应 0.0"
+    print("  None → 0.0 OK")
+
+    # 4) 正常值仍正确
+    assert parse_freq("100MHz") == 100e6
+    assert parse_voltage("163.5") == 163.5
+    print("  正常值仍正确 OK")
+
+    # 5) state 静默丢修复验证：带空输入的 parser 不再让 log 出现 parse_error
+    eng = Engine()
+    eng.register("MW",
+                 [PatternSpec.make(r"^FREQ\s*(?P<v>.*)$",
+                                   ActionKind.RECORD,
+                                   state_key="freq_hz",
+                                   parser=lambda m: parse_freq(m["v"]))],
+                 state={"freq_hz": 0.0})
+    # 故意让 v 为空（旧实现会抛 ValueError，被内部吞，state 不更新；新实现直接返 0.0）
+    eng.write("MW", "FREQ ")
+    log = eng.get_command_log("MW")[-1]
+    assert log["matched"], f"FREQI 空输入应仍 matched; log: {log}"
+    parse_errors = [e for e in eng.get_command_log("MW") if e.get("parse_error")]
+    assert not parse_errors, f"空输入不应再有 parse_error; logs: {parse_errors}"
+    assert eng.get_state("MW")["freq_hz"] == 0.0, \
+        f"FREQI 空输入应写 0.0, got {eng.get_state('MW')['freq_hz']}"
+    print("  Engine 集成：空输入 matched=True, 无 parse_error, state=0.0 OK")
+    print("  PASS")
+
+
+# -----------------------------------------------------------------------------
 # main
 # -----------------------------------------------------------------------------
 def main() -> int:
@@ -529,6 +720,8 @@ def main() -> int:
     test_concurrent_thread_safety()
     test_keysight_awg_voltage()  # t12
     test_keysight_awg_abbreviation_coverage()  # t13
+    test_vsg_bb_commands()  # t23
+    test_parse_empty_input_guards()  # t29 R1 fix
     print("\nALL TESTS PASSED [OK]")
     return 0
 
