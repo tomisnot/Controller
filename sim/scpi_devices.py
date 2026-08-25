@@ -340,6 +340,11 @@ def siglent_sdg_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
                          ActionKind.RECORD,
                          state_key=None,
                          parser=lambda m: {f"amp_ch{m['ch']}": parse_voltage(m["val"])}),
+        # t41: AMP with Vpp/Vrms/dBm unit suffix (RF adapters / legacy code)
+        PatternSpec.make(r"^C(?P<ch>[12]):BSWV\s+AMP,\s*(?P<val>[-+0-9.eE]+)(?P<unit>Vpp|Vrms|dBm)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"amp_ch{m['ch']}": parse_voltage(m["val"])}),
         PatternSpec.make(r"^C(?P<ch>[12]):BSWV\s+FRQ,\s*(?P<val>[-+0-9.eE]+(?:MHz|kHz|Hz|uHz)?)$",
                          ActionKind.RECORD,
                          state_key=None,
@@ -417,6 +422,11 @@ def siglent_sdg_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
                          ActionKind.RECORD,
                          state_key=None,
                          parser=lambda m: {f"outp_ch{m['ch']}": m["val"] in ("ON", "1")}),
+        # t41: OUTP LOAD,50 / OUTPut LOAD,50 (RF adapters set 50-ohm load)
+        PatternSpec.make(r"^C(?P<ch>[12]):OUTP(?:ut)?\s+LOAD,\s*(?P<val>\d+)$",
+                         ActionKind.RECORD,
+                         state_key=None,
+                         parser=lambda m: {f"outp_load_ch{m['ch']}": int(m["val"])}),
         # IDN
         PatternSpec.make(r"^\*IDN\?$",
                          ActionKind.RESPOND,
@@ -820,6 +830,7 @@ def _register_new_devices(engine: Engine) -> None:
     # --- socket SCPI 设备（siglent_sdg）---
     sdg_devices = [
         "TrapRF",              # 192.168.1.18 C2
+        "MovingTweezer",       # 192.168.1.18 C1 (t41: 与 TrapRF 同机双通道)
         "OpticalPumpingRF",    # 192.168.1.31 C2
         "RB2",                 # 192.168.1.24 C2
         "RB3",                 # 192.168.1.24 C1

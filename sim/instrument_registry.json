@@ -229,6 +229,21 @@
             "channel": "C2"
         },
 
+        "MovingTweezer": {
+            "_comment": "Moving Tweezer — configmov_twefre1（192.168.1.18 C1 通道，与 TrapRF 同机双通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "MovingTweezer",
+            "ip": "192.168.1.18",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X",
+            "role": "Moving Tweezer RF",
+            "config_method": "configmov_twefre1",
+            "channel": "C1"
+        },
+
         "OpticalPumpingRF": {
             "_comment": "Optical Pumping RF — configOPfre2 + configOPamp2 + configPushOPfre1（192.168.1.31 C1/C2 通道）",
             "mode": "fake",
@@ -455,6 +470,7 @@
         "AWG_electrodes": {"_comment": "8 个 SDG2042X 走 labels 子表"},
         "_comment_t35_additions": "t35 C2 新增路由",
         "TrapRF":         {"ip": "192.168.1.18", "port": 5025},
+        "MovingTweezer":  {"ip": "192.168.1.18", "port": 5025},
         "OpticalPumpingRF": {"ip": "192.168.1.31", "port": 5025},
         "AddressingXY":   {"ip": "192.168.1.7",  "port": 5025},
         "RB1":            {"ip": "192.168.1.23", "port": 5025},

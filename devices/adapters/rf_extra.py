@@ -245,6 +245,7 @@ class _RFAdapterBase(SetpointPort):
         port: Optional[int] = None,
         timeout: float = 5.0,
         manager: Optional[Any] = None,
+        channel: Optional[str] = None,
     ) -> None:
         if not self.DEVICE_NAME:
             raise TypeError("_RFAdapterBase 不可直接实例化")
@@ -252,6 +253,8 @@ class _RFAdapterBase(SetpointPort):
         self._ip: str = str(ip or reg_ip or self.DEFAULT_IP)
         self._port: int = int(port if port is not None
                               else (reg_port or self.DEFAULT_PORT))
+        # channel override: allows _AdapterFactory to pass channel=N from registry
+        self._channel: str = str(channel) if channel is not None else self.CHANNEL
         self._timeout = float(timeout)
         self._cm = manager if manager is not None else get_manager()
         self._registered = False
@@ -320,7 +323,7 @@ class _RFAdapterBase(SetpointPort):
             extra={
                 "ip": self._ip,
                 "port": self._port,
-                "channel": self.CHANNEL,
+                "channel": self._channel,
                 "params": dict(self._params),
             },
         )
@@ -343,7 +346,7 @@ class _RFAdapterBase(SetpointPort):
         try:
             if key == "frequency":
                 hz = float(value)
-                cmd = f"{self.CHANNEL}:BSWV FRQ,{_fmt_num(hz)}Hz"
+                cmd = f"{self._channel}:BSWV FRQ,{_fmt_num(hz)}Hz"
                 self._write(cmd)
                 self._params["frequency"] = hz
             elif key == "power":
@@ -357,16 +360,16 @@ class _RFAdapterBase(SetpointPort):
                         f"{self.DEVICE_NAME}: power 仅支持 Vpp/mV（收到 {unit!r}）"
                     )
                 # 先设负载 50Ω
-                load_cmd = f"{self.CHANNEL}:OUTPut LOAD,50"
+                load_cmd = f"{self._channel}:OUTPut LOAD,50"
                 self._write(load_cmd)
-                amp_cmd = f"{self.CHANNEL}:BSWV AMP,{_fmt_num(vpp)}Vpp"
+                amp_cmd = f"{self._channel}:BSWV AMP,{_fmt_num(vpp)}Vpp"
                 self._write(amp_cmd)
                 self._params["power"] = vpp
             elif key == "modulation":
                 state = _to_on_off(value)
-                self._write(f"{self.CHANNEL}:MDWV FSK")
-                self._write(f"{self.CHANNEL}:MDWV FSK_SRC,EXT")
-                self._write(f"{self.CHANNEL}:MDWV STATE,{state}")
+                self._write(f"{self._channel}:MDWV FSK")
+                self._write(f"{self._channel}:MDWV FSK_SRC,EXT")
+                self._write(f"{self._channel}:MDWV STATE,{state}")
                 self._params["modulation"] = state
             else:  # pragma: no cover
                 raise ValueError(f"{self.DEVICE_NAME}: unknown param {param!r}")
@@ -401,7 +404,7 @@ class _RFAdapterBase(SetpointPort):
 
     def __repr__(self) -> str:
         return (f"{type(self).__name__}(device_name={self.DEVICE_NAME!r}, "
-                f"ip={self._ip!r}, port={self._port}, channel={self.CHANNEL!r})")
+                f"ip={self._ip!r}, port={self._port}, channel={self._channel!r})")
 
     # ----- 内部 -----
 

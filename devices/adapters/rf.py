@@ -297,6 +297,7 @@ class _RFAdapterBase(SetpointPort):
         port: Optional[int] = None,
         timeout: float = 5.0,
         manager: Optional[Any] = None,
+        channel: Optional[str] = None,
     ) -> None:
         if not self.DEVICE_NAME:
             raise TypeError("_RFAdapterBase 不可直接实例化")
@@ -304,7 +305,8 @@ class _RFAdapterBase(SetpointPort):
         self._ip: str = str(ip or reg_ip or self.DEFAULT_IP)
         self._port: int = int(port if port is not None
                               else (reg_port or self.DEFAULT_PORT))
-        self._ch = self.CHANNEL
+        # channel override: allows _AdapterFactory to pass channel=N from registry
+        self._ch: str = str(channel) if channel is not None else self.CHANNEL
         self._timeout = float(timeout)
         self._cm = manager if manager is not None else get_manager()
         self._registered = False

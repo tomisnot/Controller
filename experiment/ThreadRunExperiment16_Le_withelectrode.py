@@ -14,6 +14,8 @@ import os
 import socket
 import sys
 import serial
+from bridge.core import get_bridge  # t43: DeviceBridge for configInstru migration
+from bridge._migrate import get_migrator  # t43: migration helper
 
 USUAL_DIR = os.getcwd()
 DUMMY_FILE = USUAL_DIR + '//params//Dummy//dummy.txt'
@@ -577,6 +579,11 @@ class runExperimentThread(QtCore.QThread):
             "V001": 0.0, "V000": 0.0,
         }
 
+        # t43: DeviceBridge 单例（mode-aware：从父窗口读取 SIM_MODE）
+        _sim_mode = getattr(self.parent, '_SIM_MODE', True)
+        self._bridge = get_bridge(sim_mode=_sim_mode)
+        self._migrator = get_migrator()  # t43: bridge migration helper
+
 
     def __del__(self):
         self.wait()
@@ -734,14 +741,14 @@ class runExperimentThread(QtCore.QThread):
             elif instru_name == "Red amplitude":
                 self.configRedamp(j)
 
-            elif instru_name == "MW Generator 1":
-                self.configMWGenerator_1(j)
-            elif instru_name == "MW Generator 2":
-                self.configMWGenerator_2(j)
-            elif instru_name == "AWG Generator":
-                self.configAWGGenerator(j)
-            elif instru_name == "MW Carrier":
-                self.configMWCarrier(j)
+            elif instru_name == "MW Generator 1": # [MIGRATE] → bridge MWGenerator_1
+                self._migrator.config("MW Generator 1", self.parent.paramInstru[j][1])
+            elif instru_name == "MW Generator 2": # [MIGRATE] → bridge MWGenerator_2
+                self._migrator.config("MW Generator 2", self.parent.paramInstru[j][1])
+            elif instru_name == "AWG Generator": # [MIGRATE] → bridge AWGGenerator
+                self._migrator.config("AWG Generator", self.parent.paramInstru[j][1])
+            elif instru_name == "MW Carrier": # [MIGRATE] → bridge MWCarrier
+                self._migrator.config("MW Carrier", self.parent.paramInstru[j][1])
             elif instru_name == "Raman frequency":
                 self.configRamanEOM(j)
             elif instru_name == "Raman modulation":
@@ -804,65 +811,65 @@ class runExperimentThread(QtCore.QThread):
             elif self.parent.paramInstru[j][0]== "Raman amplitude": #we read the key parameter
                 self.configRamanamp(j)
                 
-            elif self.parent.paramInstru[j][0]== "840 trap AOM(amp)": #we read the key parameter
-                self.configtrapamp2(j)
+            elif self.parent.paramInstru[j][0]== "840 trap AOM(amp)": # [MIGRATE] → bridge TrapRF
+                self._migrator.config("840 trap AOM(amp)", self.parent.paramInstru[j][1])
                 # self.configTrapAmpMod(j)   ###  This is the option for EXT modulation from AUX in port
-            elif self.parent.paramInstru[j][0]== "840 trap FRE": #we read the key parameter
-                self.configtrapfre2(j)
+            elif self.parent.paramInstru[j][0]== "840 trap FRE": # [MIGRATE] → bridge TrapRF
+                self._migrator.config("840 trap FRE", self.parent.paramInstru[j][1])
                 # self.configtrapfre_with_DSBAM(j)
                 
-            elif self.parent.paramInstru[j][0]== "moving tweezer AOM(amp)": #we read the key parameter
-                self.configmov_tweamp1(j)
-            elif self.parent.paramInstru[j][0]== "moving tweezer FRE": #we read the key parameter
-                self.configmov_twefre1(j)
+            elif self.parent.paramInstru[j][0]== "moving tweezer AOM(amp)": # [MIGRATE] → bridge MovingTweezer
+                self._migrator.config("moving tweezer AOM(amp)", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "moving tweezer FRE": # [MIGRATE] → bridge MovingTweezer
+                self._migrator.config("moving tweezer FRE", self.parent.paramInstru[j][1])
                 
-            elif self.parent.paramInstru[j][0]== "coolmot AOM(amp)": #we read the key parameter
-                self.configcoolmotamp1(j)
+            elif self.parent.paramInstru[j][0]== "coolmot AOM(amp)": # [MIGRATE] → bridge CoolmotAOM
+                self._migrator.config("coolmot AOM(amp)", self.parent.paramInstru[j][1])
                 # self.configCoolmotAmpMod(j)   ###  This is the option for EXT modulation from AUX in port
-            elif self.parent.paramInstru[j][0]== "coolmot FRE": #we read the key parameter
-                self.configcoolmotfre1(j)  
-                # self.configCoolmotFre_with_DSBAM(j)  
+            elif self.parent.paramInstru[j][0]== "coolmot FRE": # [MIGRATE] → bridge CoolmotAOM
+                self._migrator.config("coolmot FRE", self.parent.paramInstru[j][1])
+                # self.configCoolmotFre_with_DSBAM(j)
                 
-            elif self.parent.paramInstru[j][0]== "coolpush AOM(amp)": #we read the key parameter
-                self.configcoolpushamp2(j)
-            elif self.parent.paramInstru[j][0]== "coolpush FRE": #we read the key parameter
-                self.configcoolpushfre2(j)
+            elif self.parent.paramInstru[j][0]== "coolpush AOM(amp)": # [MIGRATE] → bridge CoolpushAOM
+                self._migrator.config("coolpush AOM(amp)", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "coolpush FRE": # [MIGRATE] → bridge CoolpushAOM
+                self._migrator.config("coolpush FRE", self.parent.paramInstru[j][1])
 
-            elif self.parent.paramInstru[j][0]== "repump FRE": #we read the key parameter
-                self.configrepumpfre1(j)
-            elif self.parent.paramInstru[j][0]== "repump AOM(amp)": #we read the key parameter
-                self.configrepumpamp1(j)
-            elif self.parent.paramInstru[j][0]== "raman_repump FRE": #we read the key parameter
-                self.configramanrepumpfre2(j)
-            elif self.parent.paramInstru[j][0]== "raman_repump AOM(amp)": #we read the key parameter
-                self.configramanrepumpamp2(j)
+            elif self.parent.paramInstru[j][0]== "repump FRE": # [MIGRATE] → bridge Repump
+                self._migrator.config("repump FRE", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "repump AOM(amp)": # [MIGRATE] → bridge Repump
+                self._migrator.config("repump AOM(amp)", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "raman_repump FRE": # [MIGRATE] → bridge RamanRepump
+                self._migrator.config("raman_repump FRE", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "raman_repump AOM(amp)": # [MIGRATE] → bridge RamanRepump
+                self._migrator.config("raman_repump AOM(amp)", self.parent.paramInstru[j][1])
                 
             #here is Optical Pumping related AOM
-            elif self.parent.paramInstru[j][0]== "Push for OP fre": #we read the key parameter
-                self.configPushOPfre1(j)
-            elif self.parent.paramInstru[j][0]== "Push for OP amp": #we read the key parameter
-                self.configPushOPamp1(j)
-            elif self.parent.paramInstru[j][0]== "Optical Pumping fre": #we read the key parameter
-                self.configOPfre2(j)
-            elif self.parent.paramInstru[j][0]== "Optical Pumping amp": #we read the key parameter
-                self.configOPamp2(j)
+            elif self.parent.paramInstru[j][0]== "Push for OP fre": # [MIGRATE] → bridge PushOP
+                self._migrator.config("Push for OP fre", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "Push for OP amp": # [MIGRATE] → bridge PushOP
+                self._migrator.config("Push for OP amp", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "Optical Pumping fre": # [MIGRATE] → bridge OpticalPumpingRF
+                self._migrator.config("Optical Pumping fre", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "Optical Pumping amp": # [MIGRATE] → bridge OpticalPumpingRF
+                self._migrator.config("Optical Pumping amp", self.parent.paramInstru[j][1])
             #here is Raman Sideband Cooling related AOM
-            elif self.parent.paramInstru[j][0]== "RB1 fre": #we read the key parameter
-                self.configRB1fre(j)
-            elif self.parent.paramInstru[j][0]== "RB1 amp": #we read the key parameter
-                self.configRB1amp(j)
-            elif self.parent.paramInstru[j][0]== "RB2 fre": #we read the key parameter
-                self.configRB2fre(j)
-            elif self.parent.paramInstru[j][0]== "RB2 amp": #we read the key parameter
-                self.configRB2amp(j)   
-            elif self.parent.paramInstru[j][0]== "RB3 fre": #we read the key parameter
-                self.configRB3fre(j)
-            elif self.parent.paramInstru[j][0]== "RB3 amp": #we read the key parameter
-                self.configRB3amp(j)
+            elif self.parent.paramInstru[j][0]== "RB1 fre": # [MIGRATE] → bridge RB1 freq
+                self._migrator.config("RB1 fre", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "RB1 amp": # [MIGRATE] → bridge RB1 power
+                self._migrator.config("RB1 amp", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "RB2 fre": # [MIGRATE] → bridge RB2 freq
+                self._migrator.config("RB2 fre", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "RB2 amp": # [MIGRATE] → bridge RB2 power
+                self._migrator.config("RB2 amp", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "RB3 fre": # [MIGRATE] → bridge RB3 freq
+                self._migrator.config("RB3 fre", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "RB3 amp": # [MIGRATE] → bridge RB3 power
+                self._migrator.config("RB3 amp", self.parent.paramInstru[j][1])
                 
-            elif self.parent.paramInstru[j][0]== "RB1 FSK carrier": #we read the key parameter
+            elif self.parent.paramInstru[j][0]== "RB1 FSK carrier": # [MIGRATE-LATER] full FSK sequence → keep old
                 self.configRB1FSK_fre1(j)
-            elif self.parent.paramInstru[j][0]== "RB1 FSK hop": #we read the key parameter
+            elif self.parent.paramInstru[j][0]== "RB1 FSK hop": # [MIGRATE-LATER] hop → keep old
                 self.configRB1FSK_fre2(j)
                      
             elif self.parent.paramInstru[j][0]== "Rydberg Blue fre": #we read the key parameter
@@ -879,16 +886,16 @@ class runExperimentThread(QtCore.QThread):
             elif self.parent.paramInstru[j][0]== "Addressing amp": #we read the key parameter
                 self.configAddressingamp(j)
                 
-            elif self.parent.paramInstru[j][0]== "Addressing offset_x": #we read the key parameter
-                self.set_trap_x_offset(j)
-            elif self.parent.paramInstru[j][0]== "Addressing offset_y": #we read the key parameter
-                self.set_trap_y_offset(j)
+            elif self.parent.paramInstru[j][0]== "Addressing offset_x": # [MIGRATE] → bridge AddressingXY
+                self._migrator.config("Addressing offset_x", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "Addressing offset_y": # [MIGRATE] → bridge AddressingXY
+                self._migrator.config("Addressing offset_y", self.parent.paramInstru[j][1])
                 
                 
-            elif self.parent.paramInstru[j][0]== "freezing pulse freq": 
-                self.set_freezing_pulse_freq(j)
-            elif self.parent.paramInstru[j][0]== "freezing pulse amp": 
-                self.set_freezing_pulse_amp(j)                
+            elif self.parent.paramInstru[j][0]== "freezing pulse freq": # [MIGRATE] → bridge FreezingPulse
+                self._migrator.config("freezing pulse freq", self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "freezing pulse amp": # [MIGRATE] → bridge FreezingPulse
+                self._migrator.config("freezing pulse amp", self.parent.paramInstru[j][1])                
 
                      
             # 新增：Raman双参数配置
@@ -1129,6 +1136,47 @@ class runExperimentThread(QtCore.QThread):
             despacito_param=None,  # 设为None表示不启用despacito
             indexInstru=indexInstru
         )
+
+
+    def configRamanEOMmodulation(self, indexInstru):
+        """[MIGRATE-LATER] Raman EOM 调制模式（FSK/AM/关闭）。
+
+        paramInstru key: "Raman modulation"
+        adapter: RamanEOMAdapter（devices/adapters/eom.py）尚无 modulation 参数。
+        Raman EOM 设备地址: 192.168.1.16:2000。
+        """
+        mod_value = self.parent.paramInstru[indexInstru][1]
+        print(f"[MIGRATE-LATER] configRamanEOMmodulation: value={mod_value} — stub (no-op)")
+
+
+    def configAddressingfre(self, indexInstru):
+        """[MIGRATE-LATER] Addressing RF 频率 — stub (never called in practice).
+
+        paramInstru key: "Addressing fre"
+        NOTE: this key is never in paramInstru (commented out / not used).
+        """
+        fre = self.parent.paramInstru[indexInstru][1]
+        print(f"[MIGRATE-LATER] configAddressingfre: {fre} MHz — stub (never called)")
+
+
+    def configRydbergBluefre1(self, indexInstru):
+        """[MIGRATE-LATER] Rydberg Blue 频率 — stub (Rydberg section is fully commented out).
+
+        paramInstru key: "Rydberg Blue fre"
+        NOTE: all Rydberg keys are commented out in paramInstru; this is never called.
+        """
+        fre = self.parent.paramInstru[indexInstru][1]
+        print(f"[MIGRATE-LATER] configRydbergBluefre1: {fre} MHz — stub (Rydberg commented out)")
+
+
+    def configRydbergRedfre2(self, indexInstru):
+        """[MIGRATE-LATER] Rydberg Red 频率 — stub (Rydberg section is fully commented out).
+
+        paramInstru key: "Rydberg Red fre"
+        NOTE: all Rydberg keys are commented out in paramInstru; this is never called.
+        """
+        fre = self.parent.paramInstru[indexInstru][1]
+        print(f"[MIGRATE-LATER] configRydbergRedfre2: {fre} MHz — stub (Rydberg commented out)")
 
 
     def  configtrapfre2(self, indexInstru):

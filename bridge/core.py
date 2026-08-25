@@ -243,6 +243,7 @@ class _AdapterFactory:
         family_map: Dict[str, type] = {
             "KEYSIGHT": _GenericKeysightAdapter,
             "SDG2042X": _GenericSDGAdapter,
+            "siglent_sdg_md": _GenericSDGAdapter,   # same family as SDG2042X, supports MDWV commands
             "DG535": _GenericDGAdapter,
             "EOM": _GenericEOMAdapter,
             "SLVS44A": _GenericVSGAdapter,
@@ -878,6 +879,29 @@ def _prepopulate_factory() -> None:
     # Pulse
     from devices.adapters.pulse_streamer import PulseStreamerAdapter
     _AdapterFactory.register("PulseStreamer", PulseStreamerAdapter, ip="192.168.1.5", port=8050)
+
+    # RF adapters (C4e1 + C4e2)
+    from devices.adapters.rf import (
+        TrapRFAdapter, MovingTweezerAdapter, CoolmotAOMAdapter, CoolpushAOMAdapter,
+        RepumpAdapter, RamanRepumpAdapter,
+    )
+    from devices.adapters.rf_extra import (
+        OPAdapter, PushOPAdapter, RB1Adapter, RB2Adapter, RB3Adapter,
+        AddressingAdapter, AddressingXYAdapter,
+    )
+    _AdapterFactory.register("TrapRF",        TrapRFAdapter,       ip="192.168.1.18", port=5025, channel=2)
+    _AdapterFactory.register("MovingTweezer",  MovingTweezerAdapter, ip="192.168.1.18", port=5025, channel=1)
+    _AdapterFactory.register("CoolmotAOM",    CoolmotAOMAdapter,  ip="192.168.1.11", port=5025, channel=1)
+    _AdapterFactory.register("CoolpushAOM",   CoolpushAOMAdapter, ip="192.168.1.11", port=5025, channel=2)
+    _AdapterFactory.register("Repump",        RepumpAdapter,      ip="192.168.1.2",  port=5025, channel=1)
+    _AdapterFactory.register("RamanRepump",   RamanRepumpAdapter, ip="192.168.1.2",  port=5025, channel=2)
+    _AdapterFactory.register("OpticalPumpingRF", OPAdapter,      ip="192.168.1.31", port=5025, channel=2)
+    _AdapterFactory.register("PushOP",        PushOPAdapter,      ip="192.168.1.31", port=5025, channel=1)
+    _AdapterFactory.register("RB1",           RB1Adapter,         ip="192.168.1.23", port=5025, channel=1)
+    _AdapterFactory.register("RB2",           RB2Adapter,         ip="192.168.1.23", port=5025, channel=2)
+    _AdapterFactory.register("RB3",           RB3Adapter,         ip="192.168.1.24", port=5025, channel=1)
+    _AdapterFactory.register("AddressingRF",  AddressingAdapter,   ip="192.168.1.24", port=5025, channel=1)
+    _AdapterFactory.register("AddressingXY",   AddressingXYAdapter, ip="192.168.1.7", port=5025)
 
 
 # ---------------------------------------------------------------------------
