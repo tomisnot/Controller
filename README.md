@@ -121,16 +121,29 @@ Controller/                              项目根
 
 ## 启动方式
 
-### 模拟模式（推荐开发/验收环境；不依赖任何硬件驱动）
+### 最简单：直接运行（带模式选择弹窗）
 
 ```bash
-# Windows PowerShell / cmd
-set SIM_MODE=1
-python run.py          # 推荐：根目录统一入口
-# 等价写法：python main\ControlExp_v20.py
+python run.py
 ```
 
-模拟模式下：
+首次会弹出小窗让你选「模拟模式 / 正式模式」，选完自动启动。
+- 模拟模式：无硬件，NI卡/仪器全用本地模拟器（推荐开发调试）
+- 正式模式：连接实验室真实设备
+
+已设置 `SIM_MODE` 环境变量时跳过弹窗直接启动（适合脚本/命令行）：
+
+```bash
+# PowerShell
+$env:SIM_MODE='1'; python run.py        # 模拟模式
+$env:SIM_MODE='0'; python run.py        # 正式模式
+# cmd
+set SIM_MODE=1 & python run.py
+```
+
+等价写法：`python main\ControlExp_v20.py`（需自行设置 SIM_MODE）。
+
+模拟模式下，设备访问被替换为：
 - `import PyDAQmx` → `PyDAQmx_fake.py`（单文件假实现）
 - `import pyvisa as visa` → `stubs_pyvisa.py`（v1）
 - `import serial` → `stubs_pyserial.py`（v1）
@@ -140,15 +153,9 @@ python run.py          # 推荐：根目录统一入口
 > 注入 `sys.path`，然后 `import path_setup` 注册所有分类目录，**所以无需
 > 把项目根加到 PYTHONPATH**，直接 `python main\ControlExp_v20.py` 即可。
 
-### 真机模式
+### 正式模式（真机）
 
-```bash
-python run.py          # 推荐：根目录统一入口
-# 等价写法：python main\ControlExp_v20.py
-```
-
-- 关闭 SIM_MODE（或不设环境变量）
-- 需要安装真实驱动：PyQt5、nidaqmx、pyvisa、pyserial、pandas、scipy、pywin32（win32file）
+- 弹窗选「正式模式」或 `SIM_MODE=0`；需要安装真实驱动：PyQt5、nidaqmx、pyvisa、pyserial、pandas、scipy、pywin32（win32file）
 - 仪器需已上电并联网/接好线
 
 ## 验证命令
