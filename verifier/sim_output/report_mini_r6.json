@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "n_total": 11,
+  "n_failed": 0,
+  "failures": [],
+  "summary": {
+    "samp_per_seq_do": 652,
+    "samp_per_seq_ao": 326
+  }
+}

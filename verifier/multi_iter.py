@@ -4,7 +4,7 @@ verifier.multi_iter
 
 Phase 2 — A10 多 iteration 启用。
 
-1expParams_test/nbIterations=600 太大（每次 iter 400K DO samples 太重）。
+params/1expParams_test/nbIterations=600 太大（每次 iter 400K DO samples 太重）。
 本模块用 mini 样例或**程序构造**的小 N 跑多 iteration：
 
     iter 0  : clear log → 跑 mini sequence

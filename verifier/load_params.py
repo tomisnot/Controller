@@ -2,7 +2,7 @@
 verifier.load_params
 ====================
 
-读 1expParams_test/ 下的纯文本参数文件，复刻 ControlExp_v20.loadSequence 的
+读 params/1expParams_test/ 下的纯文本参数文件，复刻 ControlExp_v20.loadSequence 的
 读文件语义（loadfile1D / loadfile2D），产出统一的 Params dataclass。
 
 为什么不直接 import ControlExp_v20.loadSequence？
@@ -25,12 +25,12 @@ import numpy as np
 # ControlExp_v20 硬编码常量（来源：ExpControl.__init__ L704-707）
 NB_CHANNELS_DO = 24
 NB_CHANNELS_AO = 8
-DEFAULT_TIME_RESOLUTION_US = 1  # 1expParams_test 未存，CLI 可覆盖
+DEFAULT_TIME_RESOLUTION_US = 1  # params/1expParams_test 未存，CLI 可覆盖
 
 
 @dataclass
 class Params:
-    """从 1expParams_test/ 读出的完整实验参数。"""
+    """从 params/1expParams_test/ 读出的完整实验参数。"""
     nb_steps: int
     nb_iterations: int
     time_resolution_us: int

@@ -29,18 +29,18 @@
 
 ## 用法
 
-### 跑 1expParams_test 样例（t3 单独）
+### 跑 params/1expParams_test 样例（t3 单独）
 
 ```bash
 cd "D:\学\BaiduSyncdisk\编程\code\python\实验室控制代码\Controller"
 $env:PYTHONIOENCODING='utf-8'
-python -m verifier.run_verification ./1expParams_test
+python -m verifier.run_verification ./params/1expParams_test
 ```
 
-### 跑 1expParams_test 样例（t3 + t6 + A10 完整）
+### 跑 params/1expParams_test 样例（t3 + t6 + A10 完整）
 
 ```bash
-python -m verifier.t6_verify ./1expParams_test
+python -m verifier.t6_verify ./params/1expParams_test
 ```
 
 ### 跑 mini 回归样例（t3 单独）
@@ -109,7 +109,7 @@ python -m verifier.test_unit
 
 | 样例 | t3 断言 | t6 断言 | A10 | OVERALL |
 |---|---|---|---|---|
-| `1expParams_test/` | A1-A11 全 PASS | B1-B7 + B8 全 PASS | PASS | **PASS** |
+| `params/1expParams_test/` | A1-A11 全 PASS | B1-B7 + B8 全 PASS | PASS | **PASS** |
 | `verifier/expParams_t6_mini/` | A1-A11 全 PASS | B1-B7 + B8 全 PASS | PASS | **PASS** |
 | `verifier/expParams_mini/`（t3 单独） | A1-A11 全 PASS | — | — | **PASS** |
 | `verifier.test_unit` | 6/6 PASS | — | — | **PASS** |

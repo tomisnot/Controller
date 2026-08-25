@@ -29,7 +29,7 @@ from .build_expected import ExpectedTimeline
 from .driver import CaptureTimeline
 
 
-# DO 通道名（与 1expParams_test/labelActionDOChart.txt 顺序一致）
+# DO 通道名（与 params/1expParams_test/labelActionDOChart.txt 顺序一致）
 _DO_LABELS = [
     "MOT", "Zee", "Rep_M.", "Rep_Z", "Raman Freq", "Trig_Cmpt",
     "CC_Mol_all", "CC_Rep_all", "CC_Z", "Abort Assembler", "pushout_AOM",

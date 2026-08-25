@@ -1,7 +1,7 @@
 """verifier — t3 验证装置。
 
 模块清单（按依赖顺序）：
-    load_params        读 1expParams_test/* → Params dataclass
+    load_params        读 params/1expParams_test/* → Params dataclass
     build_expected     1:1 复刻 ControlExp_v20 的 complete_last_column +
                        writeDigitalData + writeAnalogData，输出 ExpectedTimeline
     driver             不依赖 GUI：直接驱动 Fake PyDAQmx Task，
