@@ -32,4 +32,16 @@ _MAIN_ENTRY = os.path.join(_ROOT, "main", "ControlExp_v20.py")
 if __name__ == "__main__":
     import runpy
     sys.argv[0] = _MAIN_ENTRY
-    runpy.run_path(_MAIN_ENTRY, run_name="__main__")
+    try:
+        runpy.run_path(_MAIN_ENTRY, run_name="__main__")
+    except NotImplementedError as e:
+        # 常见情形：未开 SIM_MODE 时 import PyDAQmx 加载了真实版
+        # （vendored PyDAQmx/ 包装器），而本机未装 NI-DAQmx 驱动。
+        if "niDAQmx" in str(e):
+            print("\n[run.py] 未检测到 NI-DAQmx 驱动。")
+            print("        若是在无硬件电脑上调试，请用模拟模式启动：")
+            print("            PowerShell : $env:SIM_MODE='1'; python run.py")
+            print("            cmd        : set SIM_MODE=1 & python run.py")
+            print("        真机模式需要先安装 NI-DAQmx 驱动与 pyvisa。")
+            sys.exit(2)
+        raise
