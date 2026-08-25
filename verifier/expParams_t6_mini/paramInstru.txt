@@ -1,0 +1,3 @@
+Blue Frequency	1420.0
+Red Frequency	331.1
+Raman frequency	6808.65

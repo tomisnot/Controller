@@ -1,0 +1,252 @@
+{
+    "_comment": "instrument_registry.json — sim-mode 设备注册表（t2 C1 + t5 扩展）",
+    "_version": "1.1",
+    "_author": "thread-integrator",
+    "_date": "2026-08-25",
+    "_purpose": "ControlExp_v20.py / ThreadRunExperiment16 通过 _instr_mode(name) 查本表，决定走 fake 路径还是 hardware 路径。t5 接线层通过 address→name 路由 SCPI 命令到 sim.scpi_engine.Engine。",
+    "_design_doc": "integration_design_t2.md §2.2 (v3 锁定 schema) + t5 扩展（engine_name / sim_port）",
+
+    "default_mode": "fake",
+
+    "instruments": {
+        "NI_DAQ": {
+            "mode": "fake",
+            "driver": "PyDAQmx_fake",
+            "engine_name": null,
+            "_comment": "NI 卡走 PyDAQmx fake；不接入 SCPI 引擎",
+            "device": "/Dev1",
+            "channels": {
+                "DO": {
+                    "count": 24,
+                    "ports": [
+                        "/Dev1/port0/line0:7",
+                        "/Dev1/port1/line0:7",
+                        "/Dev1/port2/line0:7"
+                    ]
+                },
+                "AO": {
+                    "count": 8,
+                    "device": "/Dev2/ao0:7",
+                    "range_volts": [-10.0, 10.0]
+                }
+            },
+            "triggers": {
+                "DO1_PFI": "/Dev1/PFI6",
+                "DO2_PFI": "/Dev1/PFI7",
+                "AO_PFI": "/Dev2/PFI0"
+            }
+        },
+
+        "Arduino": {
+            "_alias_for": "synchroArduino",
+            "mode": "fake",
+            "driver": "DummySerial",
+            "engine_name": null,
+            "_comment": "Arduino 走 DummySerial；不接入 SCPI 引擎",
+            "port": "COM3",
+            "baudrate": 115200,
+            "purpose": "Detektor 同步触发（sim 模式下 no-op）"
+        },
+
+        "DelayGenerator_1": {
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "DelayGenerator_1",
+            "address": "GPIB::2",
+            "read_termination": "\\n",
+            "channels": 8,
+            "cmd_table": "dg535",
+            "scpi_family": "DG535"
+        },
+        "DelayGenerator_2": {
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "DelayGenerator_2",
+            "address": "GPIB::5",
+            "read_termination": "\\n",
+            "channels": 8,
+            "cmd_table": "dg535",
+            "scpi_family": "DG535"
+        },
+
+        "BlueEOM": {
+            "_comment": "1expParams_test/paramInstru.txt: 'Blue Frequency' 1420.0",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "BlueEOM",
+            "ip": "192.168.1.19",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "keysight_eom",
+            "scpi_family": "KEYSIGHT"
+        },
+        "RedEOM": {
+            "_comment": "1expParams_test/paramInstru.txt: 'Red Frequency' 331.1",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "RedEOM",
+            "ip": "192.168.1.45",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "keysight_eom",
+            "scpi_family": "KEYSIGHT"
+        },
+        "RamanEOM": {
+            "_comment": "1expParams_test/paramInstru.txt: 'Raman frequency' 6808.65",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "RamanEOM",
+            "ip": "192.168.1.16",
+            "port": 2000,
+            "sim_port": 0,
+            "cmd_table": "keysight_eom",
+            "scpi_family": "KEYSIGHT"
+        },
+        "RamanModAWG": {
+            "_comment": "1expParams_test/paramInstru.txt: 'AWG Raman mod' 39.84",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "RamanModAWG",
+            "ip": "TBD",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X"
+        },
+
+        "MWGenerator_1": {
+            "_comment": "1expParams_test/paramInstru.txt: 'MW Generator 1' 7390.0",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "MWGenerator_1",
+            "address": "GPIB::23",
+            "read_termination": "\\n",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "KEYSIGHT"
+        },
+        "MWGenerator_2": {
+            "_comment": "1expParams_test/paramInstru.txt: 'MW Generator 2' 255.0",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "MWGenerator_2",
+            "address": "GPIB::24",
+            "read_termination": "\\n",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "KEYSIGHT"
+        },
+        "MWCarrier": {
+            "_comment": "1expParams_test/paramInstru.txt: 'MW Carrier' 16486.0",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "MWCarrier",
+            "address": "GPIB::19",
+            "read_termination": "\\n",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "KEYSIGHT"
+        },
+
+        "AWG_Vx": {
+            "_comment": "1expParams_test/paramInstru.txt: 'Vx' -163.0",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "AWG_Vx",
+            "address": "GPIB0::10::INSTR",
+            "channel": 1,
+            "unit": "mV",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "KEYSIGHT"
+        },
+        "AWG_Vy": {
+            "_comment": "1expParams_test/paramInstru.txt: 'Vy' 105.0",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "AWG_Vy",
+            "address": "USB0::0x0957::0x2C07::MY52810696::0::INSTR",
+            "channel": 1,
+            "unit": "mV",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "KEYSIGHT"
+        },
+        "AWG_Vz": {
+            "_comment": "1expParams_test/paramInstru.txt: 'Vz' -10.0",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "AWG_Vz",
+            "address": "USB0::0x0957::0x2C07::MY52810696::0::INSTR",
+            "channel": 2,
+            "unit": "mV",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "KEYSIGHT"
+        },
+
+        "AWGGenerator": {
+            "_comment": "代码中 configAWGGenerator 走 USB0::0x0957::0x5407::MY53700323::0::INSTR",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "AWGGenerator",
+            "address": "USB0::0x0957::0x5407::MY53700323::0::INSTR",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "KEYSIGHT"
+        },
+
+        "AWG_electrodes": {
+            "_comment": "3D 电极控制（8×SDG2042X），由 ThreadRunExperiment16._write_electrodes 调用",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "AWG_electrodes",
+            "scpi_family": "SDG2042X",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "labels": {
+                "V111": {"ip": "192.168.1.35", "channel": "C2", "engine_name": "V111"},
+                "V110": {"ip": "192.168.1.34", "channel": "C2", "engine_name": "V110"},
+                "V101": {"ip": "192.168.1.35", "channel": "C1", "engine_name": "V101"},
+                "V100": {"ip": "192.168.1.34", "channel": "C1", "engine_name": "V100"},
+                "V011": {"ip": "192.168.1.32", "channel": "C2", "engine_name": "V011"},
+                "V010": {"ip": "192.168.1.33", "channel": "C2", "engine_name": "V010"},
+                "V001": {"ip": "192.168.1.32", "channel": "C1", "engine_name": "V001"},
+                "V000": {"ip": "192.168.1.33", "channel": "C1", "engine_name": "V000"}
+            },
+            "_3d_electrode_engine_names": ["V000", "V001", "V010", "V011", "V100", "V101", "V110", "V111"]
+        }
+    },
+
+    "_active_in_paramInstru_test": [
+        "BlueEOM", "RedEOM", "RamanEOM", "RamanModAWG",
+        "MWGenerator_1", "MWGenerator_2", "MWCarrier",
+        "AWG_Vx", "AWG_Vy", "AWG_Vz"
+    ],
+
+    "_active_in_paramDG_test": [
+        "DelayGenerator_1", "DelayGenerator_2"
+    ],
+
+    "_t5_socket_routes": {
+        "_comment": "t5 自动扫描的 ip:port 路由（socket monkey-patch 用）",
+        "BlueEOM":        {"ip": "192.168.1.19", "port": 5025},
+        "RedEOM":         {"ip": "192.168.1.45", "port": 5025},
+        "RamanEOM":       {"ip": "192.168.1.16", "port": 2000},
+        "RamanModAWG":    {"ip": "TBD",          "port": 5025},
+        "AWG_electrodes": {"_comment": "8 个 SDG2042X 走 labels 子表"}
+    },
+
+    "_t5_visa_routes": {
+        "_comment": "t5 自动扫描的 address 路由（visa StubInstrument 注入用）",
+        "DelayGenerator_1": "GPIB::2",
+        "DelayGenerator_2": "GPIB::5",
+        "MWGenerator_1":    "GPIB::23",
+        "MWGenerator_2":    "GPIB::24",
+        "MWCarrier":        "GPIB::19",
+        "AWG_Vx":           "GPIB0::10::INSTR",
+        "AWG_Vy":           "USB0::0x0957::0x2C07::MY52810696::0::INSTR",
+        "AWG_Vz":           "USB0::0x0957::0x2C07::MY52810696::0::INSTR",
+        "AWGGenerator":     "USB0::0x0957::0x5407::MY53700323::0::INSTR"
+    },
+
+    "_test_paths": {
+        "1expParams_test": "D:/学/BaiduSyncdisk/编程/code/python/实验室控制代码/Controller/1expParams_test",
+        "paramInstru_txt": "1expParams_test/paramInstru.txt (10 行，10 台仪器)",
+        "paramDG_txt": "1expParams_test/paramDG.txt (8 行，2 台延迟发生器)"
+    }
+}

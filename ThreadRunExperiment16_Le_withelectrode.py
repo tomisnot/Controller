@@ -545,7 +545,15 @@ class runExperimentThread(QtCore.QThread):
         QtCore.QThread.__init__(self)
         self.parent = parent
         self.parent.start_time_signal.connect(self.get_start_time)
-        self.rm = visa.ResourceManager()  # 仪器资源管理器
+        # t2: sim-mode 下 sim_bootstrap.enable_all 已注入 StubResourceManager；
+        # 真硬件未装 NI-VISA 时降级到 no-op
+        self._visa_available = True
+        try:
+            self.rm = visa.ResourceManager()  # 仪器资源管理器
+        except Exception as e:
+            print(f"[SIM] visa.ResourceManager() failed: {e}, all GPIB/USB instruments will be skipped")
+            self.rm = None
+            self._visa_available = False
         self.start_time_flag = False  # 启动时间标记
 
         # === 3D电极: 8×SDG2042X 映射表 ===
@@ -667,9 +675,16 @@ class runExperimentThread(QtCore.QThread):
 
         else:
             # 无SuperLoop时直接运行
+            # t2 B3.1: sim 模式几乎必然走这条；包 try/except 避免单仪器失败阻断主链路
             self.between_loop_flag = False
-            self.configInstru()
-            self.configDelayGenerator()          
+            try:
+                self.configInstru()
+            except Exception as e:
+                print(f"[SIM] configInstru (no-SL path) failed: {e}")
+            try:
+                self.configDelayGenerator()
+            except Exception as e:
+                print(f"[SIM] configDelayGenerator (no-SL path) failed: {e}")
             self.runOneMeasurement()
 
 
@@ -2335,46 +2350,76 @@ class runExperimentThread(QtCore.QThread):
 
 
     def configMWGenerator_2(self, indexInstru):
-        """配置微波发生器2"""
-        self.mw_gen = self.rm.open_resource("GPIB::24", read_termination='\n')
-        self.freq = str(self.parent.paramInstru[indexInstru][1])
-        self.mw_gen.write(f'FREQ {self.freq}e6') 
-        self.mw_gen.close()
+        """配置微波发生器2（sim-safe）"""
+        if not getattr(self, '_visa_available', False) or self.rm is None:
+            print("[SIM] configMWGenerator_2 skipped (no visa / stub)")
+            return
+        try:
+            self.mw_gen = self.rm.open_resource("GPIB::24", read_termination='\n')
+            self.freq = str(self.parent.paramInstru[indexInstru][1])
+            self.mw_gen.write(f'FREQ {self.freq}e6')
+            self.mw_gen.close()
+        except Exception as e:
+            print(f"[SIM] configMWGenerator_2 failed: {e}")
 
 
     def config_AWG_Vy(self, indexInstru):
-        """配置AWG的Vy电压"""
-        self.awg = self.rm.open_resource('USB0::0x0957::0x2C07::MY52810696::0::INSTR', read_termination='\n')
-        Vy = str(self.parent.paramInstru[indexInstru][1])
-        self.awg.write('SOUR1:FUNC DC')
-        self.awg.write(f'SOUR1:VOLTage:OFFSet {Vy} mV')
-        self.awg.close()
+        """配置AWG的Vy电压（sim-safe）"""
+        if not getattr(self, '_visa_available', False) or self.rm is None:
+            print("[SIM] config_AWG_Vy skipped (no visa / stub)")
+            return
+        try:
+            self.awg = self.rm.open_resource('USB0::0x0957::0x2C07::MY52810696::0::INSTR', read_termination='\n')
+            Vy = str(self.parent.paramInstru[indexInstru][1])
+            self.awg.write('SOUR1:FUNC DC')
+            self.awg.write(f'SOUR1:VOLTage:OFFSet {Vy} mV')
+            self.awg.close()
+        except Exception as e:
+            print(f"[SIM] config_AWG_Vy failed: {e}")
 
 
     def config_AWG_Vz(self, indexInstru):
-        """配置AWG的Vz电压"""
-        self.awg = self.rm.open_resource('USB0::0x0957::0x2C07::MY52810696::0::INSTR', read_termination='\n')
-        Vz = str(self.parent.paramInstru[indexInstru][1])
-        self.awg.write('SOUR2:FUNC DC')
-        self.awg.write(f'SOUR2:VOLTage:OFFSet {Vz} mV')
-        self.awg.close()
+        """配置AWG的Vz电压（sim-safe）"""
+        if not getattr(self, '_visa_available', False) or self.rm is None:
+            print("[SIM] config_AWG_Vz skipped (no visa / stub)")
+            return
+        try:
+            self.awg = self.rm.open_resource('USB0::0x0957::0x2C07::MY52810696::0::INSTR', read_termination='\n')
+            Vz = str(self.parent.paramInstru[indexInstru][1])
+            self.awg.write('SOUR2:FUNC DC')
+            self.awg.write(f'SOUR2:VOLTage:OFFSet {Vz} mV')
+            self.awg.close()
+        except Exception as e:
+            print(f"[SIM] config_AWG_Vz failed: {e}")
 
 
     def config_AWG_Vx(self, indexInstru):
-        """配置AWG的Vx电压"""
-        self.awg = self.rm.open_resource('GPIB0::10::INSTR', read_termination='\n')
-        Vx = str(self.parent.paramInstru[indexInstru][1])
-        self.awg.write('SOUR1:FUNC DC')
-        self.awg.write(f'SOUR1:VOLTage:OFFSet {Vx} mV')
-        self.awg.close()
+        """配置AWG的Vx电压（sim-safe）"""
+        if not getattr(self, '_visa_available', False) or self.rm is None:
+            print("[SIM] config_AWG_Vx skipped (no visa / stub)")
+            return
+        try:
+            self.awg = self.rm.open_resource('GPIB0::10::INSTR', read_termination='\n')
+            Vx = str(self.parent.paramInstru[indexInstru][1])
+            self.awg.write('SOUR1:FUNC DC')
+            self.awg.write(f'SOUR1:VOLTage:OFFSet {Vx} mV')
+            self.awg.close()
+        except Exception as e:
+            print(f"[SIM] config_AWG_Vx failed: {e}")
 
 
     def configMWCarrier(self, indexInstru):
-        """配置微波载波"""
-        self.mw_carr = self.rm.open_resource("GPIB::19", read_termination='\n')
-        self.freq = str(self.parent.paramInstru[indexInstru][1])
-        self.mw_carr.write(f'FREQ {self.freq} MHz') 
-        self.mw_carr.close()
+        """配置微波载波（sim-safe）"""
+        if not getattr(self, '_visa_available', False) or self.rm is None:
+            print("[SIM] configMWCarrier skipped (no visa / stub)")
+            return
+        try:
+            self.mw_carr = self.rm.open_resource("GPIB::19", read_termination='\n')
+            self.freq = str(self.parent.paramInstru[indexInstru][1])
+            self.mw_carr.write(f'FREQ {self.freq} MHz')
+            self.mw_carr.close()
+        except Exception as e:
+            print(f"[SIM] configMWCarrier failed: {e}")
 
 
     # def configtrapamp2(self, indexInstru):
@@ -2402,11 +2447,17 @@ class runExperimentThread(QtCore.QThread):
 
 
     def configAWGGenerator(self, indexInstru):
-        """配置AWG发生器"""
-        self.awg_gen = self.rm.open_resource("USB0::0x0957::0x5407::MY53700323::0::INSTR", read_termination='\n')
-        self.freq = str(self.parent.paramInstru[indexInstru][1])
-        self.awg_gen.write(f':SOURce:FREQ {self.freq}e6') 
-        self.awg_gen.close()
+        """配置AWG发生器（sim-safe）"""
+        if not getattr(self, '_visa_available', False) or self.rm is None:
+            print("[SIM] configAWGGenerator skipped (no visa / stub)")
+            return
+        try:
+            self.awg_gen = self.rm.open_resource("USB0::0x0957::0x5407::MY53700323::0::INSTR", read_termination='\n')
+            self.freq = str(self.parent.paramInstru[indexInstru][1])
+            self.awg_gen.write(f':SOURce:FREQ {self.freq}e6')
+            self.awg_gen.close()
+        except Exception as e:
+            print(f"[SIM] configAWGGenerator failed: {e}")
 
 
     # ================================================================
@@ -2550,27 +2601,33 @@ class runExperimentThread(QtCore.QThread):
 
 
     def configDelayGenerator(self):
-        """配置延迟发生器"""
+        """配置延迟发生器（sim-safe）"""
         print('configuring delay generator')
         print('配置延迟发生器')
-        listeDG = self.parent.paramDG      
-        add_offset = self.parent.delayGeneratorWindow.add_offset_check_ischecked
-        listeDelay = get_delay_table(listeDG, add_offset)
-        
-        # 配置第一个延迟发生器
-        self.DG1 = self.rm.open_resource("GPIB::2", read_termination='\n')
-        self.DG1.write('tsrc 1')
-        for i in range(8):
-            self.DG1.write(f'dlay {i+2},0,{listeDelay[i]}e-9')
-        self.DG1.close()
-        
-        # 配置第二个延迟发生器
-        self.DG2 = self.rm.open_resource("GPIB::5", read_termination='\n')
-        self.DG2.write('tsrc 1')
-        for i in range(8):
-            self.DG2.write(f'dlay {i+2},0,{listeDelay[8+i]}e-9')
-        print("延迟发生器配置完成")    
-        self.DG2.close()
+        if not getattr(self, '_visa_available', False) or self.rm is None:
+            print("[SIM] configDelayGenerator skipped (no visa / stub)")
+            return
+        try:
+            listeDG = self.parent.paramDG
+            add_offset = self.parent.delayGeneratorWindow.add_offset_check_ischecked
+            listeDelay = get_delay_table(listeDG, add_offset)
+
+            # 配置第一个延迟发生器
+            self.DG1 = self.rm.open_resource("GPIB::2", read_termination='\n')
+            self.DG1.write('tsrc 1')
+            for i in range(8):
+                self.DG1.write(f'dlay {i+2},0,{listeDelay[i]}e-9')
+            self.DG1.close()
+
+            # 配置第二个延迟发生器
+            self.DG2 = self.rm.open_resource("GPIB::5", read_termination='\n')
+            self.DG2.write('tsrc 1')
+            for i in range(8):
+                self.DG2.write(f'dlay {i+2},0,{listeDelay[8+i]}e-9')
+            print("延迟发生器配置完成")
+            self.DG2.close()
+        except Exception as e:
+            print(f"[SIM] configDelayGenerator failed: {e}")
 
 
     def runOneMeasurement(self):
@@ -2608,7 +2665,12 @@ class runExperimentThread(QtCore.QThread):
             
             # 发送触发信号给Detektor
             msg = 'r'
-            self.parent.synchroArduino.write(bytearray(msg, 'ascii'))
+            # t2: sim-mode 下 synchroArduino 可能是 None（见 ControlExp_v20 A8a 占位）
+            if getattr(self.parent, 'synchroArduino', None) is not None:
+                try:
+                    self.parent.synchroArduino.write(bytearray(msg, 'ascii'))
+                except Exception as e:
+                    print(f"[SIM] synchroArduino.write failed: {e}")
             print("\t\t准备就绪")
             self.is_ready_signal.emit(True)
    

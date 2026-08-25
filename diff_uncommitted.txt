@@ -1,0 +1,171 @@
+﻿diff --git a/ControlExp_v20.py b/ControlExp_v20.py
+index c9fd887..ace50c7 100644
+--- a/ControlExp_v20.py
++++ b/ControlExp_v20.py
+@@ -30,7 +30,7 @@ import sys
+ import os
+ from PyQt5 import QtGui, QtCore, QtWidgets
+ from PyQt5.QtGui import QFont
+-import PyDAQmx
++# import PyDAQmx
+ # import nidaqmx as PyDAQmx
+ import numpy as np
+ import time
+@@ -51,33 +51,33 @@ import DAOControl_1 as DAOControl
+ import WindowDelayGenerator_v2_Cheng as WindowDelayGenerator
+ # import WindowAddLoops9_kj as WindowAddLoops 
+ # import WindowAddLoops10_Le as WindowAddLoops 
+-import WindowAddLoops11_Le_withelectrode as WindowAddLoops 
++# import WindowAddLoops11_Le_withelectrode as WindowAddLoops 
+ # import WindowAddInstruments7_kj1 as WindowAddInstruments
+-import WindowAddInstruments8_kj1_withelectrode as WindowAddInstruments
+-import WindowCalibrations_v2_Cheng as WindowCalibrations
++# import WindowAddInstruments8_kj1_withelectrode as WindowAddInstruments
++# import WindowCalibrations_v2_Cheng as WindowCalibrations
+ # import ThreadRunExperiment11_Cheng as ThreadRunExperiment
+ # import ThreadRunExperiment14_Le_KJ_Chen as ThreadRunExperiment
+ # import ThreadRunExperiment15_Le as ThreadRunExperiment
+-import ThreadRunExperiment16_Le_withelectrode as ThreadRunExperiment
++# import ThreadRunExperiment16_Le_withelectrode as ThreadRunExperiment
+ import CountIterations_Cheng as CountIterations
+ import DialogExpName_Cheng as DialogExpName
+ 
+ #import WindowAWG as WindowAWG
+-import WindowAWG_with_Siglent_Cheng as WindowAWG
++# import WindowAWG_with_Siglent_Cheng as WindowAWG
+ # import AWG_AOM_Addressing_Cheng as AWG_AOM_Addressing
+-import AWG_AOM_Addressing_Cheng_1 as AWG_AOM_Addressing
+-import AWG_singleAddressing_Cheng as AWG_singleAddressing
+-import AWG_singleAddressing_250MHz_Cheng as AWG_singleAddressing_250MHz
+-import AWG_SP_MW_Cheng as AWG_SP_MW
+-import AWG_SP_MW_DC_Cheng as AWG_SP_MW_DC
+-import AWG_PD_MW_Cheng as AWG_PD_MW
++# import AWG_AOM_Addressing_Cheng_1 as AWG_AOM_Addressing
++# import AWG_singleAddressing_Cheng as AWG_singleAddressing
++# import AWG_singleAddressing_250MHz_Cheng as AWG_singleAddressing_250MHz
++# import AWG_SP_MW_Cheng as AWG_SP_MW
++# import AWG_SP_MW_DC_Cheng as AWG_SP_MW_DC
++# import AWG_PD_MW_Cheng as AWG_PD_MW
+ #import AWG_ionization as AWG_ionization
+ # import VSG_SMM100A_Widget_Cheng as VSG_SMM100A_Widget
+ # import VSG_SMM100A_Tab_Cheng as VSG_SMM100A_Tab
+ # import VSG_SinolinkSLVS44A_Tab_Le as VSG_SinolinkSLVS44A_Tab
+-import VSG_SinolinkSLVS44A_Tab_Le_v1 as VSG_Tab
++# import VSG_SinolinkSLVS44A_Tab_Le_v1 as VSG_Tab
+ # import VSG_KSWVSG02_Tab_guo_kj as VSG_Tab
+-import WindowSchlag_Cheng as WindowSchlag
++# import WindowSchlag_Cheng as WindowSchlag
+ 
+ import generalFunc
+ import pandas as pd
+@@ -680,19 +680,20 @@ class ExpControl(QtWidgets.QWidget):
+         self.Crab_thread.finished.connect(self.CrabDone)
+         self.Crab_thread.new_crab_signal.connect(self.Anacontek)
+         
+-        #Init calibration thread
+-        self.Calibration_Thread = CalibrationThread(self)    
+-        self.Calibration_Thread.start()
++        # hardware-specific worker startup disabled for this non-lab host
++        # Init calibration thread
++        # self.Calibration_Thread = CalibrationThread(self)
++        # self.Calibration_Thread.start()
+         
+-        #Init communication with Detektor
+-        self.externalcomDetektor = ExternalComDetektor(self)
+-        self.externalcomDetektor.start()
+-        self.externalcomDetektor.messageFromDetektorSignal.connect(self.messageFromDetektorReceived)
++        # Init communication with Detektor
++        # self.externalcomDetektor = ExternalComDetektor(self)
++        # self.externalcomDetektor.start()
++        # self.externalcomDetektor.messageFromDetektorSignal.connect(self.messageFromDetektorReceived)
+         
+-        #Init communication with Pixel perfect
+-        self.externalcomPixelPerfect = ExternalComPixelPerfect(self)
+-        self.externalcomPixelPerfect.start()
+-        self.externalcomPixelPerfect.messageFromPixelPerfectSignal.connect(self.messageFromPixelPerfectReceived)
++        # Init communication with Pixel perfect
++        # self.externalcomPixelPerfect = ExternalComPixelPerfect(self)
++        # self.externalcomPixelPerfect.start()
++        # self.externalcomPixelPerfect.messageFromPixelPerfectSignal.connect(self.messageFromPixelPerfectReceived)
+         
+         self.coeff_feedback_amplitude_addressing_PhotoDiode = 1.0
+         self.bool_feedback_amplitude_addressing_PhotoDiode = False
+@@ -796,11 +797,11 @@ class ExpControl(QtWidgets.QWidget):
+         self.paramDG = np.asarray([['0']*6]*8,dtype = (np.str_,25))    
+         
+         
+-        self.creationThread()
++        # self.creationThread()
+         self.creationInterface()
+         # self.show()
+         self.showMaximized()
+-        self.initialize_NIcards()### TO COME BACK
++        # self.initialize_NIcards()### TO COME BACK
+ #        self.open_latest_sequence()
+         
+         
+@@ -878,29 +879,29 @@ class ExpControl(QtWidgets.QWidget):
+         progress bars it contains. The signals are created in the thread (before the
+         __init__ method), and we connect them here with the GUI functions
+         '''
+-        # creation of the thread
+-        self.runningThread = ThreadRunExperiment.runExperimentThread(self)
++        # creation of the thread disabled for this non-lab host
++        # self.runningThread = ThreadRunExperiment.runExperimentThread(self)
+         
+         # signal to update the GUI (change the values printed on the DAO Control board)
+-        self.runningThread.updateGUISignal.connect(self.updateInterface)
++        # self.runningThread.updateGUISignal.connect(self.updateInterface)
+         
+         # signal to manage the progress bars
+-        self.runningThread.updateCompteurSLSignal.connect(self.updateCompteurSL)
+-        self.runningThread.resetCompteurSLSignal.connect(self.resetCompteurSL)
+-        self.runningThread.completeCompteurSLSignal.connect(self.completeCompteurSL)
+-        self.runningThread.resetCompteurIterationsSignal.connect(self.resetCompteurIterations)
+-        self.runningThread.updateCompteurIterationsSignal.connect(self.updateCompteurIterations)
++        # self.runningThread.updateCompteurSLSignal.connect(self.updateCompteurSL)
++        # self.runningThread.resetCompteurSLSignal.connect(self.resetCompteurSL)
++        # self.runningThread.completeCompteurSLSignal.connect(self.completeCompteurSL)
++        # self.runningThread.resetCompteurIterationsSignal.connect(self.resetCompteurIterations)
++        # self.runningThread.updateCompteurIterationsSignal.connect(self.updateCompteurIterations)
+         
+-        self.runningThread.is_ready_signal.connect(self.is_ready_label_update)
++        # self.runningThread.is_ready_signal.connect(self.is_ready_label_update)
+         
+-        self.runningThread.updateInstruTab_signal.connect(self.updateInstruTab)
++        # self.runningThread.updateInstruTab_signal.connect(self.updateInstruTab)
+         # signal for the end of the thread ()
+         # self.connect(self.runningThread,QtCore.SIGNAL("finished()"),self.done)
+-        self.runningThread.finished.connect(self.done)
++        # self.runningThread.finished.connect(self.done)
+         
+-        self.runningThread.updateAmplitudeAddressingAWG_signal.connect(self.updateAmplitudeAddressingAWG)
++        # self.runningThread.updateAmplitudeAddressingAWG_signal.connect(self.updateAmplitudeAddressingAWG)
+         
+-        self.runningThread.updateAmplitudesingleAddressingAWG_signal.connect(self.updateAmplitudesingleAddressingAWG)
++        # self.runningThread.updateAmplitudesingleAddressingAWG_signal.connect(self.updateAmplitudesingleAddressingAWG)
+ 
+ #        self.runningThread.updateAmplitudesingleAddressingAWG_signal.connect(self.updateAmplitudesingleAddressingAWG250MHz)
+         
+@@ -1081,14 +1082,15 @@ class ExpControl(QtWidgets.QWidget):
+         self.tabs.addTab(self.tab_Schlag,"Schlag Box")
+         self.tabs.addTab(self.tab_Calibrations,"Calibrations")
+         
++        # these tabs pull in hardware/middleware that this host does not have
+         self.initTab_DAOcontrol()
+         self.initTab_DelayGenerator()
+-        self.initTab_Instruments()
+-        self.initTab_Loops()
+-        self.initTab_AWG()
+-        self.initTab_VSG()
+-        self.initTab_Schlag()
+-        self.initTab_Calibrations()
++        # self.initTab_Instruments()
++        # self.initTab_Loops()
++        # self.initTab_AWG()
++        # self.initTab_VSG()
++        # self.initTab_Schlag()
++        # self.initTab_Calibrations()
+         #to do
+         
+         self.layout.addLayout(self.sublayout)        

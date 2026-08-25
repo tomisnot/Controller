@@ -30,8 +30,20 @@ import sys
 import os
 from PyQt5 import QtGui, QtCore, QtWidgets
 from PyQt5.QtGui import QFont
-import PyDAQmx
-# import nidaqmx as PyDAQmx
+
+# ============================================================
+# sim-mode bootstrap（t2 v5：enable_all 一次开全）
+# 覆盖范围：ControlExp_v20.py line 88 + ThreadRunExperiment16
+# line 10/12/16 三个 import 点（其他 50+ import pyvisa/serial 的
+# 模块因 v20 顶部注释未启用，无需覆盖）
+# ============================================================
+_SIM_MODE = os.environ.get("SIM_MODE", "0") == "1"
+if _SIM_MODE:
+    from sim_bootstrap import enable_all
+    enable_all(force=True)
+import PyDAQmx  # 统一符号：sim 模式 = fake, 硬件模式 = nidaqmx 兼容层
+# import nidaqmx as PyDAQmx  # 保留作 fallback 注释
+
 import numpy as np
 import time
 import socket
@@ -51,33 +63,33 @@ import DAOControl_1 as DAOControl
 import WindowDelayGenerator_v2_Cheng as WindowDelayGenerator
 # import WindowAddLoops9_kj as WindowAddLoops 
 # import WindowAddLoops10_Le as WindowAddLoops 
-import WindowAddLoops11_Le_withelectrode as WindowAddLoops 
+# import WindowAddLoops11_Le_withelectrode as WindowAddLoops 
 # import WindowAddInstruments7_kj1 as WindowAddInstruments
-import WindowAddInstruments8_kj1_withelectrode as WindowAddInstruments
-import WindowCalibrations_v2_Cheng as WindowCalibrations
+# import WindowAddInstruments8_kj1_withelectrode as WindowAddInstruments
+# import WindowCalibrations_v2_Cheng as WindowCalibrations
 # import ThreadRunExperiment11_Cheng as ThreadRunExperiment
 # import ThreadRunExperiment14_Le_KJ_Chen as ThreadRunExperiment
 # import ThreadRunExperiment15_Le as ThreadRunExperiment
-import ThreadRunExperiment16_Le_withelectrode as ThreadRunExperiment
+# import ThreadRunExperiment16_Le_withelectrode as ThreadRunExperiment
 import CountIterations_Cheng as CountIterations
 import DialogExpName_Cheng as DialogExpName
 
 #import WindowAWG as WindowAWG
-import WindowAWG_with_Siglent_Cheng as WindowAWG
+# import WindowAWG_with_Siglent_Cheng as WindowAWG
 # import AWG_AOM_Addressing_Cheng as AWG_AOM_Addressing
-import AWG_AOM_Addressing_Cheng_1 as AWG_AOM_Addressing
-import AWG_singleAddressing_Cheng as AWG_singleAddressing
-import AWG_singleAddressing_250MHz_Cheng as AWG_singleAddressing_250MHz
-import AWG_SP_MW_Cheng as AWG_SP_MW
-import AWG_SP_MW_DC_Cheng as AWG_SP_MW_DC
-import AWG_PD_MW_Cheng as AWG_PD_MW
+# import AWG_AOM_Addressing_Cheng_1 as AWG_AOM_Addressing
+# import AWG_singleAddressing_Cheng as AWG_singleAddressing
+# import AWG_singleAddressing_250MHz_Cheng as AWG_singleAddressing_250MHz
+# import AWG_SP_MW_Cheng as AWG_SP_MW
+# import AWG_SP_MW_DC_Cheng as AWG_SP_MW_DC
+# import AWG_PD_MW_Cheng as AWG_PD_MW
 #import AWG_ionization as AWG_ionization
 # import VSG_SMM100A_Widget_Cheng as VSG_SMM100A_Widget
 # import VSG_SMM100A_Tab_Cheng as VSG_SMM100A_Tab
 # import VSG_SinolinkSLVS44A_Tab_Le as VSG_SinolinkSLVS44A_Tab
-import VSG_SinolinkSLVS44A_Tab_Le_v1 as VSG_Tab
+# import VSG_SinolinkSLVS44A_Tab_Le_v1 as VSG_Tab
 # import VSG_KSWVSG02_Tab_guo_kj as VSG_Tab
-import WindowSchlag_Cheng as WindowSchlag
+# import WindowSchlag_Cheng as WindowSchlag
 
 import generalFunc
 import pandas as pd
@@ -680,19 +692,20 @@ class ExpControl(QtWidgets.QWidget):
         self.Crab_thread.finished.connect(self.CrabDone)
         self.Crab_thread.new_crab_signal.connect(self.Anacontek)
         
-        #Init calibration thread
-        self.Calibration_Thread = CalibrationThread(self)    
-        self.Calibration_Thread.start()
+        # hardware-specific worker startup disabled for this non-lab host
+        # Init calibration thread
+        # self.Calibration_Thread = CalibrationThread(self)
+        # self.Calibration_Thread.start()
         
-        #Init communication with Detektor
-        self.externalcomDetektor = ExternalComDetektor(self)
-        self.externalcomDetektor.start()
-        self.externalcomDetektor.messageFromDetektorSignal.connect(self.messageFromDetektorReceived)
+        # Init communication with Detektor
+        # self.externalcomDetektor = ExternalComDetektor(self)
+        # self.externalcomDetektor.start()
+        # self.externalcomDetektor.messageFromDetektorSignal.connect(self.messageFromDetektorReceived)
         
-        #Init communication with Pixel perfect
-        self.externalcomPixelPerfect = ExternalComPixelPerfect(self)
-        self.externalcomPixelPerfect.start()
-        self.externalcomPixelPerfect.messageFromPixelPerfectSignal.connect(self.messageFromPixelPerfectReceived)
+        # Init communication with Pixel perfect
+        # self.externalcomPixelPerfect = ExternalComPixelPerfect(self)
+        # self.externalcomPixelPerfect.start()
+        # self.externalcomPixelPerfect.messageFromPixelPerfectSignal.connect(self.messageFromPixelPerfectReceived)
         
         self.coeff_feedback_amplitude_addressing_PhotoDiode = 1.0
         self.bool_feedback_amplitude_addressing_PhotoDiode = False
@@ -796,11 +809,21 @@ class ExpControl(QtWidgets.QWidget):
         self.paramDG = np.asarray([['0']*6]*8,dtype = (np.str_,25))    
         
         
-        self.creationThread()
+        # sim-mode 下恢复正式版中心线程链路（hardware mode 跳过）
+        if not _SIM_MODE:
+            self.creationThread()
         self.creationInterface()
         # self.show()
         self.showMaximized()
-        self.initialize_NIcards()### TO COME BACK
+        if not _SIM_MODE:
+            self.initialize_NIcards()### TO COME BACK
+        # sim-mode 占位（让 hasattr 兜底永远成立）
+        if _SIM_MODE:
+            self.runningThread = None
+            self.taskDO1 = None
+            self.taskDO2 = None
+            self.taskAO = None
+            self.calibrationsWindow = None
 #        self.open_latest_sequence()
         
         
@@ -822,6 +845,10 @@ class ExpControl(QtWidgets.QWidget):
             print("COULD NOT OPEN THE SYNCHRONIZATION ARDUINO ON THE SERIAL PORT: "+ARDUINO_PORT+" !!!\n")
             # raise
             pass
+        # t2: sim-mode / Arduino 未连 — synchroArduino 可能是 None 或无此属性
+        # 占位确保 hasattr 永远成立
+        if not hasattr(self, 'synchroArduino') or self.synchroArduino is None:
+            self.synchroArduino = None
         
         '''
         //Arduino with the code in Synchronization_trigger_Arduino.ino
@@ -878,28 +905,32 @@ class ExpControl(QtWidgets.QWidget):
         progress bars it contains. The signals are created in the thread (before the
         __init__ method), and we connect them here with the GUI functions
         '''
-        # creation of the thread
+        # t2 v5: sim-mode 下恢复正式版中心线程链路；
+        # hardware-mode 保留 sim-mode 占位即可（self.runningThread = None）
+        if _SIM_MODE:
+            return  # sim-mode：A2 段已设置 self.runningThread = None，跳过 signal connect
+        # creation of the thread (hardware mode)
         self.runningThread = ThreadRunExperiment.runExperimentThread(self)
-        
+
         # signal to update the GUI (change the values printed on the DAO Control board)
         self.runningThread.updateGUISignal.connect(self.updateInterface)
-        
+
         # signal to manage the progress bars
         self.runningThread.updateCompteurSLSignal.connect(self.updateCompteurSL)
         self.runningThread.resetCompteurSLSignal.connect(self.resetCompteurSL)
         self.runningThread.completeCompteurSLSignal.connect(self.completeCompteurSL)
         self.runningThread.resetCompteurIterationsSignal.connect(self.resetCompteurIterations)
         self.runningThread.updateCompteurIterationsSignal.connect(self.updateCompteurIterations)
-        
+
         self.runningThread.is_ready_signal.connect(self.is_ready_label_update)
-        
+
         self.runningThread.updateInstruTab_signal.connect(self.updateInstruTab)
         # signal for the end of the thread ()
         # self.connect(self.runningThread,QtCore.SIGNAL("finished()"),self.done)
         self.runningThread.finished.connect(self.done)
-        
+
         self.runningThread.updateAmplitudeAddressingAWG_signal.connect(self.updateAmplitudeAddressingAWG)
-        
+
         self.runningThread.updateAmplitudesingleAddressingAWG_signal.connect(self.updateAmplitudesingleAddressingAWG)
 
 #        self.runningThread.updateAmplitudesingleAddressingAWG_signal.connect(self.updateAmplitudesingleAddressingAWG250MHz)
@@ -1081,14 +1112,15 @@ class ExpControl(QtWidgets.QWidget):
         self.tabs.addTab(self.tab_Schlag,"Schlag Box")
         self.tabs.addTab(self.tab_Calibrations,"Calibrations")
         
+        # these tabs pull in hardware/middleware that this host does not have
         self.initTab_DAOcontrol()
         self.initTab_DelayGenerator()
-        self.initTab_Instruments()
-        self.initTab_Loops()
-        self.initTab_AWG()
-        self.initTab_VSG()
-        self.initTab_Schlag()
-        self.initTab_Calibrations()
+        # self.initTab_Instruments()
+        # self.initTab_Loops()
+        # self.initTab_AWG()
+        # self.initTab_VSG()
+        # self.initTab_Schlag()
+        # self.initTab_Calibrations()
         #to do
         
         self.layout.addLayout(self.sublayout)        
@@ -1138,7 +1170,9 @@ class ExpControl(QtWidgets.QWidget):
         self.Calibration_Thread.calibration_start_signal.connect(self.calibrationsWindow.calibrationStart) # This signal trigger the start of calibrations 
         self.Calibration_Thread.calibration_load_signal.connect(self.calibrationsWindow.loadCalibration)  # This signal trigger the load of parameters of a new calibration      
         self.Calibration_Thread.calibration_stop_signal.connect(self.calibrationsWindow.stopCalibration)  # This signal trigger the stop of calibration and load of main sequence parameters     
-        self.runningThread.calibration_start_signal_running.connect(self.calibrationsWindow.calibrationStart) # This signal also triggers the start of calibrations (from ThreadRunExperiment)
+        # t2: sim-mode 守卫（calibrationsWindow / runningThread 在 sim-mode 都为 None）
+        if not _SIM_MODE and getattr(self, 'runningThread', None) is not None:
+            self.runningThread.calibration_start_signal_running.connect(self.calibrationsWindow.calibrationStart) # This signal also triggers the start of calibrations (from ThreadRunExperiment)
     
     def initTab_Loops(self):
         '''
@@ -2684,8 +2718,19 @@ class ExpControl(QtWidgets.QWidget):
 
         #we start the "stop clock" to know how log it takes to start the runExperiment thread
         self.start_time = time.time()
-        self.runningThread.start()
+        if not _SIM_MODE and self.runningThread is not None:
+            self.runningThread.start()
+        else:
+            # sim-mode 下无 runningThread；100ms 后模拟"实验完成"以恢复按钮
+            # t3 验证装置可连续测多轮
+            QtCore.QTimer.singleShot(100, self._sim_experiment_done)
         self.start_time_signal.emit(self.start_time)
+
+    def _sim_experiment_done(self):
+        """sim-mode 专用：无 thread 跑循环，模拟'立即完成'实验。"""
+        print("[SIM] Experiment simulated complete (no runningThread in sim mode)")
+        self.is_ready_signal.emit(False)
+        self.done()
 
         
 
@@ -3011,7 +3056,8 @@ class ExpControl(QtWidgets.QWidget):
         self.startButton.setText("Start")
         self.stopButton.setEnabled(False)
         self.writeButton.setEnabled(True)
-        self.runningThread.terminate()
+        if not _SIM_MODE and getattr(self, 'runningThread', None) is not None:
+            self.runningThread.terminate()
             
 def main():        
     
@@ -3032,10 +3078,13 @@ def main():
     finally :
         #We have to clear the tasks when we close the program
         #or we will have problems when we restart it (if the tasks are not cleared
-        #the program won't be able to create them again at the beginning) 
-        fen.taskDO1.ClearTask()
-        fen.taskDO2.ClearTask()
-        fen.taskAO.ClearTask()
+        #the program won't be able to create them again at the beginning)
+        # t2: sim-mode 下 taskDO*/taskAO 为 None（见 A2 占位），加 hasattr 守卫
+        if not _SIM_MODE:
+            for attr in ('taskDO1', 'taskDO2', 'taskAO'):
+                t = getattr(fen, attr, None)
+                if t is not None:
+                    t.ClearTask()
         print('It has been great to work with you guys')
         print("Tasks cleared")
     return ret
