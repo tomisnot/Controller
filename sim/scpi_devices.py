@@ -729,6 +729,8 @@ def register_all_from_registry(engine: Engine, registry: Dict[str, Any]) -> None
     SKIP_NAMES = {"NI_DAQ", "Arduino", "PulseStreamer"}
     instruments = registry.get("instruments", {})
     for name, info in instruments.items():
+        if not isinstance(info, dict):
+            continue  # 跳过注释键（_comment_*）等非设备条目
         if name in SKIP_NAMES:
             continue
         if engine.has(name):

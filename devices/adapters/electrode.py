@@ -1,0 +1,318 @@
+"""
+devices/adapters/electrode.py — 3D 电极 SetpointPort 适配器（C4b）
+
+单个 ElectrodeAdapter 覆盖一个电极（device_name 参数化：V000~V111，
+对应 instrument_registry.json 的 AWG_electrodes.labels 子表）：
+
+    V000 192.168.1.33 C1    V001 192.168.1.32 C1
+    V010 192.168.1.33 C2    V011 192.168.1.32 C2
+    V100 192.168.1.34 C1    V101 192.168.1.35 C1
+    V110 192.168.1.34 C2    V111 192.168.1.35 C2
+
+设备命令（grep ThreadRunExperiment16._write_electrodes L2514 确认）：
+    {ch}:BSWV WVTP,DC,OFST,{v_volt}    （v_volt 单位 V；legacy 先把 mV/1000）
+
+统一参数映射（docs/bridge_param_names.md §3.5 + 任务规格）：
+    voltage → 输入单位 V（SI），映射同一 OFST 命令
+    offset  → 输入单位 mV（legacy V_offset 语义），内部 /1000 → V
+    unit 参数可显式覆盖（如 set('voltage', 163, 'mV') / set('offset', 0.163, 'V')）
+
+连接策略（连接复用要求）：
+    - 真机：bridge.connection.ConnectionManager socket 后端按 device_name 持久
+      复用（(ip, 5025) TCP + '\n' 终止，与 legacy 逐条命令同协议）。
+    - SIM：sim wiring 的 SCPI 引擎 native in-proc 路径
+      （engine.write(self.name, cmd)），与 stubs_pyvisa / verifier path A 同一
+      路由；命令按 Vijk 设备名落各自 log。
+      为什么 sim 不走 ConnectionManager socket：SocketBackend 用
+      socket.socket().connect() 直连真实 IP，而 sim wiring 只 patch
+      socket.create_connection（t37 probe：直连超时），故 sim 走引擎是
+      模拟层的原生路由。
+
+黑盒纪律：不 import 线程/窗口；不改任何现有文件；独立可测。
+
+用法：
+    from devices.adapters.electrode import ElectrodeAdapter
+    a = ElectrodeAdapter("V101")
+    a.open()
+    a.set("voltage", 0.163)        # → 'C1:BSWV WVTP,DC,OFST,0.163'
+    a.set("offset", 163)           # mV → 同一命令
+    a.get("voltage")               # → 0.163（本地缓存）
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from typing import Any, Dict, Optional, Union
+
+# 确保项目根在 sys.path（供 bridge / sim 导入）
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from bridge.connection import get_manager
+from bridge.ports import DevicePort, DeviceStatus, SetpointPort
+
+
+# ---------------------------------------------------------------------------
+# 电极 label 表（与 sim/instrument_registry.json AWG_electrodes.labels 一致；
+# 优先从 registry 加载，加载失败时用它兜底）
+# ---------------------------------------------------------------------------
+
+_DEFAULT_LABELS: Dict[str, Dict[str, str]] = {
+    "V111": {"ip": "192.168.1.35", "channel": "C2"},
+    "V110": {"ip": "192.168.1.34", "channel": "C2"},
+    "V101": {"ip": "192.168.1.35", "channel": "C1"},
+    "V100": {"ip": "192.168.1.34", "channel": "C1"},
+    "V011": {"ip": "192.168.1.32", "channel": "C2"},
+    "V010": {"ip": "192.168.1.33", "channel": "C2"},
+    "V001": {"ip": "192.168.1.32", "channel": "C1"},
+    "V000": {"ip": "192.168.1.33", "channel": "C1"},
+}
+
+_MAX_VOLT = 10.0  # legacy MAX_V = 10000 mV → ±10V（Hi-Z）
+
+
+def _registry_labels() -> Dict[str, Dict[str, str]]:
+    """从 instrument_registry.json (AWG_electrodes.labels) 读电极映射。"""
+    try:
+        from bridge.spec import load_specs
+        specs = load_specs()
+        awg = specs.get("AWG_electrodes")
+        if awg is not None and awg.labels:
+            out: Dict[str, Dict[str, str]] = {}
+            for label, info in awg.labels.items():
+                if isinstance(info, dict):
+                    out[label] = {
+                        "ip": str(info.get("ip", "")),
+                        "channel": str(info.get("channel", "")),
+                    }
+            if out:
+                return out
+    except Exception:
+        pass
+    return dict(_DEFAULT_LABELS)
+
+
+# ---------------------------------------------------------------------------
+# sim wiring 探测（缓存成功结果）
+# ---------------------------------------------------------------------------
+
+_WIRING_MOD: Optional[Any] = None
+
+
+def _active_wiring() -> Optional[Any]:
+    """返回 sim wiring 实例（未安装 → None）。"""
+    global _WIRING_MOD
+    if _WIRING_MOD is None:
+        try:
+            from sim import wiring
+        except Exception:
+            return None
+        _WIRING_MOD = wiring
+    return _WIRING_MOD.get_wiring()
+
+
+def _is_sim_mode() -> bool:
+    return os.environ.get("SIM_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# ---------------------------------------------------------------------------
+# ElectrodeAdapter
+# ---------------------------------------------------------------------------
+
+class ElectrodeAdapter(SetpointPort):
+    """单个 3D 电极（SDG2042X DC 电压）适配器。
+
+    device_name：V000~V111 之一（与 registry labels / config.json 一致）。
+    """
+
+    _SUPPORTED_PARAMS = ("voltage", "offset")
+
+    def __init__(
+        self,
+        device_name: str = "V000",
+        ip: Optional[str] = None,
+        channel: Optional[str] = None,
+        port: int = 5025,
+    ) -> None:
+        """初始化。
+
+        Args:
+            device_name: 电极标签（V000~V111）
+            ip:          覆盖 registry 的 IP（默认从 labels 解析）
+            channel:     覆盖 registry 的通道（C1/C2）
+            port:        TCP 端口（默认 5025）
+
+        Raises:
+            ValueError: device_name 不在 registry labels 中
+        """
+        labels = _registry_labels()
+        info = labels.get(device_name)
+        if info is None:
+            raise ValueError(
+                f"ElectrodeAdapter: unknown electrode {device_name!r}; "
+                f"valid: {sorted(labels)}"
+            )
+        self.device_name = device_name
+        self._ip = ip or info.get("ip", "")
+        self._channel = (channel or info.get("channel", "")).upper()
+        self._port = int(port)
+        if not self._ip or self._channel not in ("C1", "C2"):
+            raise ValueError(
+                f"ElectrodeAdapter({device_name}): bad endpoint "
+                f"ip={self._ip!r} channel={self._channel!r}"
+            )
+        self._cm = get_manager()
+        self._registered = False
+        self._opened = False
+        self._params: Dict[str, float] = {}
+        DevicePort.register_instance(self)
+
+    # ----- DevicePort ABC -----
+
+    @property
+    def name(self) -> str:
+        return self.device_name
+
+    def open(self) -> None:
+        """建立连接（幂等）。
+
+        SIM（wiring 在）：引擎已就绪，标记 opened，无需真实 socket。
+        真机：ConnectionManager socket 后端建立持久连接。
+        """
+        if self._opened:
+            return
+        w = _active_wiring()
+        if w is not None:
+            if not w.get_engine().has(self.device_name):
+                raise ConnectionError(
+                    f"[{self.device_name}] sim wiring installed but engine lacks "
+                    f"device; registry may be outdated"
+                )
+            self._opened = True
+            return
+        if _is_sim_mode():
+            raise ConnectionError(
+                f"[{self.device_name}] SIM_MODE set but sim wiring not installed; "
+                f"call sim_bootstrap.enable_wiring_all() before opening"
+            )
+        self._ensure_registered()
+        try:
+            self._cm.open(self.device_name)
+        except Exception as exc:
+            raise ConnectionError(f"[{self.device_name}] socket open failed: {exc}") from exc
+        self._opened = True
+
+    def close(self) -> None:
+        """关闭连接（幂等）。"""
+        if not self._opened:
+            return
+        if _active_wiring() is None:
+            self._cm.close(self.device_name)
+        self._opened = False
+
+    def status(self) -> DeviceStatus:
+        return DeviceStatus(
+            connected=self._opened,
+            extra={
+                "ip": self._ip,
+                "channel": self._channel,
+                "port": self._port,
+                "params": dict(self._params),
+            },
+        )
+
+    def register_instance(self) -> None:
+        DevicePort.register_instance(self)
+
+    # ----- 内部通道 -----
+
+    def _ensure_registered(self) -> None:
+        """幂等注册到 ConnectionManager（真机 socket 路径用）。"""
+        if not self._registered:
+            self._cm.register(
+                name=self.device_name,
+                backend_type="socket",
+                config={"ip": self._ip, "port": self._port},
+            )
+            self._registered = True
+
+    def _send(self, cmd: str) -> None:
+        """把一条 SCPI 写命令发到设备（sim → 引擎；真机 → socket）。"""
+        w = _active_wiring()
+        if w is not None:
+            eng = w.get_engine()
+            if not eng.has(self.device_name):
+                raise ConnectionError(
+                    f"[{self.device_name}] engine lacks device (registry outdated?)"
+                )
+            eng.write(self.device_name, cmd)
+            return
+        if _is_sim_mode():
+            raise ConnectionError(
+                f"[{self.device_name}] SIM_MODE set but sim wiring not installed; "
+                f"call enable_wiring_all() first"
+            )
+        self._ensure_registered()
+        entry = self._cm.get(self.device_name)
+        entry.write(cmd + "\n")
+
+    # ----- SetpointPort ABC -----
+
+    def set(self, param: str, value: Union[float, int, str], unit: str = "") -> None:
+        """设定电极 DC 电压。
+
+        Args:
+            param: 'voltage'（默认单位 V）或 'offset'（默认单位 mV）
+            value: 电压值
+            unit:  显式单位覆盖（'' 用默认；'V'/'mV'）
+
+        映射：'{ch}:BSWV WVTP,DC,OFST,{v_volt}'
+        范围：±10V 钳位（legacy MAX_V=10000mV 语义）。
+        """
+        if param not in self._SUPPORTED_PARAMS:
+            raise ValueError(
+                f"{self.device_name}: unknown param {param!r}; "
+                f"supported: ['voltage' (V), 'offset' (mV)]"
+            )
+        default_unit = "V" if param == "voltage" else "mV"
+        u = (unit or default_unit).upper()
+        v_volt = _to_volt(value, u)
+        v_volt = max(-_MAX_VOLT, min(_MAX_VOLT, v_volt))  # 钳位 ±10V
+        v_s = str(round(v_volt, 9))
+        cmd = f"{self._channel}:BSWV WVTP,DC,OFST,{v_s}"
+        self._params[param] = float(value)  # 缓存原始输入值
+        self._send(cmd)
+
+    def get(self, param: str, unit: str = "") -> Union[float, int, str]:
+        """读取参数缓存值（未设置过返回 0.0）。"""
+        if param not in self._SUPPORTED_PARAMS:
+            raise KeyError(f"{self.device_name}: unknown param {param!r}")
+        v = self._params.get(param, 0.0)
+        if not unit:
+            return v
+        u = unit.upper()
+        if u not in ("V", "MV"):
+            raise ValueError(f"{self.device_name}: unsupported unit {unit!r}; use V/mV")
+        default_unit = "V" if param == "voltage" else "mV"
+        # 缓存按默认单位语义：voltage=V / offset=mV
+        if u == default_unit:
+            return v
+        return v * (1000.0 if (default_unit == "V") else 1e-3)
+
+    def __repr__(self) -> str:
+        return (
+            f"ElectrodeAdapter({self.device_name!r}, "
+            f"{self._ip}:{self._port} {self._channel})"
+        )
+
+
+def _to_volt(value: Union[float, int, str], unit: str) -> float:
+    """把电压值换算为 V。unit ∈ {'V','MV'}（大小写不敏感）。"""
+    if unit == "V":
+        return float(value)
+    if unit == "MV":
+        return float(value) / 1000.0
+    raise ValueError(f"unsupported voltage unit {unit!r}; use V or mV")

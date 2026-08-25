@@ -260,8 +260,10 @@ def test_register_all_from_registry():
     assert "AWG_electrodes" in names
     assert "BlueEOM" in names
     assert "RamanModAWG" in names
-    assert len(names) == len(registry["instruments"]) - 2  # 减 NI_DAQ + Arduino
-    print(f"  从 registry 注册 {len(names)} 台 SCPI 设备（剔除 NI_DAQ + Arduino）")
+    # 期望数 = 字典条目数 - 3（NI_DAQ + Arduino + PulseStreamer，均不接 SCPI 引擎）；注释键（非 dict）不计数
+    expected = sum(1 for v in registry["instruments"].values() if isinstance(v, dict)) - 3
+    assert len(names) == expected, f"注册数 {len(names)} != 期望 {expected}"
+    print(f"  从 registry 注册 {len(names)} 台 SCPI 设备（剔除 NI_DAQ/Arduino/PulseStreamer + 注释键）")
     print("  PASS")
 
 

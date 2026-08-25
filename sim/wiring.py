@@ -72,6 +72,8 @@ def _build_address_routes(registry: Dict[str, Any]) -> Dict[str, str]:
     """
     routes: Dict[str, str] = {}
     for name, info in registry.get("instruments", {}).items():
+        if not isinstance(info, dict):
+            continue  # 跳过注释键（_comment_*）等非设备条目
         if name in ("NI_DAQ", "Arduino"):
             continue
         for addr_key in ("address", "visa_address", "gpib", "addr"):
@@ -89,6 +91,8 @@ def _build_socket_routes(registry: Dict[str, Any]) -> Dict[str, str]:
     """
     routes: Dict[Tuple[str, int], str] = {}
     for name, info in registry.get("instruments", {}).items():
+        if not isinstance(info, dict):
+            continue  # 跳过注释键（_comment_*）等非设备条目
         ip = info.get("ip")
         port = info.get("port")
         if ip and port:
