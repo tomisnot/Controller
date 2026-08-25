@@ -250,9 +250,13 @@ class AnaconThread(QtCore.QThread):
         self.filename = DIR_INFO_EXCHANGE + '/Done.dat'
        
     def __del__(self):
-        if self.f:
-            self.f.close()
-        self.wait()
+        try:
+            if self.f:
+                self.f.close()
+            self.wait()
+        except RuntimeError:
+            # 解释器退出时 Qt/C++ 对象可能已销毁（无害噪音）
+            pass
         
     def run(self):
         while self.parent.perform_AnaconThread == True :
@@ -390,9 +394,13 @@ class CalibrationThread(QtCore.QThread):
         generalFunc.save(self.filename,[[0]], header = None) #Init the text file at 0 (do nothing)
        
     def __del__(self):
-        if self.f:
-            self.f.close()
-        self.wait()
+        try:
+            if self.f:
+                self.f.close()
+            self.wait()
+        except RuntimeError:
+            # 解释器退出时 Qt/C++ 对象可能已销毁（无害噪音）
+            pass
         
     def run(self):
         while True:
@@ -473,9 +481,13 @@ class CrabThread(QtCore.QThread):
         self.parent = parent
 
     def __del__(self):
-        if self.data_file :
-            self.data_file.close()
-        self.wait()
+        try:
+            if self.data_file:
+                self.data_file.close()
+            self.wait()
+        except RuntimeError:
+            # 解释器退出时 Qt/C++ 对象可能已销毁（无害噪音）
+            pass
 
 
     def setting(self):
@@ -2784,7 +2796,19 @@ class ExpControl(QtWidgets.QWidget):
         If we are not doing any SuperLoop, the nb of nested SuperLoop is 0
         and the nb of SuperLoop iterations is 1
         """
-        with open(DIR_INFO_EXCHANGE+'/InfoCounter1.dat','w') as f:
+        # 目标目录探针：D:/Controller_Share 不可写（开发机/无该共享盘）时退回项目内
+        try:
+            os.makedirs(DIR_INFO_EXCHANGE, exist_ok=True)
+            probe = os.path.join(DIR_INFO_EXCHANGE, '.probe')
+            with open(probe, 'w') as _pf:
+                _pf.write('ok')
+            os.remove(probe)
+            _dir_info = DIR_INFO_EXCHANGE
+        except OSError:
+            _dir_info = os.path.join(_ROOT, 'params', 'InfoExchange')
+            os.makedirs(_dir_info, exist_ok=True)
+            print(f"[write_info_exchange] 警告: {DIR_INFO_EXCHANGE} 不可写，信息文件退回 {_dir_info}")
+        with open(_dir_info + '/InfoCounter1.dat', 'w') as f:
 #            share the Name of the experiment (not in use for now)
 #            f.write('Name of experiment'+'\t'+str(self.list_exp_names[0])+'\n')
             # 1) the total number of iterations (controlIterations.nbIterations)
@@ -2899,10 +2923,21 @@ class ExpControl(QtWidgets.QWidget):
 
     def saveExpSequence(self):
 #        self.dirname = 'C:/Users/CHADOQ/Dropbox/CHADOQ/Andor-python/Detektor/expParams'
-        self.dirname = 'D:/Control_exp/expParams'
-        
-        if not os.path.exists(self.dirname):
-            os.makedirs(self.dirname)
+        target = os.environ.get("EXP_PARAMS_DIR", "D:/Control_exp/expParams")
+        try:
+            os.makedirs(target, exist_ok=True)
+            # 探针：确认目标盘可写（无 D: 盘的开发机会在这里失败）
+            probe = os.path.join(target, ".write_probe")
+            with open(probe, "w") as _f:
+                _f.write("ok")
+            os.remove(probe)
+            self.dirname = target
+        except OSError:
+            # 目标盘不可用 → 退回项目 params/（模拟/开发机也保证可存）
+            fallback = os.path.join(_ROOT, "params", "expParams")
+            os.makedirs(fallback, exist_ok=True)
+            self.dirname = fallback
+            print(f"[saveExpSequence] 警告: {target} 不可写，实验参数退回保存到 {fallback}")
         self.saveSequenceAuto()
         
         
