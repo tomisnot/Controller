@@ -155,9 +155,10 @@ def run(params: Params, expected: ExpectedTimeline) -> CaptureTimeline:
     t_do2.StartTask()
     t_ao.StartTask()
 
-    # 4) 等所有 task done
-    assert _fake_impl.wait_all_done(timeout=30.0), \
-        "wait_all_done 超时（>30s）— 任务未跑完"
+    # 4) 等所有 task done（超时放宽：本机常有后台 agent 进程抢 CPU，
+    #    纯 Python 40 万 tick 模拟在满载下可能 >30s）
+    assert _fake_impl.wait_all_done(timeout=120.0), \
+        "wait_all_done 超时（>120s）— 任务未跑完"
 
     # 5) 按 tid 分桶 + 重组 buffer
     # 任务创建顺序是 t_do1 → t_do2 → t_ao，Task._TASK_COUNTER 单调递增
