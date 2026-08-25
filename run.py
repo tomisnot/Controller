@@ -51,7 +51,15 @@ def _launch() -> None:
 
 def _ask_mode() -> str:
     """Qt 小弹窗：选择模拟/正式模式。返回 '1'（模拟）或 '0'（正式）。"""
-    from PyQt5 import QtWidgets
+    try:
+        from PyQt5 import QtWidgets
+    except ModuleNotFoundError:
+        print("\n[run.py] 当前 Python 环境没有 PyQt5，无法弹出模式选择窗。")
+        print("        请用装有 PyQt5 的解释器运行（如本机 python310）：")
+        print("            D:\\python310\\python.exe run.py")
+        print("        或先设置 SIM_MODE 环境变量跳过弹窗：")
+        print("            PowerShell : $env:SIM_MODE='1'; python run.py")
+        sys.exit(3)
 
     app = QtWidgets.QApplication(sys.argv[:1])
     box = QtWidgets.QMessageBox()
