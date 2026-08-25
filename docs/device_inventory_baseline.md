@@ -1,5 +1,9 @@
 # 设备盘点基线（第一轮审计成果固化）
 
+> ⚠️ **文档状态：已被 `device_inventory.md`（权威版）取代**——
+> 内容已并入权威文档，本文件保留仅为历史参考，勿以此为准做新工作。
+> 新增设备层桥接工作（DeviceSpec/适配器）一律以 `device_inventory.md` 为准。
+
 > 来源：timing-control-audit 团队（首轮审计）device-inventory + thread-analyst 报告
 > 基准：git HEAD `1a35ff8` 正式版；地址以正式版为准
 > 用途：设备层桥接（方向 C）的 DeviceSpec/适配器映射表原料基线；

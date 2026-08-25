@@ -1,5 +1,10 @@
-# 设备全景盘点表（C1）
+# 设备全景盘点表（权威版，C1 扩充）
 
+> **文档状态**：本文件是设备清单的**权威/唯一现行版**——
+> 已并入第一轮审计（timing-control-audit）的设备清单与 configInstru 驱动方法分发表
+> （见 `device_inventory_baseline.md` 的历史内容），并扩充了驱动方法/调用点/SCPI 前缀。
+> 新增设备层桥接工作（DeviceSpec/适配器）一律以本文件为准。
+>
 > 生成时间：基于 Controller 仓库（git rev 约 985397d）的只读扫描。  
 > 覆盖范围：`sim/instrument_registry.json`、`devices/`、`gui/dao/`、`experiment/ThreadRunExperiment16_Le_withelectrode.py`、各 archive 线程。  
 > 仅分析驱动方法与通信方式，不深入业务逻辑。
