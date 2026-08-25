@@ -126,7 +126,8 @@ Controller/                              项目根
 ```bash
 # Windows PowerShell / cmd
 set SIM_MODE=1
-python main\ControlExp_v20.py
+python run.py          # 推荐：根目录统一入口
+# 等价写法：python main\ControlExp_v20.py
 ```
 
 模拟模式下：
@@ -142,7 +143,8 @@ python main\ControlExp_v20.py
 ### 真机模式
 
 ```bash
-python main\ControlExp_v20.py
+python run.py          # 推荐：根目录统一入口
+# 等价写法：python main\ControlExp_v20.py
 ```
 
 - 关闭 SIM_MODE（或不设环境变量）
