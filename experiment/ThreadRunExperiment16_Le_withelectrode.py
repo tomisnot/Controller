@@ -749,8 +749,9 @@ class runExperimentThread(QtCore.QThread):
                 self._migrator.config("AWG Generator", self.parent.paramInstru[j][1])
             elif instru_name == "MW Carrier": # [MIGRATE] → bridge MWCarrier
                 self._migrator.config("MW Carrier", self.parent.paramInstru[j][1])
-            elif instru_name == "Raman frequency":
-                self.configRamanEOM(j)
+            elif instru_name == "Raman frequency": # [MIGRATE] → bridge RamanEOM freq
+                # [FIX-BUG] 旧函数 connect 192.168.1.16:5025（预存 bug）；bridge 用 2000（registry 正确）
+                self._migrator.config("Raman frequency", self.parent.paramInstru[j][1])
             elif instru_name == "Raman modulation":
                 self.configRamanEOMmodulation(j)
             elif instru_name == "Vx":
@@ -1139,14 +1140,30 @@ class runExperimentThread(QtCore.QThread):
 
 
     def configRamanEOMmodulation(self, indexInstru):
-        """[MIGRATE-LATER] Raman EOM 调制模式（FSK/AM/关闭）。
+        """配置 Raman EOM 调制模式。
 
         paramInstru key: "Raman modulation"
-        adapter: RamanEOMAdapter（devices/adapters/eom.py）尚无 modulation 参数。
-        Raman EOM 设备地址: 192.168.1.16:2000。
+        adapter: RamanEOMAdapter（devices/adapters/eom.py），参数 "modulation" ON/OFF。
+
+        [HW-ONLY] 真机验证：RamanEOM 端口 2000（旧代码 5025 从未被调用），
+        modulation 命令是否实际生效需在硬件上确认。
         """
         mod_value = self.parent.paramInstru[indexInstru][1]
-        print(f"[MIGRATE-LATER] configRamanEOMmodulation: value={mod_value} — stub (no-op)")
+        # 转换为 ON/OFF（兼容 1/0/on/off/true/false）
+        val_str = str(mod_value).strip().lower()
+        if val_str in {"on", "1", "true", "yes"}:
+            normalized = "ON"
+        elif val_str in {"off", "0", "false", "no"}:
+            normalized = "OFF"
+        else:
+            print(f"[Raman modulation] 无法解析值 {mod_value!r}，跳过")
+            return
+        try:
+            self._migrator.config("Raman modulation", normalized)
+            print(f"[Raman modulation] 已设置: {normalized}")
+        except Exception as exc:
+            print(f"[Raman modulation] 设置失败（{type(exc).__name__}: {exc}），跳过")
+            # guard: 不崩溃，继续执行
 
 
     def configAddressingfre(self, indexInstru):

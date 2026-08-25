@@ -76,7 +76,10 @@ _PARAM_MAP: Dict[str, Union[Tuple[str, str, str], None, str]] = {
 
     # --- Raman ---
     "Raman frequency": ("RamanEOM",      "frequency", "MHz_Hz"),
-    "Raman modulation": None,   # [MIGRATE-LATER] — adapter 无 modulation 参数
+    # Raman modulation: adapter 支持 "modulation" ON/OFF → :SOUR:AM:STATe ON|OFF
+    # NOTE: RamanEOMAdapter 端口 2000（旧代码 5025 是预存 bug，从未被调用）
+    # [HW-ONLY] 真机验证：RamanEOM 端口 2000，modulation 命令是否生效
+    "Raman modulation": ("RamanEOM",      "modulation", ""),
     "Raman amplitude": ("RamanEOM",      "power",     "dBm"),
     "Raman":           "COMPOSITE",       # 调用两次：RamanEOM.frequency + RamanEOM.power
 
