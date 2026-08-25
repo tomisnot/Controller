@@ -523,6 +523,142 @@ def vsg_slvs44a_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
 
 
 # -----------------------------------------------------------------------------
+# t35 C2 新增命令表
+# -----------------------------------------------------------------------------
+
+
+def _siglent_sdg_md_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
+    """Siglent SDG + MDWV modulation commands（CoolmotAOM / CoolpushAOM / RB1）。
+
+    继承 siglent_sdg_table 全部命令，追加 MDWV（调制波形）命令：
+    configCoolmotAmpMod / configCoolmotFre_with_DSBAM 使用。
+    """
+    base = siglent_sdg_table(state)
+    md_patterns = [
+        # C{n}:MDWV DSBAM
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+DSBAM(?:\s*,(?P<extra>.*))?$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_dsbam_ch{m['ch']}": True}),
+        # C{n}:MDWV DSBAM,SRC,EXT
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+DSBAM,SRC,EXT$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_dsbam_src_ch{m['ch']}": "EXT"}),
+        # C{n}:MDWV FSK
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+FSK$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_mode_ch{m['ch']}": "FSK"}),
+        # C{n}:MDWV HFRQ,<freq>
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+HFRQ,(?P<freq>[0-9.eE+]+)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_hfrq_ch{m['ch']}": parse_freq(m["freq"] + "Hz")}),
+        # C{n}:MDWV FSK_SRC,EXT
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+FSK_SRC,EXT$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_fsk_src_ch{m['ch']}": "EXT"}),
+        # C{n}:MDWV STATE,ON/OFF
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+STATE,(?P<state>ON|OFF|1|0)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_state_ch{m['ch']}": m["state"] in ("ON", "1")}),
+        # C{n}:MDWV AM,MDSP,SINE（AM 调制）
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+AM,MDSP,SINE$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_am_ch{m['ch']}": "MDSP,SINE"}),
+        # C{n}:MDWV AM,<type>
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+AM,(?P<type>\w+)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {f"mdwv_am_type_ch{m['ch']}": m["type"]}),
+        # C{n}:MDWV STATE? (query)
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\s+STATE\?$",
+            ActionKind.RESPOND,
+            responder=lambda st, m: str(int(st.get(f"mdwv_state_ch{m['ch']}", False))),
+        ),
+        # C{n}:MDWV ? (general query)
+        PatternSpec.make(
+            r"^C(?P<ch>[12]):MDWV\?$",
+            ActionKind.RESPOND,
+            responder=lambda st, m: "1",
+        ),
+    ]
+    return base + md_patterns
+
+
+def _addressing_xy_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
+    """Addressing 电脑（192.168.1.7）非 SCPI 自定义协议 catch-all。
+
+    实际命令（from ThreadRunExperiment16）：
+      XADJUST,<val>   — trap_x（单位 1e-6）
+      YADJUST,<val>   — trap_y（单位 1e-6）
+    """
+    return [
+        PatternSpec.make(
+            r"^XADJUST,(?P<val>[-+0-9.eE]+)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {"trap_x": float(m["val"])}
+        ),
+        PatternSpec.make(
+            r"^YADJUST,(?P<val>[-+0-9.eE]+)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {"trap_y": float(m["val"])}
+        ),
+        # Catch-all：任何其他命令都 log（防止未记录命令崩溃）
+        PatternSpec.make(
+            r"^(?P<cmd>.+)$",
+            ActionKind.LOG,
+            state_key=None,
+            parser=lambda m: {},
+        ),
+    ]
+
+
+def _kdt259420_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
+    """Freezing Pulse KDT259420 串口协议。
+
+    实际命令（from ThreadRunExperiment16）：
+      :FREQ <kHz>\r\n
+      :POW <val>\r\n
+    """
+    return [
+        PatternSpec.make(
+            r"^:FREQ\s+(?P<val>[0-9.eE+]+)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {"freq_khz": float(m["val"])}
+        ),
+        PatternSpec.make(
+            r"^:POW\s+(?P<val>[-+0-9.eE]+)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {"power": float(m["val"])}
+        ),
+        # KDT259420 能响应 *IDN?
+        PatternSpec.make(
+            r"^\*IDN\?$",
+            ActionKind.RESPOND,
+            responder=lambda st, m: "KDT,KDT259420,1.0,SIM",
+        ),
+    ]
+
+
+# -----------------------------------------------------------------------------
 # 高阶 helper：注册 15 台仪器到 Engine（对齐 instrument_registry.json）
 # -----------------------------------------------------------------------------
 #
@@ -537,6 +673,12 @@ _CMD_TABLE_FACTORIES: Dict[str, tuple] = {
     "siglent_sdg":   (siglent_sdg_table,  lambda: {}),
     "dg535":         (dg535_table,        lambda: {"trigger_source": 1, "delays": {}}),
     "vsg_slvs44a":   (vsg_slvs44a_table,  lambda: {"freq_cw_ch1": 0.0}),
+    # t35 C2 新增：Siglent SDG + MDWV（调制波形）— CoolmotAOM / CoolpushAOM / RB1
+    "siglent_sdg_md": (_siglent_sdg_md_table, lambda: {}),
+    # t35 C2 新增：Addressing 电脑 XADJUST/YADJUST 非 SCPI 协议
+    "addressing_xy":  (_addressing_xy_table, lambda: {}),
+    # t35 C2 新增：Freezing Pulse KDT259420 串口协议
+    "kdt259420":     (_kdt259420_table,    lambda: {}),
 }
 
 
@@ -571,17 +713,20 @@ def _resolve_table_and_state(name: str, info: Dict[str, Any]) -> tuple:
 
 
 def register_all_from_registry(engine: Engine, registry: Dict[str, Any]) -> None:
-    """根据 t2 建的 instrument_registry.json 把 15 台仪器全部注册到 engine。
+    """根据 instrument_registry.json 把所有 SCPI 仪器注册到 engine。
 
-    registry: dict 形态（从 JSON 加载）；instruments 字段是 15 台设备。
-    **NI_DAQ 和 Arduino 不注册**（走 PyDAQmx fake / DummySerial）。
+    registry: dict 形态（从 JSON 加载）；t35 C2 后覆盖 ~30 台。
+    **NI_DAQ、Arduino、PulseStreamer 不注册**
+    （走 PyDAQmx fake / DummySerial / JSON-RPC，不走 SCPI 引擎）。
 
-    B8 修复（2025-08）：选表逻辑改为 **cmd_table 字段优先** —— 若
+    B8 修复：选表逻辑改为 **cmd_table 字段优先** —— 若
     instrument_registry.json 的某台仪器显式写了 `cmd_table: "keysight_awg"`,
     则强制用 keysight_awg_table 而不是按 scpi_family 推断。fallback 仍按
     scpi_family 走，保留向后兼容。
+    t35 C2 修复：SKIP_NAMES 新增 PulseStreamer；新增 cmd_table 键：
+    siglent_sdg_md / addressing_xy / kdt259420。
     """
-    SKIP_NAMES = {"NI_DAQ", "Arduino"}
+    SKIP_NAMES = {"NI_DAQ", "Arduino", "PulseStreamer"}
     instruments = registry.get("instruments", {})
     for name, info in instruments.items():
         if name in SKIP_NAMES:
@@ -646,7 +791,12 @@ def register_raman_mod_awg(engine: Engine) -> None:
 
 
 def register_all(engine: Engine) -> None:
-    """一键注册所有 15 台仪器（默认 dummy state）。"""
+    """一键注册所有 ~25 台 SCPI 仪器（默认 dummy state）。
+
+    t35 C2 更新：追加 TrapRF / OpticalPumpingRF / AddressingXY /
+    RB1 / RB2 / RB3 / CoolmotAOM / CoolpushAOM / Repump /
+    RamanRepump / VSG_SinolinkSLVS44A。
+    """
     register_mw_carrier(engine)
     register_delay_generators(engine)
     register_awg_voltage(engine)
@@ -654,3 +804,48 @@ def register_all(engine: Engine) -> None:
     register_3d_electrode_devices(engine)
     register_eom_devices(engine)
     register_raman_mod_awg(engine)
+    # t35 C2 新增
+    _register_new_devices(engine)
+
+
+def _register_new_devices(engine: Engine) -> None:
+    """t35 C2：注册新完备化设备（TrapRF / OpticalPumpingRF / RB1/2/3 / Coolmot / Coolpush / Repump / RamanRepump / VSG）。
+
+    使用 siglent_sdg_table（TrapRF / OpticalPumpingRF / RB2 / RB3 / Repump / RamanRepump）
+    或 siglent_sdg_md_table（RB1 / CoolmotAOM / CoolpushAOM）。
+    AddressingXY 用 addressing_xy_table；VSG_SinolinkSLVS44A 用 vsg_slvs44a_table。
+    """
+    # --- socket SCPI 设备（siglent_sdg）---
+    sdg_devices = [
+        "TrapRF",              # 192.168.1.18 C2
+        "OpticalPumpingRF",    # 192.168.1.31 C2
+        "RB2",                 # 192.168.1.24 C2
+        "RB3",                 # 192.168.1.24 C1
+        "Repump",              # 192.168.1.2  C1
+        "RamanRepump",         # 192.168.1.2  C2
+    ]
+    for name in sdg_devices:
+        if not engine.has(name):
+            engine.register(name, siglent_sdg_table(), state={})
+
+    # --- socket SCPI 设备（siglent_sdg + MDWV modulation）---
+    md_devices = [
+        "RB1",         # 192.168.1.23 C1 + MDWV
+        "CoolmotAOM",  # 192.168.1.11 C1 + MDWV
+        "CoolpushAOM", # 192.168.1.11 C2 + MDWV
+    ]
+    for name in md_devices:
+        if not engine.has(name):
+            engine.register(name, _siglent_sdg_md_table(), state={})
+
+    # --- Addressing XY（非 SCPI）---
+    if not engine.has("AddressingXY"):
+        engine.register("AddressingXY", _addressing_xy_table(), state={})
+
+    # --- VSG Sinolink SLVS44A ---
+    if not engine.has("VSG_SinolinkSLVS44A"):
+        engine.register("VSG_SinolinkSLVS44A", vsg_slvs44a_table(), state={"freq_cw_ch1": 0.0})
+
+    # --- Freezing Pulse KDT259420（串口 stub，仅在 serial backend 使用）---
+    if not engine.has("FreezingPulse"):
+        engine.register("FreezingPulse", _kdt259420_table(), state={})

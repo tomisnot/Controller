@@ -1,10 +1,10 @@
 {
-    "_comment": "instrument_registry.json — sim-mode 设备注册表（t2 C1 + t5 扩展）",
-    "_version": "1.1",
-    "_author": "thread-integrator",
+    "_comment": "instrument_registry.json — sim-mode 设备注册表（t2 C1 + t5 扩展 + t35 C2 完备化）",
+    "_version": "1.2",
+    "_author": "minimax27-g1",
     "_date": "2026-08-25",
-    "_purpose": "ControlExp_v20.py / ThreadRunExperiment16 通过 _instr_mode(name) 查本表，决定走 fake 路径还是 hardware 路径。t5 接线层通过 address→name 路由 SCPI 命令到 sim.scpi_engine.Engine。",
-    "_design_doc": "integration_design_t2.md §2.2 (v3 锁定 schema) + t5 扩展（engine_name / sim_port）",
+    "_purpose": "ControlExp_v20.py / ThreadRunExperiment16 通过 _instr_mode(name) 查本表，决定走 fake 路径还是 hardware 路径。t5 接线层通过 address→name 路由 SCPI 命令到 sim.scpi_engine.Engine。t35 C2 完备化：从 15 台扩展到全部 ~30 台（覆盖 ThreadRunExperiment16 内联 socket 调用）。",
+    "_design_doc": "integration_design_t2.md §2.2 (v3 锁定 schema) + device_layer_design.md v0.2 + bridge/spec.py t35",
 
     "default_mode": "fake",
 
@@ -70,7 +70,7 @@
         },
 
         "BlueEOM": {
-            "_comment": "1expParams_test/paramInstru.txt: 'Blue Frequency' 1420.0",
+            "_comment": "1expParams_test/paramInstru.txt: 'Blue Frequency' 1420.0 MHz",
             "mode": "fake",
             "driver": "socket",
             "engine_name": "BlueEOM",
@@ -81,7 +81,7 @@
             "scpi_family": "KEYSIGHT"
         },
         "RedEOM": {
-            "_comment": "1expParams_test/paramInstru.txt: 'Red Frequency' 331.1",
+            "_comment": "1expParams_test/paramInstru.txt: 'Red Frequency' 331.1 MHz",
             "mode": "fake",
             "driver": "socket",
             "engine_name": "RedEOM",
@@ -92,7 +92,7 @@
             "scpi_family": "KEYSIGHT"
         },
         "RamanEOM": {
-            "_comment": "1expParams_test/paramInstru.txt: 'Raman frequency' 6808.65",
+            "_comment": "1expParams_test/paramInstru.txt: 'Raman frequency' 6808.65 MHz",
             "mode": "fake",
             "driver": "socket",
             "engine_name": "RamanEOM",
@@ -103,7 +103,7 @@
             "scpi_family": "KEYSIGHT"
         },
         "RamanModAWG": {
-            "_comment": "1expParams_test/paramInstru.txt: 'AWG Raman mod' 39.84",
+            "_comment": "1expParams_test/paramInstru.txt: 'AWG Raman mod' 39.84 MHz — IP 待定",
             "mode": "fake",
             "driver": "socket",
             "engine_name": "RamanModAWG",
@@ -115,7 +115,7 @@
         },
 
         "MWGenerator_1": {
-            "_comment": "1expParams_test/paramInstru.txt: 'MW Generator 1' 7390.0",
+            "_comment": "1expParams_test/paramInstru.txt: 'MW Generator 1' 7390.0 MHz",
             "mode": "fake",
             "driver": "pyvisa",
             "engine_name": "MWGenerator_1",
@@ -125,7 +125,7 @@
             "scpi_family": "KEYSIGHT"
         },
         "MWGenerator_2": {
-            "_comment": "1expParams_test/paramInstru.txt: 'MW Generator 2' 255.0",
+            "_comment": "1expParams_test/paramInstru.txt: 'MW Generator 2' 255.0 MHz",
             "mode": "fake",
             "driver": "pyvisa",
             "engine_name": "MWGenerator_2",
@@ -135,7 +135,7 @@
             "scpi_family": "KEYSIGHT"
         },
         "MWCarrier": {
-            "_comment": "1expParams_test/paramInstru.txt: 'MW Carrier' 16486.0",
+            "_comment": "1expParams_test/paramInstru.txt: 'MW Carrier' 16486.0 MHz",
             "mode": "fake",
             "driver": "pyvisa",
             "engine_name": "MWCarrier",
@@ -146,7 +146,7 @@
         },
 
         "AWG_Vx": {
-            "_comment": "1expParams_test/paramInstru.txt: 'Vx' -163.0",
+            "_comment": "1expParams_test/paramInstru.txt: 'Vx' -163.0 mV — Keysight 33600 GPIB",
             "mode": "fake",
             "driver": "pyvisa",
             "engine_name": "AWG_Vx",
@@ -157,7 +157,7 @@
             "scpi_family": "KEYSIGHT"
         },
         "AWG_Vy": {
-            "_comment": "1expParams_test/paramInstru.txt: 'Vy' 105.0",
+            "_comment": "1expParams_test/paramInstru.txt: 'Vy' 105.0 mV — Keysight 33600 USB",
             "mode": "fake",
             "driver": "pyvisa",
             "engine_name": "AWG_Vy",
@@ -168,7 +168,7 @@
             "scpi_family": "KEYSIGHT"
         },
         "AWG_Vz": {
-            "_comment": "1expParams_test/paramInstru.txt: 'Vz' -10.0",
+            "_comment": "1expParams_test/paramInstru.txt: 'Vz' -10.0 mV — 同 USB 设备 CH2",
             "mode": "fake",
             "driver": "pyvisa",
             "engine_name": "AWG_Vz",
@@ -180,7 +180,7 @@
         },
 
         "AWGGenerator": {
-            "_comment": "代码中 configAWGGenerator 走 USB0::0x0957::0x5407::MY53700323::0::INSTR",
+            "_comment": "configAWGGenerator 走 USB0::0x0957::0x5407::MY53700323::0::INSTR",
             "mode": "fake",
             "driver": "pyvisa",
             "engine_name": "AWGGenerator",
@@ -209,6 +209,230 @@
                 "V000": {"ip": "192.168.1.33", "channel": "C1", "engine_name": "V000"}
             },
             "_3d_electrode_engine_names": ["V000", "V001", "V010", "V011", "V100", "V101", "V110", "V111"]
+        },
+
+        "_comment_t35_C2_section": "===== t35 C2 完备化：ThreadRunExperiment16 内联 socket 调用覆盖 =====",
+        "_comment_t35_C2_scope": "以下 ~15 台设备覆盖 configtrapfre2/amp2, configOPfre2/amp2, set_trap_x/y_offset, configRB1/2/3 fre/amp/FSK, configAddressingfre/amp, configcoolmotfre1/amp1, configCoolmotAmpMod, configCoolmotFre_with_DSBAM, configcoolpushfre2/amp2, configrepumpfre1/amp1, configramanrepumpfre2/amp2, set_freezing_pulse_freq/amp, 以及 RB2/RB3 相关配置。",
+
+        "TrapRF": {
+            "_comment": "840nm Trap AOM — configtrapfre2 + configtrapamp2（192.168.1.18 C2 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "TrapRF",
+            "ip": "192.168.1.18",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X",
+            "role": "Trap AOM RF",
+            "config_method": "configtrapfre2, configtrapamp2",
+            "channel": "C2"
+        },
+
+        "OpticalPumpingRF": {
+            "_comment": "Optical Pumping RF — configOPfre2 + configOPamp2 + configPushOPfre1（192.168.1.31 C1/C2 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "OpticalPumpingRF",
+            "ip": "192.168.1.31",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X",
+            "role": "OP Push AOM RF",
+            "config_method": "configOPfre2, configOPamp2, configPushOPfre1",
+            "channel": "C2"
+        },
+
+        "AddressingXY": {
+            "_comment": "Addressing 电脑（192.168.1.7）— 非 SCPI 协议，XADJUST/YADJUST 自定义命令；set_trap_x_offset, set_trap_y_offset",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "AddressingXY",
+            "ip": "192.168.1.7",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "addressing_xy",
+            "scpi_family": "CUSTOM",
+            "role": "Addressing XY offset",
+            "config_method": "set_trap_x_offset, set_trap_y_offset",
+            "protocol": "XADJUST,<val>, YADJUST,<val>",
+            "_note": "Addressing 电脑不执行 SCPI 命令，走 addressing_xy 命令表（catch-all log）"
+        },
+
+        "RB1": {
+            "_comment": "Rydberg Barrier 1 — configRB1fre, configRB1amp, configRB1FSK_fre1/2（192.168.1.23 C1 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "RB1",
+            "ip": "192.168.1.23",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg_md",
+            "scpi_family": "SDG2042X",
+            "role": "Rydberg Barrier 1",
+            "config_method": "configRB1fre, configRB1amp, configRB1FSK_fre1, configRB1FSK_fre2",
+            "channel": "C1"
+        },
+
+        "RB2": {
+            "_comment": "Rydberg Barrior 2 = Addressing fre/amp（192.168.1.24 C2 通道）— configAddressingfre, configAddressingamp",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "RB2",
+            "ip": "192.168.1.24",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X",
+            "role": "Addressing RF (RB2)",
+            "config_method": "configAddressingfre, configAddressingamp",
+            "channel": "C2"
+        },
+
+        "RB3": {
+            "_comment": "Rydberg Barrior 3 — configRB3fre, configRB3amp（192.168.1.24 C1 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "RB3",
+            "ip": "192.168.1.24",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X",
+            "role": "Rydberg Barrier 3",
+            "config_method": "configRB3fre, configRB3amp",
+            "channel": "C1"
+        },
+
+        "CoolmotAOM": {
+            "_comment": "Cooling MOT AOM — configcoolmotfre1, configcoolmotamp1（192.168.1.11 C1 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "CoolmotAOM",
+            "ip": "192.168.1.11",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg_md",
+            "scpi_family": "SDG2042X",
+            "role": "Cooling MOT AOM",
+            "config_method": "configcoolmotfre1, configcoolmotamp1",
+            "channel": "C1"
+        },
+
+        "CoolpushAOM": {
+            "_comment": "Cooling Push AOM — configcoolpushfre2, configCoolpushAmp2（192.168.1.11 C2 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "CoolpushAOM",
+            "ip": "192.168.1.11",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg_md",
+            "scpi_family": "SDG2042X",
+            "role": "Cooling Push AOM",
+            "config_method": "configcoolpushfre2, configCoolpushAmp2",
+            "channel": "C2"
+        },
+
+        "Repump": {
+            "_comment": "Repump laser AOM — configrepumpfre1, configrepumpamp1（192.168.1.2 C1 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "Repump",
+            "ip": "192.168.1.2",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X",
+            "role": "Repump AOM",
+            "config_method": "configrepumpfre1, configrepumpamp1",
+            "channel": "C1"
+        },
+
+        "RamanRepump": {
+            "_comment": "Raman Repump AOM — configramanrepumpfre2, configramanrepumpamp2（192.168.1.2 C2 通道）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "RamanRepump",
+            "ip": "192.168.1.2",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "siglent_sdg",
+            "scpi_family": "SDG2042X",
+            "role": "Raman Repump AOM",
+            "config_method": "configramanrepumpfre2, configramanrepumpamp2",
+            "channel": "C2"
+        },
+
+        "FreezingPulse": {
+            "_comment": "Freezing Pulse KDT259420 — set_freezing_pulse_freq, set_freezing_pulse_amp（COM5）",
+            "mode": "fake",
+            "driver": "Serial",
+            "engine_name": "FreezingPulse",
+            "serial_port": "COM5",
+            "baudrate": 115200,
+            "timeout": 5,
+            "cmd_table": "kdt259420",
+            "scpi_family": "SERIAL",
+            "role": "Freezing pulse control",
+            "config_method": "set_freezing_pulse_freq, set_freezing_pulse_amp",
+            "protocol": ":FREQ <kHz>\\r\\n, :POW <val>\\r\\n",
+            "_note": "KDT259420 freeze pulse device; serial protocol with \\r\\n terminators"
+        },
+
+        "PulseStreamer": {
+            "_comment": "Swabian PulseStreamer 8/2（192.168.1.5 JSON-RPC）— devices/pulse/pulse_streamer_jrpc.py",
+            "mode": "fake",
+            "driver": "PulseStreamer",
+            "engine_name": "PulseStreamer",
+            "ip": "192.168.1.5",
+            "port": 8050,
+            "scpi_family": "JSONRPC",
+            "role": "Digital+Analog pulse sequencer",
+            "config_method": "gui/dao/AOPanel_1, DOPanel_1, devices/analog/*"
+        },
+
+        "_comment_VSG_section": "===== VSG — Sinolink SLVS44A + SMM100A + KSWVSG02 =====",
+        "_comment_VSG_note": "VSG 不在 ThreadRunExperiment16 主配置路径内（GUI 触发），但列入 registry 供完整覆盖",
+
+        "VSG_SinolinkSLVS44A": {
+            "_comment": "Sinolink SLVS44A — GUI WindowAddInstruments8 VSG tab；双连接：VISA HISLIP + TCP 5025",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "VSG_SinolinkSLVS44A",
+            "ip": "192.168.1.27",
+            "port": 5025,
+            "visa_address": "TCPIP::192.168.1.27::HISLIP0::INSTR",
+            "sim_port": 0,
+            "cmd_table": "vsg_slvs44a",
+            "scpi_family": "VSG_SLV544A",
+            "role": "Vector Signal Generator — Rydberg IQ upconversion",
+            "waveform_format": "SMU-WV binary (.wv)"
+        },
+
+        "VSG_RohdeSchwarz_SMM100A": {
+            "_comment": "R&S SMM100A — GUI VSG tab；USB TMC",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "VSG_RohdeSchwarz_SMM100A",
+            "address": "USB0::0x0AAD::0x0277::101586::0::INSTR",
+            "cmd_table": "keysight_awg",
+            "scpi_family": "VSG_SMM100A",
+            "role": "R&S Vector Signal Generator (备选)",
+            "status": "备选"
+        },
+
+        "VSG_KSWVSG02": {
+            "_comment": "K&S KSWVSG02 — GUI VSG tab（legacy，备选）",
+            "mode": "fake",
+            "driver": "pyvisa",
+            "engine_name": "VSG_KSWVSG02",
+            "address": "TCPIP0::192.168.1.27::inst0",
+            "cmd_table": "vsg_slvs44a",
+            "scpi_family": "VSG_KSWVSG02",
+            "role": "K&S VSG (legacy/备选)",
+            "status": "legacy"
         }
     },
 
@@ -228,7 +452,19 @@
         "RedEOM":         {"ip": "192.168.1.45", "port": 5025},
         "RamanEOM":       {"ip": "192.168.1.16", "port": 2000},
         "RamanModAWG":    {"ip": "TBD",          "port": 5025},
-        "AWG_electrodes": {"_comment": "8 个 SDG2042X 走 labels 子表"}
+        "AWG_electrodes": {"_comment": "8 个 SDG2042X 走 labels 子表"},
+        "_comment_t35_additions": "t35 C2 新增路由",
+        "TrapRF":         {"ip": "192.168.1.18", "port": 5025},
+        "OpticalPumpingRF": {"ip": "192.168.1.31", "port": 5025},
+        "AddressingXY":   {"ip": "192.168.1.7",  "port": 5025},
+        "RB1":            {"ip": "192.168.1.23", "port": 5025},
+        "RB2":            {"ip": "192.168.1.24", "port": 5025},
+        "RB3":            {"ip": "192.168.1.24", "port": 5025},
+        "CoolmotAOM":     {"ip": "192.168.1.11", "port": 5025},
+        "CoolpushAOM":    {"ip": "192.168.1.11", "port": 5025},
+        "Repump":         {"ip": "192.168.1.2",  "port": 5025},
+        "RamanRepump":    {"ip": "192.168.1.2",  "port": 5025},
+        "VSG_SinolinkSLVS44A": {"ip": "192.168.1.27", "port": 5025}
     },
 
     "_t5_visa_routes": {
