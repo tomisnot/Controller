@@ -25,25 +25,30 @@ DIR_INFO_EXCHANGE = _DIR_INFO_EXCHANGE_CFG
 DIR_CALIBRATIONS = _DIR_CALIBRATIONS_CFG
 CHOOSE = "Choose calibration"
 
-class CalibrationWindow (QtWidgets.QWidget):
+# R31 G2: 继承 BaseWindow
+from gui.base import BaseWindow
+
+
+class CalibrationWindow (BaseWindow):
     """
     The aim of this window is to be able to select some predefined calibration sequences.
     This is useful only if the experiment is launched with the "Enable autocalibrations" option.
     """
-        
+
     def __init__(self,parent,tab):
         QtWidgets.QWidget.__init__(self)
+        super().__init__(parent=parent, tab=tab)  # R31 G2
         self.parent = parent
-        
+
 #        self.indexRemoveInstrument = 0
-        
+
         self.calibrationWidgets_list = []
         self.current_calib_index = 0
-        self.paramsChanged = False  # Boolean telling if the parameters are different from the main parameters      
-        
+        self.paramsChanged = False  # Boolean telling if the parameters are different from the main parameters
+
         self.tab = tab
-        
-        
+
+
         self.creationInterface()
         
         

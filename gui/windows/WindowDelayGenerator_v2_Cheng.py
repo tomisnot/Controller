@@ -8,6 +8,9 @@ Created on Mon Dec 12 19:06:25 2016
 from PyQt5 import QtWidgets,QtCore
 from PyQt5.QtCore import Qt
 import matplotlib.pyplot as plt
+
+# R31 G2: 继承 BaseWindow
+from gui.base import BaseWindow
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qt5 import NavigationToolbar2QT as NavigationToolbar
 
@@ -46,13 +49,14 @@ def get_delay_table(listeDG, offset = False):
             
     return listeDelay
     
-class DelayGenratorWindow(QtWidgets.QWidget):
-    
+class DelayGenratorWindow(BaseWindow):
+
     editParamDGSignal = QtCore.pyqtSignal()
-    
+
     def __init__(self,parent,tab):
         QtWidgets.QWidget.__init__(self)
-        
+        super().__init__(parent=parent, tab=tab)  # R31 G2
+
         self.parent = parent
         
         self.listeChannels = ["A","B","C","D","E","F","G","H"]

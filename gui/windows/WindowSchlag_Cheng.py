@@ -26,11 +26,16 @@ try:
 except Exception:  # pragma: no cover  兜底：保持原硬编码
     WINDOWSCHLAG_IP = "192.168.1.5"
 
-class Schlag_window(QtWidgets.QWidget):
-    
-    
+# R31 G2: 继承 BaseWindow
+from gui.base import BaseWindow
+
+
+class Schlag_window(BaseWindow):
+
+
     def __init__(self, parent, tab):
         QtWidgets.QWidget.__init__(self)
+        super().__init__(parent=parent, tab=tab)  # R31 G2
         self.parent = parent
         self.tab = tab
         self.initUI()

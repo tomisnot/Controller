@@ -5,7 +5,11 @@ Created on Wed Nov 23 13:08:05 2016
 @author: CHADOQ
 """
 from PyQt5 import QtWidgets
-noCol2 = [200,200,200]  
+
+# R31 G2: 继承 BaseWindow
+from gui.base import BaseWindow
+
+noCol2 = [200,200,200]
 blue = [102,178,255]
 orange = [255,178,102]
 yellow = [255,255,102]
@@ -14,9 +18,10 @@ green = [152,255,152]
 red = [255,102,102]
 colorChart = [red,orange,yellow,green,blue,purple]
 
-class IterationsControl(QtWidgets.QWidget):
+class IterationsControl(BaseWindow):
     def __init__(self,parent):
         QtWidgets.QWidget.__init__(self,parent)
+        super().__init__(parent=parent, tab=None)  # R31 G2
         self.parent=parent
         self.compteurIterations = 0
         self.nbIterations = 5
@@ -75,9 +80,10 @@ class IterationsControl(QtWidgets.QWidget):
             self.progressBarIterations.setValue(self.compteurIterations)
             self.progress_iterations_label.setText(str(self.compteurIterations)+"/"+str(self.nbIterations))
             
-class IterationsSL (QtWidgets.QWidget):
+class IterationsSL (BaseWindow):
     def __init__(self,parent):
         QtWidgets.QWidget.__init__(self,parent)
+        super().__init__(parent=parent, tab=None)  # R31 G2
         self.parent = parent
         self.list_params_SL = self.parent.list_params_SL
         self.length = len(self.list_params_SL)

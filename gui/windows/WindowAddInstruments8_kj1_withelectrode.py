@@ -7,17 +7,22 @@ Created on  20250827
 
 from PyQt5 import QtWidgets, QtCore
 
-class AddInstrumentsWindow(QtWidgets.QWidget):
+# R31 G2: 继承 BaseWindow
+from gui.base import BaseWindow
+
+
+class AddInstrumentsWindow(BaseWindow):
     """
     仪器参数配置窗口，允许用户添加/删除仪器并设置其参数
     每个仪器类型都有对应的单位设置，Raman仪器将有两个参数输入框a
     """
-    
+
     # 发送仪器参数设置完成的信号
     setInstruParamSignal = QtCore.pyqtSignal()
-    
+
     def __init__(self, parent, tab):
         QtWidgets.QWidget.__init__(self)
+        super().__init__(parent=parent, tab=tab)  # R31 G2
         self.parent = parent
         self.indexRemoveInstrument = 0
         self.tab = tab

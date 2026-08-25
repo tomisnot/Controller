@@ -14,17 +14,21 @@ from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 import traceback
 
+# R31 G2: 继承 BaseWindow 统一约定
+from gui.base import BaseWindow
 
-class AddLoopsWindow (QtWidgets.QWidget):
-    
+
+class AddLoopsWindow (BaseWindow):
+
     setSLParamSignal = QtCore.pyqtSignal()
     eraseSLSignal = QtCore.pyqtSignal()
-    
+
     def __init__(self,parent,tab):
         QtWidgets.QWidget.__init__(self)
-        
+        super().__init__(parent=parent, tab=tab)  # R31 G2: BaseWindow 初始化
+
         self.parent = parent
-        
+
         #Tab where to put the loop windows
         self.tab = tab
 
