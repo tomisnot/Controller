@@ -1,0 +1,120 @@
+{
+  "_comment": "全局配置（方向 B / t33）。优先级：环境变量 > config.json > 代码默认值。",
+  "_schema_version": "1.0",
+
+  "paths": {
+    "dir_info_exchange": {
+      "default": "D:/Controller_Share/InfoExchange",
+      "env": "GUI_DIR_INFO_EXCHANGE",
+      "description": "Detektor ↔ CondeTrol 通信目录"
+    },
+    "dir_calibrations": {
+      "default": "D:/Controller/Calibrations",
+      "env": "GUI_DIR_CALIBRATIONS",
+      "description": "标定数据目录"
+    },
+    "dir_sequences": {
+      "default": "C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/Sequences",
+      "env": "GUI_DIR_SEQUENCES",
+      "description": "实验序列保存目录"
+    },
+    "dir_sequences": {
+      "default": "C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/Sequences",
+      "env": "GUI_DIR_SEQUENCES",
+      "description": "实验序列保存目录（ControlExp_v20.py L113）"
+    },
+    "dir_data_root": {
+      "default": "S:/",
+      "env": "GUI_NETWORK_STORAGE_ROOT",
+      "description": "实验数据网络盘根（YYYY/MM/DD 子目录由调用方拼）"
+    },
+    "dir_controller_share": {
+      "default": "D:/Controller_Share",
+      "env": "GUI_DIR_CONTROLLER_SHARE",
+      "description": "D:/Controller_Share 项目共享根目录"
+    },
+    "dir_params": {
+      "default": "params",
+      "env": "GUI_DIR_PARAMS",
+      "description": "参数文件根目录（相对项目根）"
+    }
+  },
+
+  "serial": {
+    "arduino_port": {
+      "default": "COM3",
+      "env": "ARDUINO_PORT",
+      "description": "Arduino 同步串口（虚拟串口）"
+    },
+    "arduino_baud_rate": {
+      "default": 115200,
+      "env": "ARDUINO_BAUD_RATE",
+      "description": "Arduino 波特率"
+    },
+    "freezing_pulse_port": {
+      "default": "COM5",
+      "env": "FREEZING_PULSE_PORT",
+      "description": "冻结脉冲 KDT259420 串口"
+    }
+  },
+
+  "network": {
+    "pulsestreamer_ip": {
+      "default": "192.168.1.5",
+      "env": "WINDOWSCHLAG_IP",
+      "description": "Swabian PulseStreamer 8/2 IP（模拟调试可设 127.0.0.1）"
+    },
+    "contexp_receiver_host": {
+      "default": "192.168.1.9",
+      "env": "CONTEXP_RECEIVER_HOST",
+      "description": "本机 Detektor 接收端 IP（ControlExp_v20.py L308）"
+    },
+    "contexp_sender_host": {
+      "default": "192.168.1.8",
+      "env": "CONTEXP_SENDER_HOST",
+      "description": "本机 Detektor 发送端 IP（ControlExp_v20.py L315）"
+    }
+  },
+
+  "devices": {
+    "_comment_devices": "设备级 real/fake 模式。优先从 SIM_MODE 整体开关继承；也可按设备单独设。",
+    "_schema": {
+      "<device_name>": {
+        "mode": "fake | real",
+        "address": "IP 或 VISA 地址（供 real 模式参考）",
+        "description": "用途说明"
+      }
+    },
+    "MWCarrier":         {"mode": "fake", "address": "GPIB::19",          "description": "微波载波（Keysight 合成器）"},
+    "MWGenerator_1":      {"mode": "fake", "address": "GPIB::23",          "description": "微波源 #1"},
+    "MWGenerator_2":      {"mode": "fake", "address": "GPIB::24",          "description": "微波源 #2"},
+    "AWG_Vx":           {"mode": "fake", "address": "GPIB::10",           "description": "Keysight 电控 AWG（Vx，电极）"},
+    "AWG_Vy":           {"mode": "fake", "address": "USB::0x0957::0x2C07::MY52810696", "description": "Keysight 电控 AWG（Vy/Vz）"},
+    "AWG_Vz":           {"mode": "fake", "address": "USB::0x0957::0x2C07::MY52810696", "description": "Keysight 电控 AWG（Vy/Vz，同上）"},
+    "DelayGenerator_1":  {"mode": "fake", "address": "GPIB::2",            "description": "延时发生器 #1"},
+    "DelayGenerator_2":  {"mode": "fake", "address": "GPIB::5",            "description": "延时发生器 #2"},
+    "BlueEOM":           {"mode": "fake", "address": "TCPIP::192.168.1.19::5025", "description": "蓝光 EOM"},
+    "RedEOM":            {"mode": "fake", "address": "TCPIP::192.168.1.45::5025", "description": "红光 EOM"},
+    "RamanEOM":          {"mode": "fake", "address": "TCPIP::192.168.1.16::5025", "description": "Raman EOM"},
+    "PulseStreamer":     {"mode": "fake", "address": "TCPIP::192.168.1.5::8050", "description": "Swabian PulseStreamer 8/2"},
+    "V000": {"mode": "fake", "address": "TCPIP::192.168.1.33::5025", "description": "3D 电极 V000（SDG2042X C1）"},
+    "V001": {"mode": "fake", "address": "TCPIP::192.168.1.32::5025", "description": "3D 电极 V001（SDG2042X C1）"},
+    "V010": {"mode": "fake", "address": "TCPIP::192.168.1.33::5025", "description": "3D 电极 V010（SDG2042X C2）"},
+    "V011": {"mode": "fake", "address": "TCPIP::192.168.1.32::5025", "description": "3D 电极 V011（SDG2042X C2）"},
+    "V100": {"mode": "fake", "address": "TCPIP::192.168.1.34::5025", "description": "3D 电极 V100（SDG2042X C1）"},
+    "V101": {"mode": "fake", "address": "TCPIP::192.168.1.35::5025", "description": "3D 电极 V101（SDG2042X C1）"},
+    "V110": {"mode": "fake", "address": "TCPIP::192.168.1.34::5025", "description": "3D 电极 V110（SDG2042X C2）"},
+    "V111": {"mode": "fake", "address": "TCPIP::192.168.1.35::5025", "description": "3D 电极 V111（SDG2042X C2）"},
+    "AWGGenerator":     {"mode": "fake", "address": "TCPIP::192.168.1.22::inst0", "description": "主 AWG（蓝/红光 AOM，SDG SDG2042X）"},
+    "VSG_Sinolink":     {"mode": "fake", "address": "TCPIP::192.168.1.27::HISLIP0", "description": "VSG Sinolink SLVS44A"},
+    "NI_DAQ":           {"mode": "fake", "address": "Dev1/Dev2",            "description": "NI PCI-6534 + PCI-6713"}
+  },
+
+  "sim": {
+    "_comment": "SIM_MODE 环境变量（真机=real，模拟=fake）优先于本节设置。",
+    "default_mode": "fake",
+    "sim_output_dir": "sim_output",
+    "waveform_root": "sim_output/waveforms",
+    "tcp_server_base_port": 65000
+  }
+}

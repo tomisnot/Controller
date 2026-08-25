@@ -109,16 +109,21 @@ if platform.system() == 'Windows':
     import win32con
 import serial
 
+# t33 B: 框架常量从 gui.config 读取（config.json + ENV 覆盖 + 默认值兜底）
+from gui.config import cfg as _cfg
+
 #Directory where the sequences are stored
-DIR_SEQUENCES = 'C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/Sequences'
+DIR_SEQUENCES = _cfg.path("dir_sequences")
 #Directory where the information (number of iterations, SuperLoop parameters) are stored
 #in the Exp Control computer, and where the Detektor program will look for them
-DIR_INFO_EXCHANGE = 'D://Controller_Share//InfoExchange'
-CRAB_DIR = 'D://CondeTrol/CondeTrol_Desktop/RedCRAB_Client_v1.1.3_CNRS/pulse_fom'
+DIR_INFO_EXCHANGE = _cfg.DIR_INFO_EXCHANGE
+# 实验数据网络存储根（GUI DialogExpName 用）
+NETWORK_STORAGE_ROOT = _cfg.NETWORK_STORAGE_ROOT
+CRAB_DIR = 'D://CondeTrol/CondeTrol_Desktop/RedCRAB_Client_v1.1.3_CNRS/pulse_fom'  # [HW-ONLY] 外部绝对路径，不迁移
 
 # Characteristics of the Arduino for synchronization of the experimental sequence with Detektor
-ARDUINO_PORT = 'COM3' # COM port (virtual serial port) of the Arduino
-ARDUINO_BAUD_RATE = 115200 # rate of information (bits per s)
+ARDUINO_PORT = _cfg.ARDUINO_PORT  # from config.json / GUI_DIR_ARDUINO_PORT env
+ARDUINO_BAUD_RATE = _cfg.ARDUINO_BAUD_RATE
 TIME_OUT = 0 # maximal time for reading (in s)
 
 
@@ -304,15 +309,14 @@ class ExternalComDetektor(QtCore.QThread):
         #Receiver part
         self.receiver_socket = socket.socket()
         self.receiver_socket.settimeout(1)
-        # self.HOST_r = '10.117.48.32'
-        self.HOST_r = '192.168.1.9'## This is the IP address of the computer running this code
+        self.HOST_r = _cfg.network("contexp_receiver_host")  # t33 B: from config
         self.PORT_r = 10025
         self.receiver_socket.bind((self.HOST_r,self.PORT_r))
         self.receiver_socket.listen()
         
         #Sender part
         self.sender_socket = socket.socket()
-        self.HOST_s = '192.168.1.8'
+        self.HOST_s = _cfg.network("contexp_sender_host")   # t33 B: from config
         self.PORT_s = 10013
         
 
@@ -590,14 +594,14 @@ class ExternalComPixelPerfect(QtCore.QThread):
         #Receiver part
         self.receiver_socket = socket.socket()
         self.receiver_socket.settimeout(1)
-        self.HOST_r = '192.168.1.9'## This is the IP address of the computer running this code
+        self.HOST_r = _cfg.network("contexp_receiver_host")  # t33 B: from config
         self.PORT_r = 10085
         self.receiver_socket.bind((self.HOST_r,self.PORT_r))
         self.receiver_socket.listen()
         
         #Sender part
         self.sender_socket = socket.socket()
-        self.HOST_s = '10.117.50.241'
+        self.HOST_s = _cfg.network("contexp_sender_host")   # t33 B: from config
         self.PORT_s = 10080
         
 

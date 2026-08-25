@@ -21,10 +21,8 @@ from pulsestreamer import enums
 from pulsestreamer import PulseStreamer, Sequence
 
 # R8 P1.2/P1.4: 仪器 IP 来自统一配置（环境变量可覆盖）
-try:
-    from gui.config import WINDOWSCHLAG_IP  # R8 引入
-except Exception:  # pragma: no cover  兜底：保持原硬编码
-    WINDOWSCHLAG_IP = "192.168.1.5"
+# t33 B: 加上 device_mode 路由
+from gui.config import cfg as _ps_cfg
 
 # R31 G2: 继承 BaseWindow
 from gui.base import BaseWindow
@@ -44,7 +42,9 @@ class Schlag_window(BaseWindow):
         #AWG
         # self.ip_hostname='10.117.48.117'
         # R8 P1.2/P1.4: 从 gui.config 读取，模拟调试可设 WINDOWSCHLAG_IP=127.0.0.1
-        self.ip_hostname = WINDOWSCHLAG_IP  # the IP address of PulseStreamer
+        # t33 B: cfg.WINDOWSCHLAG_IP 含 ENV 覆盖 + config.json
+        self.ip_hostname = _ps_cfg.WINDOWSCHLAG_IP
+        self.ps_mode = _ps_cfg.device_mode("PulseStreamer")
         # R8 P1.4: 连接失败不崩，记日志/状态
         try:
             self.pulser = PulseStreamer(self.ip_hostname)
@@ -69,6 +69,10 @@ class Schlag_window(BaseWindow):
                 print(f"[Schlag_window] WARNING: setTrigger failed: {e}")
                 self.pulser_connected = False
                 self.is_connected = False
+
+        # t33 B: 设备级 mode 日志（PulseStreamer）
+        print(f"[Schlag_window] PulseStreamer mode={self.ps_mode} @ {self.ip_hostname} "
+              f"connected={self.pulser_connected}")
 
         self.seq = Sequence()
 

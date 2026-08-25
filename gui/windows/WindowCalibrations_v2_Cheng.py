@@ -10,22 +10,20 @@ import os
 import generalFunc
 
 # R8 P1.2: 硬编码值提到 gui.config（环境变量可覆盖）
+# t33 B: 升级为读 cfg 单例（config.json + ENV 覆盖）
 try:
-    from gui.config import DIR_INFO_EXCHANGE as _DIR_INFO_EXCHANGE_CFG, DIR_CALIBRATIONS as _DIR_CALIBRATIONS_CFG
-except Exception:  # pragma: no cover  兜底：保留原硬编码
-    _DIR_INFO_EXCHANGE_CFG = 'D:/Controller_Share/InfoExchange'
-    _DIR_CALIBRATIONS_CFG = "D:/Controller/Calibrations"
+    from gui.config import cfg as _cal_cfg
+except Exception:  # pragma: no cover  兜底（gui/config.py 本身缺失时）
+    class _DummyCfg:
+        @property
+        def DIR_INFO_EXCHANGE(self): return 'D:/Controller_Share/InfoExchange'
+        @property
+        def DIR_CALIBRATIONS(self): return "D:/Controller/Calibrations"
+    _cal_cfg = _DummyCfg()
 
-# DIR_INFO_EXCHANGE = 'C:/Users/CHADOQ/Desktop/InfoExchange' # communication folder between Detektor and Condetrol
-# DIR_CALIBRATIONS = "C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/2020/Calibrations/"
-# DIR_INFO_EXCHANGE = 'D:/CondeTrol/CondeTrol_Desktop/InfoExchange' # communication folder between Detektor and Condetrol
-# DIR_CALIBRATIONS = "D:/CondeTrol/2020/Calibrations"
-#to do
-DIR_INFO_EXCHANGE = _DIR_INFO_EXCHANGE_CFG
-DIR_CALIBRATIONS = _DIR_CALIBRATIONS_CFG
+DIR_INFO_EXCHANGE = _cal_cfg.DIR_INFO_EXCHANGE
+DIR_CALIBRATIONS = _cal_cfg.DIR_CALIBRATIONS
 CHOOSE = "Choose calibration"
-
-# R31 G2: 继承 BaseWindow
 from gui.base import BaseWindow
 
 
