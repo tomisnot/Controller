@@ -92,6 +92,10 @@ WINDOWS = {
     "VSG_SinolinkSLVS44A":  "devices.vsg.VSG_SinolinkSLVS44A_Tab_Le_v1.VSG_Tab",
     "VSG_KSWVSG02":         "devices.vsg.legacy.VSG_KSWVSG02_Tab_guo_kj.VSG_Tab",
     "VSG_SMM100A":          "devices.vsg.legacy.VSG_SMM100A_Tab_Cheng.AWG_window",
+
+    # ---- C6：设备管理窗口（纯新增，独立于主实验流程）----
+    "DeviceWindow":     "gui.device_window.DeviceOverviewWindow",
+    "DevicePanel":      "gui.device_panel.DevicePanel",
 }
 
 

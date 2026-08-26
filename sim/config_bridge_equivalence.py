@@ -232,6 +232,23 @@ _TEST_CASES: list[dict] = [
         "expected": [("power", 10.5, "")],         # dBm, no conversion
         "expected_strs": [":POW 10.5\r\n"],
     },
+    # --- AddressingXY ---
+    # offset: paramInstru=mV → adapter ×1e-6 → V
+    # NormalizedCommand.value = raw（mV），unit=""（_migrate 不做转换，adapter 内部乘 1e-6）
+    {
+        "key": "Addressing offset_x",
+        "raw_value": 100.0,       # mV
+        "device": "AddressingXY",
+        "expected": [("offset_x", 100.0, "")],   # raw value passed to adapter
+        "expected_strs": ["XADJUST,1e-4"],
+    },
+    {
+        "key": "Addressing offset_y",
+        "raw_value": 200.0,       # mV
+        "device": "AddressingXY",
+        "expected": [("offset_y", 200.0, "")],   # raw value passed to adapter
+        "expected_strs": ["YADJUST,2e-4"],
+    },
 ]
 
 

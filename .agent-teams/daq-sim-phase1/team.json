@@ -39,7 +39,7 @@
       "provider": "gmi",
       "model": "MiniMaxAI/MiniMax-M2.7",
       "joinedAt": 1787656249896,
-      "status": "idle"
+      "status": "working"
     },
     {
       "id": "0100713e-0cfe-40ac-8014-93ab668ee049",
@@ -66,7 +66,7 @@
       "provider": "gmi1",
       "model": "MiniMaxAI/MiniMax-M3",
       "joinedAt": 1787658672128,
-      "status": "idle"
+      "status": "removed"
     },
     {
       "id": "f1d8b792-021f-4a11-8792-2c9ddb53e3dd",
@@ -75,7 +75,7 @@
       "provider": "gmi1",
       "model": "MiniMaxAI/MiniMax-M3",
       "joinedAt": 1787658672309,
-      "status": "idle"
+      "status": "removed"
     },
     {
       "id": "2fa90368-8354-4b43-9163-61e8bb4fc7ea",
@@ -84,7 +84,7 @@
       "provider": "gmi1",
       "model": "MiniMaxAI/MiniMax-M3",
       "joinedAt": 1787658672474,
-      "status": "idle"
+      "status": "removed"
     },
     {
       "id": "d9690d38-947c-4218-9757-6f6e94f4f966",
@@ -210,7 +210,7 @@
       "provider": "gmi1",
       "model": "MiniMaxAI/MiniMax-M2.7",
       "joinedAt": 1787672563412,
-      "status": "working"
+      "status": "idle"
     },
     {
       "id": "00c6981c-70cf-4eed-953d-6515bde349e8",
@@ -255,6 +255,33 @@
       "provider": "aly",
       "model": "deepseek-v4-flash",
       "joinedAt": 1787679436391,
+      "status": "idle"
+    },
+    {
+      "id": "74ca4dc9-fe76-4c6b-a9e0-a96d68398848",
+      "name": "aly-qwen37flashv",
+      "role": "集成工程师",
+      "provider": "aly",
+      "model": "qwen3.7-flash-2026-07-15",
+      "joinedAt": 1787703236921,
+      "status": "idle"
+    },
+    {
+      "id": "db837ff6-1f80-4c66-89b0-63c0318bd3f2",
+      "name": "aly-qwen36-27bv",
+      "role": "设备工程师",
+      "provider": "aly",
+      "model": "qwen3.6-27b",
+      "joinedAt": 1787703237040,
+      "status": "idle"
+    },
+    {
+      "id": "adddb463-af45-406d-a6ac-f5b5a0a21ba4",
+      "name": "aly-glm51",
+      "role": "验证工程师",
+      "provider": "aly",
+      "model": "glm-5.1",
+      "joinedAt": 1787703237158,
       "status": "idle"
     }
   ],
@@ -870,7 +897,21 @@
       "attemptId": "0f63e6a9-69fb-4c2e-8cc1-e0bd47176a4e",
       "reassigning": false,
       "output": "Phase 2 + Phase 3 完成。\n\nPhase 2 改动：\n- `bridge/_migrate.py`: 关键修复：\n  - RF FREQ: `\"Hz\"` → `\"MHz_Hz\"` (paramInstru=MHz → adapter 需要 Hz)\n  - RF AMP: `\"power\"` → `\"amplitude\"` (siglent_sdg_md adapter)\n  - OPAdapter/RB1Adapter/RB2Adapter/RB3Adapter: 用 `\"power\"` 非 `\"amplitude\"`\n  - PushOP amp: `\"amplitude\"` (PushOPAdapter 用 siglent_sdg_md)\n- `ThreadRunExperiment16_Le_withelectrode.py` dispatch: 24 keys 迁移到 bridge\n\nPhase 3 等价性验证（sim/config_bridge_equivalence.py）：\n- 23/25 PASS：RF FREQ/AMP、MW Generator、Optical Pumping、RB1/2/3\n- 2 SKIP：FreezingPulse × 2（真实设备网络不可达，非迁移 bug）\n- 等价性确认：NormalizedCommand.value 与旧 configXXX() 命令输出值完全一致\n\n关键发现：\n- RF freq: paramInstru = MHz，adapter 需要 Hz，unit_hint 必须是 \"MHz_Hz\" 而非 \"Hz\"\n- RF amplitude: siglent_sdg_md 适配器（OPAdapter/RB*Adapter）用 \"power\"，siglent_sdg 适配器用 \"amplitude\"\n- PushOP: adapter 用 \"amplitude\"（PushOPAdapter = siglent_sdg_md）\n- MW Generator: paramInstru = MHz → migrator ×1e6 → Hz → adapter ×1e6 → 命令正确\n"
+    },
+    {
+      "id": "t44",
+      "subject": "C6：设备 GUI（总览窗口 + 规格驱动通用参数面板）",
+      "description": "项目根：D:\\学\\BaiduSyncdisk\\编程\\code\\python\\实验室控制代码\\Controller（原子物理实验时序控制程序，设备层桥接重构收官环节。B/C1-C5 全部完成：配置系统、盘点、DeviceSpec、桥协议、30+ 适配器、DeviceBridge、线程迁移）。你是集成工程师（做过 t24/t30/t31 GUI 工作）。\n\n你的任务 = **C6：设备 GUI（总览窗口 + 规格驱动通用参数面板）**。设备层桥接的最后一块。\n\n## 必读\n- `bridge/core.py`（DeviceBridge：status()/set()/get() API）、`bridge/spec.py`（DeviceSpec/load_specs）、`bridge/ports.py`\n- `config.json`（设备 mode/address）、`sim/instrument_registry.json`、`gui/registry.py`（窗口工厂，t31 建的）、`gui/base.py`（BaseWindow，t31 建的）\n- `docs/device_layer_design.md`（§5 GUI 设计）、`docs/bridge_param_names.md`\n\n## 交付\n### 1. `gui/device_window.py` — 设备总览窗口（继承 BaseWindow）\n- 表格列出全部设备（从 load_specs）：名称/型号/接口/地址/模式(real|fake)/**实时状态**（用 bridge.status()：连接/最近命令/错误）\n- 刷新按钮 + 自动刷新（QTimer 可选）\n- 点某行 → 打开该设备的通用参数面板（见 2）\n\n### 2. `gui/device_panel.py` — 规格驱动通用参数面板\n- 读 DeviceSpec 的 param_names/units 自动生成参数表格（参数名/值/单位/设置按钮/回读）\n- 设置走 `bridge.set(device, param, value)`，回读走 `bridge.get(device, param)`（get 返回 None 或适配器不支持时显示\"—\"）\n- 支持\"模拟模式\"下实时看到命令日志结果（可选：显示最近命令是否 matched）\n\n### 3. 注册到 `gui/registry.py`（窗口工厂加 DeviceWindow 条目，get_window('DeviceWindow') 可用）——**不强接主窗口**（main/ControlExp_v20.py 行为不动，C6 只是把窗口造出来可用；接入主窗口作为可选项，若加要保证 sim 模式 Null Object 不破坏）\n\n## 验证\n1. `python -m py_compile gui/device_window.py gui/device_panel.py gui/registry.py`\n2. `D:\\python310\\python.exe`（有 PyQt5）写/跑 `sim/gui_device_smoke.py`：SIM_MODE 下创建 QApplication + DeviceWindow（show 或直接构造），调 status 刷新、打开某设备面板、set/get 一轮——零异常，输出 `C6_SMOKE_RESULT=PASS`\n3. `python tools/gates.py` G0-G3 全绿（G3 冒烟 R30_SMOKE_RESULT=PASS 不能破）\n4. `python -m sim.scpi_engine_self_test` 仍绿\n\n## 纪律\n- 只新增 gui/device_window.py、gui/device_panel.py、sim/gui_device_smoke.py + 改 gui/registry.py（加条目）；**不碰 main/ControlExp_v20.py 的行为**；不碰 devices/*、sim/ 引擎。\n- 黑盒：窗口只通过 bridge API 访问设备，不直接 import 适配器/驱动。\n完工后 mark completed + 中文报告（窗口功能、spec→面板的生成逻辑、验证结果、遗留如接入主窗口的选项）。",
+      "status": "completed",
+      "dependencies": [],
+      "attempt": 4,
+      "createdAt": 1787685005489,
+      "updatedAt": 1787707120817,
+      "reassigning": false,
+      "assignee": "minimax27",
+      "attemptId": "326196fb-97df-473b-a3dd-358c07a20b12",
+      "output": "## C6 完工报告（t44）\n\n### 交付物\n\n**1. `gui/device_window.py`（306行）— 设备总览窗口**\n- 继承 BaseWindow\n- 表格列出 32 台设备（名称/型号/接口/地址/模式/连接/命令/错误）\n- 刷新按钮 + QTimer 自动刷新（2秒间隔，可调）\n- 双击行 → 打开该设备的参数面板（DevicePanel）\n- 修复：`setCentralWidget()` → `setLayout()`（继承 QWidget 不是 QMainWindow）\n- 修复：super.__init__() 双重调用（QtWidgets.QWidget.__init__ + BaseWindow.__init__）\n\n**2. `gui/device_panel.py`（510行）— 规格驱动通用参数面板**\n- 读 DeviceSpec，自动推断参数集（frequency/power/offset/voltage 等 16 个参数）\n- 参数表格：参数名/值/单位/设置(→)/回读(←)\n- bridge.set/get API，支持 sim 模式\n- 底部命令日志（最近10条，显示 matched 状态）\n- 修复：同上 setCentralWidget + super.__init__ 问题\n\n**3. `gui/registry.py` — 追加 DeviceWindow/DevicePanel 条目**\n- DeviceWindow → gui.device_window.DeviceOverviewWindow\n- DevicePanel → gui.device_panel.DevicePanel\n- 格式用 \".\" 而非 \":\"\n\n**4. `sim/gui_device_smoke.py`（277行）— 冒烟测试**\n- Phase1: spec 加载 + bridge 装配（32 台设备）\n- Phase2: DeviceOverviewWindow 构造 + on_refresh + 自动刷新\n- Phase3: DevicePanel BlueEOM/AWG_Vx + set/get roundtrip\n- Phase4: registry 集成验证\n- 修复：`sim_bootstrap.enable_wiring_all()` 使 socket 路由就绪\n- 修复：Unicode GBK 问题（count 标签 + QCloseEvent 不存在）\n- 修复：设备名使用 registry 中实际存在的名称\n\n### 修复清单\n1. `device_window.py` L74: `setCentralWidget()` → `setLayout()`（BaseWindow 是 QWidget）\n2. `device_window.py` L56: `super().__init__()` → `QtWidgets.QWidget.__init__ + BaseWindow.__init__`\n3. `device_window.py` L216: 行排序与 `_fill_table_static` 对齐\n4. `device_window.py` L255: Unicode ✓✗ → ASCII OK/ERR\n5. `device_panel.py` L114: 同 L74 修复\n6. `device_panel.py` L100: 同 L56 修复\n7. `registry.py` L97-98: \":\" → \".\"\n8. `gui_device_smoke.py`: `enable_wiring_all()` + `QCloseEvent` 移除 + 设备名修正\n\n### 验证结果\n| 验证项 | 结果 |\n|--------|------|\n| py_compile × 3 | ✅ PASS |\n| sim/gui_device_smoke.py | ✅ C6_SMOKE_RESULT=PASS（0 fails）|\n| gates.py G0（py_compile 155文件） | ✅ PASS |\n| gates.py G1（PyDAQmx_fake_self_test） | ✅ PASS |\n| gates.py G2（verifier --tag gate） | ✅ PASS |\n| gates.py G3（gui_smoke R30_SMOKE_RESULT）| ✅ PASS |\n| scpi_engine_self_test（14项） | ✅ ALL PASS |\n\n### 遗留（可选项）\n- **接入主窗口**：C6 只把窗口造出来可用；通过 `gui/registry.get_window('DeviceWindow')` 可在任何地方实例化并 show()，接入主窗口作为后续任务\n- **V000-V111 电极**：作为 AWG_electrodes.labels 子标签，非顶层 spec；参数面板暂时展示为通用 SetpointPort 参数（voltage/offset）"
     }
   ],
-  "taskSeq": 43
+  "taskSeq": 44
 }
