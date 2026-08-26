@@ -170,7 +170,7 @@ class ExperimentScheduler:
         [MOVED from L592–681]
         """
         # [MOVED from L596] between_loop_flag 初始化
-        self.between_loop_flag = False
+        self._sync_between_loop(False)   # t63: 同步到 parent（executor 读 parent）
         # [MOVED from L598] list_params_SL 引用
         length = len(self.list_params_SL)
         indexLoopMax = length - 1
@@ -255,8 +255,12 @@ class ExperimentScheduler:
                 self._executor.execute_once()
 
             # [MOVED from L677–678] 记录循环间隔
-            self.between_loop_flag = True
+            # t63: 先写 start 再置 flag（与原线程 L609–610 顺序一致），
+            # 并镜像到 parent——executor 从 parent 读该标志（原线程读写
+            # 同一对象；D2 拆分后由此桥接，恢复循环间隔计时行为）。
             self.between_loop_start = time.time()
+            self.parent.between_loop_start = self.between_loop_start
+            self._sync_between_loop(True)
 
         # [MOVED from L680–681] SuperLoop 结束后发送完成信号
         if self.parent.performMeasurement:
@@ -268,7 +272,7 @@ class ExperimentScheduler:
 
         [MOVED from L683–695]
         """
-        self.between_loop_flag = False
+        self._sync_between_loop(False)   # t63: 同步到 parent
         try:
             self._config_instru()
         except Exception as e:
@@ -283,6 +287,17 @@ class ExperimentScheduler:
     # -------------------------------------------------------------------------
     # Helpers
     # -------------------------------------------------------------------------
+
+    def _sync_between_loop(self, flag: bool) -> None:
+        """t63: between_loop_flag 双写——scheduler 实例（本对象状态）+
+        parent（ExpControl，executor 读取处）。
+
+        原线程实现里 run() 写、runOneMeasurement() 读的是**同一对象**；
+        D2 拆分后写方在 scheduler、读方在 executor(parent)，若不桥接，
+        循环间隔计时永远不触发。此处保持两份状态同步。
+        """
+        self.between_loop_flag = flag
+        self.parent.between_loop_flag = flag
 
     def _do_step(self) -> None:
         """

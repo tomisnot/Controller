@@ -69,13 +69,17 @@ class TimingExecutor:
         self._emit_amp = emit_amp or (lambda: None)
         self._emit_single = emit_single or (lambda: None)
 
-        # D3: FeedbackLoop（sim 模式 stub：coeff=1.0, bool=False → 不触发）
-        # HW 模式：需 photoDiode 数据源，此处留 sim_mode=True
+        # D3 + t63: 反馈闭环 mode-aware —— 与线程同源取法：
+        # _sim_mode = getattr(self.parent, '_SIM_MODE', True)
+        # （ThreadRunExperiment16._init_bridge 同款）。sim 模式下 FeedbackLoop
+        # 为 stub no-op（coeff=1.0, bool=False）；HW 模式真正接线 photoDiode
+        # 反馈路（此前硬编码 sim_mode=True 导致 HW 永不触发的缺口已修复）。
+        self._sim_mode = bool(getattr(parent, '_SIM_MODE', True))
         self._feedback_loop = FeedbackLoop(
             parent=parent,
             emit_amp=self._emit_amp,
             emit_single=self._emit_single,
-            sim_mode=True,  # [SIM-VERIFIED] stub
+            sim_mode=self._sim_mode,
         )
 
     # -------------------------------------------------------------------------

@@ -320,29 +320,35 @@ class ConnectionManager:
     def _resolve_backend(
         self, name: str
     ) -> Tuple[str, Dict[str, Any]]:
-        """从 registry 解析设备 backend 类型和配置。"""
+        """从 registry 解析设备 backend 类型和配置。
+
+        t63: 未知驱动**不再静默兜底为 socket**——此前 FreezingPulse
+        (driver="Serial", COM5) 会落进默认分支被错路由成 socket 设备。
+        已知驱动显式映射；未知驱动 raise，让错误在解析期暴露。
+        """
         # 优先从已加载 registry 查
         info = {}
         if self._registry:
             instruments = self._registry.get("instruments", {})
             info = instruments.get(name, {})
 
-        driver = info.get("driver", "")
+        driver = str(info.get("driver", ""))
         if driver == "pyvisa":
-            backend_type = "visa"
-            config = {"address": info.get("address", "")}
-        elif driver == "socket":
-            backend_type = "socket"
-            config = {"ip": info.get("ip", ""), "port": info.get("port", 5025)}
-        elif driver == "DummySerial" or name in ("Arduino", "synchroArduino"):
-            backend_type = "serial"
-            config = {"port": info.get("port", "COM3"),
-                      "baudrate": info.get("baudrate", 115200)}
-        else:
-            # 未知驱动，默认 socket
-            backend_type = "socket"
-            config = {"ip": info.get("ip", ""), "port": info.get("port", 5025)}
-        return backend_type, config
+            return "visa", {"address": info.get("address", "")}
+        if driver == "socket":
+            return "socket", {"ip": info.get("ip", ""), "port": info.get("port", 5025)}
+        if driver in ("Serial", "DummySerial") or name in ("Arduino", "synchroArduino"):
+            # FreezingPulse 用 serial_port 字段；Arduino 旧条目用 port=COMx
+            port = info.get("serial_port") or info.get("port", "COM3")
+            return "serial", {"port": port, "baudrate": info.get("baudrate", 115200)}
+        if driver == "PulseStreamer":
+            # JSON-RPC 走 TCP（8050）——socket 后端语义正确，显式声明而非兜底
+            return "socket", {"ip": info.get("ip", ""), "port": info.get("port", 8050)}
+        raise ConnectionError(
+            f"[ConnectionManager] cannot resolve backend for device {name!r} "
+            f"(driver={driver!r}, no registry info loaded) — refusing to guess; "
+            f"register() it explicitly or load_registry() first"
+        )
 
     # ------------------------------------------------------------------
     # 设备注册（手动注册，优先于 registry 加载）
