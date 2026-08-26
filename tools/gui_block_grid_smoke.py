@@ -1,0 +1,298 @@
+# -*- coding: utf-8 -*-
+"""
+tools/gui_block_grid_smoke.py — 设备页组装 sim 集成验证（t48）
+
+在 sim 模式（stub wiring + get_bridge）下渲染 32 台设备页，断言：
+  1. 32 块全部生成（registry 顺序）
+  2. 首次装配全部折叠（N1 批量例外），折叠后 header 高度一致（行内对齐基础）
+  3. 指示灯状态由 bridge.status() 缓存驱动（无异常；connected/failed/unknown 均在合法集合）
+  4. 展开渲染参数表不崩（connected 块可展开，body 参数行 > 0）
+  5. 加号按钮存在且 addRequested 信号可触发
+  6. 2s 轮询 tick 一次不崩；重新折叠/重排不崩
+
+输出：BLOCK_GRID_SMOKE_RESULT=PASS（失败 exit 1 + FAIL 明细）
+
+用法：py -3.10 tools/gui_block_grid_smoke.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("SIM_MODE", "1")
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(_HERE)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+# 必须在 import PyQt5 / bridge 之前启用 sim wiring（与 verifier/driver.py 同款）
+from sim import sim_bootstrap  # noqa: E402
+sim_bootstrap.enable_wiring_all(force=True)
+
+from PyQt5 import QtWidgets  # noqa: E402
+
+from bridge.core import get_bridge  # noqa: E402
+from bridge.spec import load_specs  # noqa: E402
+from gui.device_page import DevicePage  # noqa: E402
+
+PASS = []
+
+
+def check(name: str, cond: bool):
+    PASS.append((name, bool(cond)))
+    print(("PASS" if cond else "FAIL"), name)
+
+
+# t49 热加载冒烟用临时设备 UI 模块源码（写入临时目录后动态加载）
+TEMP_UI_SRC = '''# -*- coding: utf-8 -*-
+"""t49 冒烟临时设备 UI 模块（热加载用例）。"""
+from PyQt5 import QtWidgets
+from gui.base_device_ui import DeviceUIBase
+
+
+class DemoDeviceUI(DeviceUIBase):
+    """热加载演示 UI：自定义 body（build_custom 覆写点）。"""
+
+    device_key = "DemoDevice"
+
+    def build_custom(self):
+        w = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(w)
+        lay.addWidget(QtWidgets.QLabel("热加载演示 UI"))
+        return w
+'''
+
+
+def main() -> int:
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+
+    bridge = get_bridge(sim_mode=True)
+    try:
+        bridge.open()
+    except Exception:
+        pass  # sim 下部分设备 open 失败可接受（stub 兜底）
+
+    specs = load_specs()
+    check("registry 设备数 = 32", len(specs) == 32)
+
+    page = DevicePage(bridge=bridge, specs=specs, refresh_ms=2000)
+
+    # ── 1. 32 块生成（registry 顺序） ──
+    n_blocks = len(page._blocks)
+    check("设备块生成 = 32", n_blocks == 32)
+    order_ok = list(page._blocks.keys()) == list(specs.keys())
+    check("块顺序 = registry 顺序", order_ok)
+
+    # ── 2. 首次装配全部折叠（N1）+ header 高度一致 ──
+    check("首次装配全部折叠（N1）", all(b.is_collapsed() for _k, b in page._ordered))
+    header_heights = {b._header.height() for _k, b in page._ordered}
+    check("header 高度一致（≥32 块同高）", len(header_heights) == 1 and header_heights.pop() >= 28)
+
+    # ── 3. 指示灯状态合法（bridge.status() 缓存驱动，无异常） ──
+    states = bridge.status()
+    valid = {"connected", "failed", "disconnected", "unknown", "connecting"}
+    all_states_ok = all(b.indicator.state() in valid for _k, b in page._ordered)
+    check("指示灯状态均在合法集合", all_states_ok)
+    connected = sum(1 for _k, b in page._ordered if b.indicator.state() == "connected")
+    print(f"    分布: connected={connected}  failed={sum(1 for _k,b in page._ordered if b.indicator.state()=='failed')}  unknown={sum(1 for _k,b in page._ordered if b.indicator.state()=='unknown')}")
+    check("存在 connected 块（sim stub 装配成功）", connected > 0)
+
+    # ── 4. 展开渲染参数表不崩 ──
+    expanded = 0
+    for _k, block in page._ordered:
+        if block.set_expanded(True):
+            expanded += 1
+    check("connected 块可展开", expanded > 0)
+    # 展开块 body 渲染不崩（P4b 起 launcher 块 = LauncherUI 无 _body_widget，
+    # 属合法形态；模板块须有 _body_widget）
+    bodies_ok = True
+    rows_gt0 = 0
+    for name, block in page._ordered:
+        if block.is_collapsed():
+            continue
+        body = page.body(name)
+        if body is None:
+            bodies_ok = False
+            break
+        from gui.widgets.launcher_ui import LauncherUI
+        if isinstance(body, LauncherUI):
+            continue  # launcher 块：合法 body（打开窗口按钮+快捷参数行）
+        if getattr(body, "_body_widget", None) is None:
+            bodies_ok = False
+            break
+        rows = len(getattr(body, "_param_rows", []) or [])
+        if rows > 0:
+            rows_gt0 += 1
+    check("展开块 body 渲染不崩（模板有 body widget / launcher 合法）", bodies_ok)
+    # 模板参数行 > 0 的块：28 台非 launcher 中绝大多数应有参数（≥24）
+    check(f"模板参数行 > 0 的块 ≥ 24（实际 {rows_gt0}）", rows_gt0 >= 24)
+
+    # ── 5. 加号按钮 + 接线（t49：点击会弹 QFileDialog，offscreen 不可交互；
+    #        改为断言 addRequested 已连接到热加载入口，对话框路径由 GUI 承担）──
+    check("加号按钮存在", page.context_button is not None)
+    receivers = page.context_button.receivers(page.context_button.addRequested)
+    check("加号 addRequested 已接线（热加载入口）", receivers > 0)
+
+    # ── 6. 轮询 tick + 折叠/重排不崩 ──
+    page.refresh_once()
+    page.collapse_all()
+    page.relayout()
+    grid_count = page._grid.count()
+    check("网格重排后块数 = 32", grid_count == 32)
+    check("折叠后 body 隐藏", all(not b.content_widget.isVisible() for _k, b in page._ordered))
+
+    # ── 7. 热加载全流程（P2a）：载入 → 建块 → 替换 → 删除卸载 ──
+    import shutil as _shutil
+    tmpdir = os.path.join(_ROOT, "_t49_tmp")
+    os.makedirs(tmpdir, exist_ok=True)
+    demo_py = os.path.join(tmpdir, "DemoDevice_ui.py")
+    with open(demo_py, "w", encoding="utf-8") as f:
+        f.write(TEMP_UI_SRC)
+
+    # 7a. 载入 → 建块 → 插网格
+    ok_install = page.install_ui_file(demo_py, "DemoDeviceUI")
+    check("热加载安装成功", ok_install)
+    check("热加载块已注册", "DemoDevice" in page._registry)
+    check("热加载块网格插入（33 块）", page._grid.count() == 33)
+    body0 = page.body("DemoDevice")
+    check("热加载 body 为自定义 UI 类",
+          body0 is not None and body0.__class__.__name__ == "DemoDeviceUI")
+    mod_name0 = page._registry.get("DemoDevice").module_name
+    check("热加载模块已入 sys.modules", mod_name0 in sys.modules)
+
+    # 7b. 替换（同 py 再加载 → 先卸载旧块再装新）
+    ok_again = page.install_ui_file(demo_py, "DemoDeviceUI")
+    check("替换安装成功", ok_again)
+    check("替换后仅 1 个 DemoDevice 块",
+          len([k for k in page._registry.keys() if k == "DemoDevice"]) == 1)
+    check("替换后网格仍 33 块", page._grid.count() == 33)
+    body1 = page.body("DemoDevice")
+    check("替换后 body 为新实例", body1 is not body0)
+    check("替换后新模块仍在 sys.modules", mod_name0 in sys.modules)
+
+    # 7c. 实验运行中删除被拒（护栏）
+    page._experiment_running = lambda: True
+    check("实验运行中删除被拒", page._remove_block("DemoDevice", confirm=False) is False)
+    page._experiment_running = lambda: False
+
+    # 7d. 删除 → 卸载 → sys.modules 无残留
+    check("删除卸载成功", page._remove_block("DemoDevice", confirm=False) is True)
+    check("删除后块表移除", "DemoDevice" not in page._registry)
+    check("删除后网格回 32", page._grid.count() == 32)
+    check("删除后 sys.modules 无残留", mod_name0 not in sys.modules)
+
+    # 清理临时目录
+    _shutil.rmtree(tmpdir, ignore_errors=True)
+
+    # ── 8. P3b 指示灯操作接线：断连 → 折叠禁用 → 重连 → 展开可编辑 ──
+    # 目标选"工厂可重建"的 connected 设备（NI_DAQ 等特殊设备 engine 无适配器类，不可重建）
+    from bridge.core import _AdapterFactory as _AF
+    conn_names = [
+        k for k, b in page._ordered
+        if b.indicator.state() == "connected"
+        and _AF._REGISTRY.get(page._specs[k].engine_name) is not None
+    ]
+    check("存在工厂可重建的 connected 设备用于 P3 用例", len(conn_names) > 0)
+    target = conn_names[0]
+
+    # 8a. 断连（detach_adapter + 本地 disconnected 标记）
+    ok_disc = page._do_disconnect(target)
+    check("断连成功（detach_adapter）", ok_disc)
+    check("断连后块灯态 disconnected", page.block(target).indicator.state() == "disconnected")
+    check("断连后块折叠且禁用",
+          page.block(target).is_collapsed() and not page.block(target).content_widget.isEnabled())
+    st_det = bridge.status().get(target)
+    check("bridge 侧设备已卸载（connected=False）",
+          st_det is not None and not st_det.connected)
+
+    # 8b. 重连（removed → 工厂重建 + attach + open）
+    ok_rec = page._do_reconnect(target)
+    check("重连成功（重装配路径）", ok_rec)
+    check("重连后块灯态 connected", page.block(target).indicator.state() == "connected")
+    check("重连后单块自动展开（§2.4/N1）", not page.block(target).is_collapsed())
+    check("重连后 body 可编辑", page.block(target).content_widget.isEnabled())
+
+    # 8c. 实验守卫：菜单置灰 + 断连/重连/删除被拒
+    page.set_experiment_running(True)
+    check("守卫下指示灯菜单置灰", page.block(target).indicator.actions_locked())
+    check("守卫下断连被拒", page._do_disconnect(target) is False)
+    check("守卫下重连被拒", page._do_reconnect(target) is False)
+    check("守卫下删除被拒", page._remove_block(target, confirm=False) is False)
+    page.set_experiment_running(False)
+    check("解除守卫后菜单恢复", not page.block(target).indicator.actions_locked())
+    check("恢复后设备仍 connected", page.block(target).indicator.state() == "connected")
+
+    # ── 9. P4b AWG/VSG 特殊启动器块（设计 §6，蓝图 #7 例外） ──
+    from gui.device_page import is_launcher_device
+    from gui.widgets.launcher_ui import LauncherUI
+
+    launcher_names = [k for k in specs.keys() if is_launcher_device(k, specs[k])]
+    check("launcher 设备判定（VSG×3 + AWGGenerator = 4）", len(launcher_names) == 4)
+    check("launcher 集合正确",
+          set(launcher_names) == {"VSG_SinolinkSLVS44A", "VSG_RohdeSchwarz_SMM100A",
+                                  "VSG_KSWVSG02", "AWGGenerator"})
+
+    # launcher 块 body 为 LauncherUI（非模板参数表）
+    launcher_ok = all(
+        isinstance(page.body(n), LauncherUI) for n in launcher_names
+    )
+    check("launcher 块 body 均为 LauncherUI", launcher_ok)
+
+    # 非 launcher 设备（如 BlueEOM / AWG_Vx 电极基座）仍为模板参数表
+    non_launcher = [k for k in specs.keys() if not is_launcher_device(k, specs[k])]
+    check("非 launcher 设备存在（模板表主体）", len(non_launcher) == 28)
+    templ_ok = all(
+        page.body(n) is not None and not isinstance(page.body(n), LauncherUI)
+        for n in non_launcher
+    )
+    check("非 launcher 块 body 非 LauncherUI（模板/自定义）", templ_ok)
+
+    # 「打开窗口」按钮存在（launcher 主动作）
+    win_btn_ok = all(
+        hasattr(page.body(n), "btn_open_window")
+        and page.body(n).btn_open_window is not None
+        for n in launcher_names
+    )
+    check("launcher 块含「打开窗口」按钮", win_btn_ok)
+
+    # 快捷参数行（1-2 行，非模板参数表）
+    quick_ok = all(
+        0 < len(getattr(page.body(n), "_quick_rows", [])) <= 2
+        for n in launcher_names
+    )
+    check("launcher 快捷参数行 1-2 个", quick_ok)
+
+    # sim 模式打开窗口 → 不实例化（Null 兜底，仅打印）
+    page._on_open_window("VSG_SinolinkSLVS44A")   # sim：打印跳过，不崩
+
+    # 展开 launcher 块不崩（body 渲染）
+    for n in launcher_names:
+        page.block(n).set_expanded(True)
+    check("launcher 块展开渲染不崩", all(
+        not page.block(n).is_collapsed() for n in launcher_names
+    ))
+
+    # ── 10. P4b 布局打磨：列数上限封顶（宽屏 >6 列时封顶） ──
+    page.scroll.resize(4000, 800)
+    page.relayout()
+    check("极宽屏列数封顶 ≤ 6", page._cols <= 6)
+    check("极宽屏列数 ≥ 1", page._cols >= 1)
+    page.scroll.resize(900, 600)
+    page.relayout()
+    check("窄屏列数恢复（≥1）", page._cols >= 1)
+
+    # ── 汇总 ──
+    fails = [n for n, ok in PASS if not ok]
+    print(f"\n=== {len(PASS) - len(fails)}/{len(PASS)} PASS ===")
+    if fails:
+        print("FAILED:", fails)
+        print("BLOCK_GRID_SMOKE_RESULT=FAIL")
+        return 1
+    print("BLOCK_GRID_SMOKE_RESULT=PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
