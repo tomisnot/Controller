@@ -16,11 +16,6 @@
     "dir_sequences": {
       "default": "C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/Sequences",
       "env": "GUI_DIR_SEQUENCES",
-      "description": "实验序列保存目录"
-    },
-    "dir_sequences": {
-      "default": "C:/Users/CHADOQ/Dropbox/CHADOQ/CondeTrol/Sequences",
-      "env": "GUI_DIR_SEQUENCES",
       "description": "实验序列保存目录（ControlExp_v20.py L113）"
     },
     "dir_data_root": {
@@ -77,37 +72,36 @@
   },
 
   "devices": {
-    "_comment_devices": "设备级 real/fake 模式。优先从 SIM_MODE 整体开关继承；也可按设备单独设。",
+    "_comment_devices": "设备级 real/fake 模式。优先从 SIM_MODE 整体开关继承；也可按设备单独设。地址信息以 registry(sim/instrument_registry.json) 为唯一权威，本节仅作模式覆盖参考。",
     "_schema": {
       "<device_name>": {
         "mode": "fake | real",
-        "address": "IP 或 VISA 地址（供 real 模式参考）",
         "description": "用途说明"
       }
     },
-    "MWCarrier":         {"mode": "fake", "address": "GPIB::19",          "description": "微波载波（Keysight 合成器）"},
-    "MWGenerator_1":      {"mode": "fake", "address": "GPIB::23",          "description": "微波源 #1"},
-    "MWGenerator_2":      {"mode": "fake", "address": "GPIB::24",          "description": "微波源 #2"},
-    "AWG_Vx":           {"mode": "fake", "address": "GPIB::10",           "description": "Keysight 电控 AWG（Vx，电极）"},
-    "AWG_Vy":           {"mode": "fake", "address": "USB::0x0957::0x2C07::MY52810696", "description": "Keysight 电控 AWG（Vy/Vz）"},
-    "AWG_Vz":           {"mode": "fake", "address": "USB::0x0957::0x2C07::MY52810696", "description": "Keysight 电控 AWG（Vy/Vz，同上）"},
-    "DelayGenerator_1":  {"mode": "fake", "address": "GPIB::2",            "description": "延时发生器 #1"},
-    "DelayGenerator_2":  {"mode": "fake", "address": "GPIB::5",            "description": "延时发生器 #2"},
-    "BlueEOM":           {"mode": "fake", "address": "TCPIP::192.168.1.19::5025", "description": "蓝光 EOM"},
-    "RedEOM":            {"mode": "fake", "address": "TCPIP::192.168.1.45::5025", "description": "红光 EOM"},
-    "RamanEOM":          {"mode": "fake", "address": "TCPIP::192.168.1.16::5025", "description": "Raman EOM"},
-    "PulseStreamer":     {"mode": "fake", "address": "TCPIP::192.168.1.5::8050", "description": "Swabian PulseStreamer 8/2"},
-    "V000": {"mode": "fake", "address": "TCPIP::192.168.1.33::5025", "description": "3D 电极 V000（SDG2042X C1）"},
-    "V001": {"mode": "fake", "address": "TCPIP::192.168.1.32::5025", "description": "3D 电极 V001（SDG2042X C1）"},
-    "V010": {"mode": "fake", "address": "TCPIP::192.168.1.33::5025", "description": "3D 电极 V010（SDG2042X C2）"},
-    "V011": {"mode": "fake", "address": "TCPIP::192.168.1.32::5025", "description": "3D 电极 V011（SDG2042X C2）"},
-    "V100": {"mode": "fake", "address": "TCPIP::192.168.1.34::5025", "description": "3D 电极 V100（SDG2042X C1）"},
-    "V101": {"mode": "fake", "address": "TCPIP::192.168.1.35::5025", "description": "3D 电极 V101（SDG2042X C1）"},
-    "V110": {"mode": "fake", "address": "TCPIP::192.168.1.34::5025", "description": "3D 电极 V110（SDG2042X C2）"},
-    "V111": {"mode": "fake", "address": "TCPIP::192.168.1.35::5025", "description": "3D 电极 V111（SDG2042X C2）"},
-    "AWGGenerator":     {"mode": "fake", "address": "TCPIP::192.168.1.22::inst0", "description": "主 AWG（蓝/红光 AOM，SDG SDG2042X）"},
-    "VSG_Sinolink":     {"mode": "fake", "address": "TCPIP::192.168.1.27::HISLIP0", "description": "VSG Sinolink SLVS44A"},
-    "NI_DAQ":           {"mode": "fake", "address": "Dev1/Dev2",            "description": "NI PCI-6534 + PCI-6713"}
+    "MWCarrier":         {"mode": "fake",          "description": "微波载波（Keysight 合成器）"},
+    "MWGenerator_1":      {"mode": "fake",          "description": "微波源 #1"},
+    "MWGenerator_2":      {"mode": "fake",          "description": "微波源 #2"},
+    "AWG_Vx":           {"mode": "fake",          "description": "Keysight 电控 AWG（Vx，电极）"},
+    "AWG_Vy":           {"mode": "fake",          "description": "Keysight 电控 AWG（Vy/Vz，同 AWG_Vy）"},
+    "AWG_Vz":           {"mode": "fake",          "description": "Keysight 电控 AWG（Vy/Vz，同 AWG_Vy）"},
+    "DelayGenerator_1":  {"mode": "fake",          "description": "延时发生器 #1"},
+    "DelayGenerator_2":  {"mode": "fake",          "description": "延时发生器 #2"},
+    "BlueEOM":           {"mode": "fake",          "description": "蓝光 EOM"},
+    "RedEOM":            {"mode": "fake",          "description": "红光 EOM"},
+    "RamanEOM":          {"mode": "fake",          "description": "Raman EOM（端口 2000）"},
+    "PulseStreamer":     {"mode": "fake",          "description": "Swabian PulseStreamer 8/2"},
+    "V000": {"mode": "fake", "description": "3D 电极 V000（SDG2042X C1，192.168.1.33）"},
+    "V001": {"mode": "fake", "description": "3D 电极 V001（SDG2042X C1，192.168.1.32）"},
+    "V010": {"mode": "fake", "description": "3D 电极 V010（SDG2042X C2，192.168.1.33）"},
+    "V011": {"mode": "fake", "description": "3D 电极 V011（SDG2042X C2，192.168.1.32）"},
+    "V100": {"mode": "fake", "description": "3D 电极 V100（SDG2042X C1，192.168.1.34）"},
+    "V101": {"mode": "fake", "description": "3D 电极 V101（SDG2042X C1，192.168.1.35）"},
+    "V110": {"mode": "fake", "description": "3D 电极 V110（SDG2042X C2，192.168.1.34）"},
+    "V111": {"mode": "fake", "description": "3D 电极 V111（SDG2042X C2，192.168.1.35）"},
+    "AWGGenerator":     {"mode": "fake", "description": "主 AWG（蓝/红光 AOM，USB 地址）"},
+    "VSG_SinolinkSLVS44A": {"mode": "fake", "description": "VSG Sinolink SLVS44A"},
+    "NI_DAQ":           {"mode": "fake", "description": "NI PCI-6534 + PCI-6713"}
   },
 
   "sim": {

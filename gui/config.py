@@ -16,7 +16,8 @@ gui.config — GUI 模块统一配置（方向 B / t33 重构）
     from gui.config import cfg
     cfg.path('dir_info_exchange')       # -> str
     cfg.device_mode('BlueEOM')          # -> 'fake'
-    cfg.device_address('V101')         # -> 'TCPIP::192.168.1.35::5025'
+    # device_address() 保留但仅作参考（地址已移至 registry，详见 docs/config_single_source.md）
+    # cfg.device_address('V101')       # real 模式参考，fake 模式不使用
 
 config.json 路径：项目根/config.json（与 Controller/ 同级）。
 """
