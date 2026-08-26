@@ -188,8 +188,21 @@ class DeviceOverviewWindow(BaseWindow):
     # ------------------------------------------------------------------
 
     def _get_bridge(self):
-        """懒初始化 bridge（避免在无 GUI 环境 import）。"""
+        """懒初始化 bridge（避免在无 GUI 环境 import）。
+
+        独立运行本窗口时，若 SIM_MODE 未显式禁用，先注入 sim 模拟
+        （enable_all + enable_wiring_all），使适配器走模拟路径、
+        设备显示"已连接"；真机模式（SIM_MODE=0）则直连硬件。
+        """
         if self._bridge is None:
+            import os
+            if os.environ.get("SIM_MODE", "1") != "0":
+                try:
+                    from sim_bootstrap import enable_all, enable_wiring_all
+                    enable_all(force=True)
+                    enable_wiring_all(force=True)
+                except Exception as exc:  # 模拟注入失败不阻断窗口
+                    print(f"[device_window] sim bootstrap skipped: {exc}")
             from bridge.core import get_bridge
             self._bridge = get_bridge()
             self._bridge.open()  # 装配 + open 全部适配器
