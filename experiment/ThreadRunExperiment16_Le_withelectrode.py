@@ -16,6 +16,8 @@ import sys
 import serial
 from bridge.core import get_bridge  # t43: DeviceBridge for configInstru migration
 from bridge._migrate import get_migrator  # t43: migration helper
+from experiment.scheduler import ExperimentScheduler  # D2: scheduler wiring
+from experiment.executor import TimingExecutor  # D2: executor wiring
 
 USUAL_DIR = os.getcwd()
 DUMMY_FILE = USUAL_DIR + '//params//Dummy//dummy.txt'
@@ -584,115 +586,66 @@ class runExperimentThread(QtCore.QThread):
         self._bridge = get_bridge(sim_mode=_sim_mode)
         self._migrator = get_migrator()  # t43: bridge migration helper
 
+        # D2: 初始化 scheduler 和 executor（在 run() 调用前延迟实例化）
+        self._scheduler = None
+        self._executor = None
+
+    def _init_scheduler_and_executor(self):
+        """D2: 实例化 scheduler + executor，接线 signals。"""
+        if self._scheduler is not None:
+            return  # 已初始化
+
+        # TimingExecutor（executor.py）
+        self._executor = TimingExecutor(
+            parent=self.parent,
+            taskDO1=self.parent.taskDO1,
+            taskDO2=self.parent.taskDO2,
+            taskAO=self.parent.taskAO,
+            controlIterations=self.parent.controlIterations,
+            synchro_arduino=getattr(self.parent, 'synchroArduino', None),
+            emit_is_ready=lambda v: self.is_ready_signal.emit(v),
+            emit_iter_done=lambda: self.updateCompteurIterationsSignal.emit(),
+            emit_calibration=lambda s: self.calibration_start_signal_running.emit(s),
+        )
+
+        # ExperimentScheduler（scheduler.py）
+        self._scheduler = ExperimentScheduler(
+            parent=self.parent,
+            list_params_SL=self.parent.list_params_SL,
+            SLPanel_compteurSL=self.parent.SLPanel.compteurSL,
+            timeInstructionDO=self.parent.timeInstructionDO,
+            timeInstructionAO=self.parent.timeInstructionAO,
+            paramInstru=self.parent.paramInstru,
+            paramDG=self.parent.paramDG,
+            nbSteps=self.parent.nbSteps,
+            config_instru_fn=self.configInstru,
+            config_dg_fn=self.configDelayGenerator,
+            executor=self._executor,
+            emit_update_SL=lambda x: self.updateCompteurSLSignal.emit(x),
+            emit_reset_SL=lambda x: self.resetCompteurSLSignal.emit(x),
+            emit_update_GUI=lambda x: self.updateGUISignal.emit(x),
+            emit_complete_SL=lambda: self.completeCompteurSLSignal.emit(),
+            emit_update_instru=lambda k, v: self.updateInstruTab_signal.emit(k, v),
+        )
+
 
     def __del__(self):
         self.wait()
 
 
     def run(self):
-        """线程主运行函数"""
-        if self.parent.SLPanelCreatedFlag == 1:
-            # 处理SuperLoop逻辑
-            self.between_loop_flag = False
-            self.list_params_SL = self.parent.list_params_SL
-            length = len(self.list_params_SL)
-            indexLoopMax = length - 1
-            self.endLoop = False
-            self.parent.SLPanel.compteurSL[indexLoopMax] = -1
+        """
+        D2: 线程主运行函数 —— 委托给 ExperimentScheduler。
 
-            while True:
-                if not self.parent.performMeasurement:
-                    break
-                    
-                for x in range(indexLoopMax, -1, -1):
-                    if not self.parent.performMeasurement:
-                        break
-                    
-                    self.parent.SLPanel.compteurSL[x] += 1 
-                    self.updateCompteurSLSignal.emit(x)
-                    
-                    current_step = self.parent.SLPanel.compteurSL[x]
-                    number_steps = self.list_params_SL[x][3]
-                    
-                    if current_step >= number_steps:
-                        if x == 0:
-                            self.endLoop = True
-                            break
-                        else: 
-                            self.parent.SLPanel.compteurSL[x] = 0
-                            self.resetCompteurSLSignal.emit(x)
-                            oneSLIteration(
-                                x, self.list_params_SL, self.parent.SLPanel.compteurSL,
-                                self.parent.timeInstructionDO, self.parent.timeInstructionAO,
-                                self.parent.paramInstru, self.parent.paramDG, self.parent.nbSteps
-                            )
-                            self.updateInstruTab_signal.emit(
-                                self.list_params_SL[x][0], 
-                                self.list_params_SL[x][4][self.parent.SLPanel.compteurSL[x]]
-                            )
-                            self.updateGUISignal.emit(x)
-                            self.rewrite_tasks(x)
-                    else:
-                        break
-                
-                if self.endLoop:
-                    print("SuperLoop正常结束")
-                    break
-                
-                if not self.parent.performMeasurement:
-                    break
-                
-                # 执行参数更新
-                oneSLIteration(
-                    x, self.list_params_SL, self.parent.SLPanel.compteurSL,
-                    self.parent.timeInstructionDO, self.parent.timeInstructionAO,
-                    self.parent.paramInstru, self.parent.paramDG, self.parent.nbSteps
-                )
-                self.updateGUISignal.emit(x)
-                self.updateInstruTab_signal.emit(
-                    self.list_params_SL[x][0], 
-                    self.list_params_SL[x][4][self.parent.SLPanel.compteurSL[x]]
-                )
-                self.rewrite_tasks(x)
+        [WIRED] 调度逻辑已迁移到 experiment/scheduler.py (D1)，
+        线程仅负责：初始化 + 委托 + 保持 PyQt signals 连接。
+        """
+        # D2: 初始化 scheduler + executor（延迟，线程安全）
+        self._init_scheduler_and_executor()
 
-                # 配置仪器（包含Raman双参数）
-                try:
-                    self.configInstru()
-                except Exception as e:
-                    print(f"仪器配置失败: {str(e)}"+"Configure instruments failed: We have to come back to check")
-                    import traceback
-                    print("错误堆栈：")
-                    print(traceback.format_exc())
-                
-                # 配置延迟发生器
-                try:
-                    # todo by RL 20251210
-                    self.configDelayGenerator()
-                except:
-                    print("Configure DelayGenerator failed: We have to come back to check")
-                    print("延迟发生器配置失败")
-                
-                # 执行单次测量
-                self.runOneMeasurement()
-                self.between_loop_start = time.time()
-                self.between_loop_flag = True
-            
-            if self.parent.performMeasurement:
-                self.completeCompteurSLSignal.emit()
-
-        else:
-            # 无SuperLoop时直接运行
-            # t2 B3.1: sim 模式几乎必然走这条；包 try/except 避免单仪器失败阻断主链路
-            self.between_loop_flag = False
-            try:
-                self.configInstru()
-            except Exception as e:
-                print(f"[SIM] configInstru (no-SL path) failed: {e}")
-            try:
-                self.configDelayGenerator()
-            except Exception as e:
-                print(f"[SIM] configDelayGenerator (no-SL path) failed: {e}")
-            self.runOneMeasurement()
+        # D2: 委托给 ExperimentScheduler（管理 SuperLoop + config + executor）
+        # [DELEGATED to scheduler.run() — original logic in scheduler.py _run_superloop/_run_no_superloop]
+        self._scheduler.run()
 
 
     def get_start_time(self, time_val):
@@ -2696,94 +2649,16 @@ class runExperimentThread(QtCore.QThread):
 
 
     def runOneMeasurement(self):
-        """执行单次测量循环"""
-        print(f"步骤 # {self.parent.SLPanel.compteurSL[0]}")
-        
-        # 重置迭代计数器
-        self.parent.controlIterations.compteurIterations = 0
-        self.resetCompteurIterationsSignal.emit()
+        """
+        D2: 执行单次测量循环 —— 委托给 TimingExecutor。
 
-        # 执行测量循环
-        while self.parent.controlIterations.compteurIterations < self.parent.controlIterations.nbIterations:
-            # 启动任务
-            self.parent.taskDO1.StartTask()
-            self.parent.taskDO2.StartTask()
-            self.parent.taskAO.StartTask()
-            
-            # 测量启动时间
-            if self.start_time_flag:
-                self.start_time_end = time.time()
-                print(f"启动时间: {np.round((self.start_time_end - self.start_time)*1000, 1)} ms")
-                self.start_time_flag = False
-                
-            if self.between_loop_flag:
-                self.between_loop_end = time.time()
-                print(f"循环间隔时间: {np.round((self.between_loop_end - self.between_loop_start)*1000, 1)} ms")
-                self.between_loop_flag = False
-
-            # 等待所有设备就绪
-            while not self.parent.are_alldevices_ready():
-                self.parent.parent.processEvents()
-            
-            print(f"\t迭代 # {self.parent.controlIterations.compteurIterations} / {self.parent.controlIterations.nbIterations}")
-            print(f"\t步骤 # {self.parent.SLPanel.compteurSL[0]}")
-            
-            # 发送触发信号给Detektor
-            msg = 'r'
-            # t2: sim-mode 下 synchroArduino 可能是 None（见 ControlExp_v20 A8a 占位）
-            if getattr(self.parent, 'synchroArduino', None) is not None:
-                try:
-                    self.parent.synchroArduino.write(bytearray(msg, 'ascii'))
-                except Exception as e:
-                    print(f"[SIM] synchroArduino.write failed: {e}")
-            print("\t\t准备就绪")
-            self.is_ready_signal.emit(True)
-   
-            # 等待任务完成
-            time_begin = time.time()
-            while self.parent.performMeasurement:
-                doneFlag1 = PyDAQmx.bool32()
-                doneFlag2 = PyDAQmx.bool32()
-                doneFlag3 = PyDAQmx.bool32()
-                
-                self.parent.taskDO1.IsTaskDone(PyDAQmx.byref(doneFlag1))
-                self.parent.taskDO2.IsTaskDone(PyDAQmx.byref(doneFlag2))
-                self.parent.taskAO.IsTaskDone(PyDAQmx.byref(doneFlag3))
-
-                if doneFlag1 and doneFlag2 and doneFlag3:
-                    break
-            
-            time_now = time.time() - time_begin
-            print(f"\t\t迭代持续时间: {np.round(time_now*1000, 1)} ms\n")
-
-            # 停止任务
-            self.parent.taskDO1.StopTask()
-            self.parent.taskDO2.StopTask()
-            self.parent.taskAO.StopTask()
-            
-            if not self.parent.performMeasurement:
-                break
-
-            # 更新迭代计数器
-            if doneFlag1 and doneFlag2 and doneFlag3:
-                self.parent.controlIterations.compteurIterations += 1
-                self.updateCompteurIterationsSignal.emit()
-        
-        # 更新GUI状态
-        self.is_ready_signal.emit(False)
-        print(f"步骤 # {self.parent.SLPanel.compteurSL[0]} 完成\n")
-
-        # 检查校准请求
-        filename_infoexchange = DIR_INFO_EXCHANGE + '/TalkToCondeTrol.dat'
-        try:
-            with open(filename_infoexchange, 'r') as f:
-                for line in f:
-                    line = line.strip().split('\t')
-                    if len(line) > 0 and int(line[0]) == 1:
-                        print("收到校准请求，终止当前线程")
-                        exp_current_step = line[1] if len(line) > 1 else ""
-                        self.calibration_start_signal_running.emit(exp_current_step)
-                        generalFunc.save(filename_infoexchange, [[0]], header=None)
-                        self.parent.performMeasurement = False
-        except Exception as e:
-            print(f"读取校准请求失败: {e}")
+        [WIRED] NI 任务生命周期已迁移到 experiment/executor.py (D1)，
+        线程仅负责：委托给 executor.execute_once()。
+        保留此方法作为兼容性薄封装（scheduler._executor.execute_once() 调用它）。
+        """
+        # D2: 初始化（如还未初始化）
+        if self._executor is None:
+            self._init_scheduler_and_executor()
+        # D2: 委托给 TimingExecutor（管理 NI Start/Stop/IsTaskDone + Arduino 同步）
+        # [DELEGATED to executor.execute_once() — original logic in executor.py]
+        self._executor.execute_once()
