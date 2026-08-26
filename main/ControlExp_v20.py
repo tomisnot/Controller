@@ -53,6 +53,8 @@ if _SIM_MODE:
     enable_all(force=True)
     # t45 C6: DeviceWindow 仅在 sim 模式下加载（真机零影响）
     from gui.device_window import DeviceOverviewWindow
+    # t53 P4a: DevicePage 设备块页（P1-P3 肢体块体系）——sim 加载，与表格视图可切换
+    from gui.device_page import DevicePage
 import PyDAQmx  # 统一符号：sim 模式 = fake, 硬件模式 = nidaqmx 兼容层
 # import nidaqmx as PyDAQmx  # 保留作 fallback 注释
 
@@ -1007,7 +1009,7 @@ class ExpControl(QtWidgets.QWidget):
         
         '''
         //Arduino with the code in Synchronization_trigger_Arduino.ino
-        //located in \Dropbox\CHADOQ\CondeTrol\2020\Synchronization_trigger_Arduino
+        //located in \\Dropbox\\CHADOQ\\CondeTrol\\2020\\Synchronization_trigger_Arduino
         
         // A program for the Arduino in the box "SYNCHRONIZATION OF EXPERIMENTAL SEQUENCE"
         // The role of this Arduino is to make the link between Condetrol and Detektor.
@@ -1425,14 +1427,46 @@ class ExpControl(QtWidgets.QWidget):
 
     def initTab_DeviceOverview(self):
         '''
-        Create the Devices tab — DeviceOverviewWindow (C6 / t45).
-        Shows real-time status of all registered devices via bridge API.
+        Create the Devices tab (t53 P4a):
+        - DevicePage 设备块页（肢体块体系，默认视图）
+        - DeviceOverviewWindow 表格（P3-5 退出路径，网格/表格视图切换）
         '''
-        # DeviceOverviewWindow is imported at module level inside `if _SIM_MODE:` block
+        # DeviceOverviewWindow / DevicePage imported at module level inside `if _SIM_MODE:` block
         self.deviceOverviewWindow = DeviceOverviewWindow(
             parent=self,
             tab=self.tab_DeviceOverview
         )
+        self.device_page = DevicePage(parent=self)
+
+        # 网格（块）/ 表格双视图堆叠（设计 §4.1 视图切换；保留旧表格 = P3 退出路径）
+        self._device_view_stack = QtWidgets.QStackedWidget(self.tab_DeviceOverview)
+        self._device_view_stack.addWidget(self.device_page)              # 0: 块视图（默认）
+        self._device_view_stack.addWidget(self.deviceOverviewWindow)     # 1: 表格视图
+        self._device_view_stack.setCurrentIndex(0)
+
+        self.btn_device_view_toggle = QtWidgets.QPushButton("表格视图")
+        self.btn_device_view_toggle.setMaximumWidth(110)
+        self.btn_device_view_toggle.clicked.connect(self._toggle_device_view)
+
+        _lay = QtWidgets.QVBoxLayout(self.tab_DeviceOverview)
+        _lay.setContentsMargins(0, 0, 0, 0)
+        _bar = QtWidgets.QHBoxLayout()
+        _bar.addWidget(self.btn_device_view_toggle)
+        _bar.addStretch()
+        _lay.addLayout(_bar)
+        _lay.addWidget(self._device_view_stack)
+
+    def _toggle_device_view(self):
+        """网格（块）/ 表格视图切换（P3-5 退出路径）。"""
+        idx = 1 - self._device_view_stack.currentIndex()
+        self._device_view_stack.setCurrentIndex(idx)
+        self.btn_device_view_toggle.setText("块视图" if idx == 1 else "表格视图")
+
+    def _sync_device_page_experiment_lock(self):
+        """P4a: performMeasurement → DevicePage 实验守卫/菜单锁同步。"""
+        dp = getattr(self, "device_page", None)
+        if dp is not None:
+            dp.set_experiment_running(bool(self.performMeasurement))
 
     def are_alldevices_ready(self):
         '''
@@ -2897,6 +2931,8 @@ class ExpControl(QtWidgets.QWidget):
         self.startButton.setEnabled(False)
         self.performMeasurement = True
         self.startButton.setText("Running")
+        # t53 P4a: 实验运行 → 设备页指示灯菜单锁/守卫（P3b 接线）
+        self._sync_device_page_experiment_lock()
 
         #we start the "stop clock" to know how log it takes to start the runExperiment thread
         self.start_time = time.time()
@@ -3246,7 +3282,9 @@ class ExpControl(QtWidgets.QWidget):
         The boolean performMeasurement is evaulated at each step in the runExperimentThread.
         If it is False, the tread will go out its loop, and finish.
         """
-        self.performMeasurement = False     
+        self.performMeasurement = False
+        # t53 P4a: 实验停止 → 设备页解锁（菜单恢复）
+        self._sync_device_page_experiment_lock()
         
     def done(self):
         """

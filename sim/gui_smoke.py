@@ -175,6 +175,28 @@ def main() -> int:
                 app.processEvents()
         print()
 
+        # === 3.5) t53 P4a: 实验运行中设备页菜单锁断言 ===
+        # runExperiment → performMeasurement=True → device_page.set_experiment_running(True)
+        # → 全部块指示灯菜单置灰（P3b）；stopExperiment → 解锁。
+        if mod._SIM_MODE and hasattr(ec, "device_page"):
+            ec.performMeasurement = True
+            ec._sync_device_page_experiment_lock()
+            locked = all(b.indicator.actions_locked()
+                         for _k, b in ec.device_page._ordered)
+            print(f"  [t53] 实验运行中设备页菜单锁生效 = {locked}")
+            ec.performMeasurement = False
+            ec._sync_device_page_experiment_lock()
+            unlocked = not any(b.indicator.actions_locked()
+                               for _k, b in ec.device_page._ordered)
+            print(f"  [t53] 实验停止后菜单锁解除 = {unlocked}")
+            if not (locked and unlocked):
+                failures.append(("t53-device-page-lock", RuntimeError(
+                    f"菜单锁断言失败: locked={locked} unlocked={unlocked}"),
+                    True, "AttributeError"))
+        else:
+            print("  [t53] 跳过（非 sim 模式或无 device_page）")
+        print()
+
         # === 4) 杂项属性/方法链冒烟（直接访问 250 处引用中典型模式）===
         print("[4] 杂项属性/方法链冒烟（直接访问 250 处引用中典型模式）")
         misc = [
