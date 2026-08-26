@@ -2,3 +2,13 @@ waveform_dir/
 Calibrations/
 waveform_data/
 *.pyc
+
+# P2 (t58) — runtime & cache（注释独立成行：gitignore 不支持行内注释）
+__pycache__/
+sim_output/
+params/InfoExchange/
+verifier/sim_output/
+fake_timeline_dump.csv
+
+# AgentTeams 团队运行状态（inbox/team 文件，不进版本库）
+.agent-teams/

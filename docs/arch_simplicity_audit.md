@@ -2,6 +2,13 @@
 
 > 审计② · t57 · 审查人：or-stealth（独立于新架构代码作者）
 > 标准：**代码越简洁越不容易藏 bug；逻辑不要绕弯**。只读审查，未改任何文件。
+>
+> **范围调整说明（队长并行策略）**：t57 最终审查范围**收窄为 `bridge/` + `experiment/`**
+> （本报告第一~七章，为权威深审）。`sim/`、`gui/`、`tools/`、config.json 各章
+> （第八~十八章）系范围调整前已完成的全量初审快照，结论仍有效；
+> 这些区域的**简化执行权已移交 aly-qwen37flash2**（直接改代码），
+> 其可参考对应章节避免重复通读。行号基于审计时刻快照，改动后以函数/类名定位。
+>
 > 范围：bridge/ · experiment/ · sim/ 核心 · gui/ 新组件 · config.json · tools/gates.py · tools/validate_registry.py
 > （devices/adapters 与旧驱动为黑盒，不在范围内；仅作调用方证据引用。）
 >

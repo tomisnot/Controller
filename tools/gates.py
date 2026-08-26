@@ -182,7 +182,8 @@ def g3():
         return False
     env = dict(os.environ)
     env["SIM_MODE"] = "1"
-    ok = _run([PY310, smoke], timeout=180)
+    # 300s：PyQt5 初始化较慢，多任务并行跑门禁时 180s 余量偏紧（t55 收尾经验）
+    ok = _run([PY310, smoke], timeout=300)
     print(f"[G3] -> {'PASS' if ok else 'FAIL'}")
     return ok
 
