@@ -350,6 +350,15 @@ class DeviceBridge:
         # 适配器实例 {device_name: DevicePort}
         self._adapters: Dict[str, "DevicePort"] = {}
 
+        # 并发护栏：_adapters 读写全走此 RLock（t51 P3a）
+        self._adapters_lock = threading.RLock()
+
+        # 已卸载（removed）设备集合：detach 后 set/get/status 对其返回错误态
+        self._removed: set = set()
+
+        # 实验运行中锁：True 时 attach/detach/reconnect 被拒（UI 禁删的 bridge 兜底）
+        self._locked: bool = False
+
         # 适配器是否已装配
         self._assembled: bool = False
 
@@ -365,22 +374,25 @@ class DeviceBridge:
         """装配所有适配器（幂等）。"""
         if self._assembled:
             return
-        _prepopulate_factory()
+        with self._adapters_lock:
+            if self._assembled:
+                return
+            _prepopulate_factory()
 
-        for name, spec in self._specs.items():
-            try:
-                adapter = _AdapterFactory.create(spec, sim_mode=self._sim_mode)
-                adapter.name  # 触发 name property（检测 NameError 等）
-                self._adapters[name] = adapter
-            except Exception as exc:
-                # 记录失败但不阻断其他设备装配
-                import sys as _sys
-                print(
-                    f"[DeviceBridge] WARNING: failed to assemble {name}: {exc}",
-                    file=_sys.stderr,
-                )
+            for name, spec in self._specs.items():
+                try:
+                    adapter = _AdapterFactory.create(spec, sim_mode=self._sim_mode)
+                    adapter.name  # 触发 name property（检测 NameError 等）
+                    self._adapters[name] = adapter
+                except Exception as exc:
+                    # 记录失败但不阻断其他设备装配
+                    import sys as _sys
+                    print(
+                        f"[DeviceBridge] WARNING: failed to assemble {name}: {exc}",
+                        file=_sys.stderr,
+                    )
 
-        self._assembled = True
+            self._assembled = True
 
     # ------------------------------------------------------------------
     # 内部工具（C2：提取四连 try/log/re-raise 样板）
@@ -474,6 +486,100 @@ class DeviceBridge:
     # 统一协议 API
     # ------------------------------------------------------------------
 
+    # ------------------------------------------------------------------
+    # 并发护栏 + 热加载 API（t51 P3a，设计 §3.5）
+    # ------------------------------------------------------------------
+
+    def set_locked(self, locked: bool) -> None:
+        """设置实验运行锁。
+
+        实验运行中（performMeasurement=True）调用 set_locked(True)：
+        attach/detach/reconnect 将被拒绝（UI 禁删的 bridge 层兜底）。
+        """
+        with self._adapters_lock:
+            self._locked = bool(locked)
+
+    def is_locked(self) -> bool:
+        """返回实验运行锁状态。"""
+        with self._adapters_lock:
+            return self._locked
+
+    def attach_adapter(self, name: str, adapter_cls: type, **init_kwargs: Any) -> Tuple[bool, str]:
+        """装配新设备适配器（热加载用，设计 §3.5）。
+
+        Args:
+            name:         设备逻辑名（须与 registry 一致）
+            adapter_cls:  适配器类（如热加载的 BlueEOMAdapter）
+            init_kwargs:  构造特异参数（channel/device_name 等）
+
+        Returns:
+            (True, "") 成功；或 (False, 错误信息)
+        """
+        with self._adapters_lock:
+            if self._locked:
+                return False, "实验运行中（locked），禁止装配新设备"
+            if name in self._removed:
+                self._removed.discard(name)   # 重新装配 = 清除 removed 标记
+            try:
+                adapter = adapter_cls(**init_kwargs)
+                adapter.name  # 触发 name property（检测 NameError 等）
+            except Exception as exc:
+                return False, f"attach_adapter({name}) 构造失败: {exc}"
+            self._adapters[name] = adapter
+            # 同步登记到工厂（重连/后续 create 可见）
+            _AdapterFactory.register(name, adapter_cls, **init_kwargs)
+            return True, ""
+
+    def detach_adapter(self, name: str) -> Tuple[bool, str]:
+        """卸载设备适配器（热卸载用，设计 §3.5）。
+
+        语义：标记 removed → shutdown（若有）→ 从 _adapters 移除。
+        不立即 close 正在进行的 socket I/O——shutdown 由适配器实现，
+        无 shutdown 时仅移除引用（连接资源随 GC/close_all 释放）。
+
+        Returns:
+            (True, "") 成功；或 (False, 错误信息)
+        """
+        with self._adapters_lock:
+            if self._locked:
+                return False, "实验运行中（locked），禁止卸载设备"
+            adapter = self._adapters.pop(name, None)
+            if adapter is None:
+                if name in self._removed:
+                    return True, ""   # 已卸载，幂等
+                return False, f"detach_adapter({name}): 设备未装配"
+            self._removed.add(name)
+            # 延迟清理：优先 shutdown()（不打断进行中 I/O 的约定由适配器保证）
+            try:
+                if hasattr(adapter, "shutdown") and callable(adapter.shutdown):
+                    adapter.shutdown()
+            except Exception as exc:
+                return True, f"detach_adapter({name}) shutdown 警告: {exc}"
+            return True, ""
+
+    def reconnect(self, name: str) -> Tuple[bool, str]:
+        """重连设备：close → open → 状态更新（failed→connected）。
+
+        Returns:
+            (True, "") 成功；或 (False, 错误信息)
+        """
+        with self._adapters_lock:
+            if self._locked:
+                return False, "实验运行中（locked），禁止重连设备"
+            adapter = self._adapters.get(name)
+            if adapter is None:
+                return False, f"reconnect({name}): 设备未装配"
+            try:
+                adapter.close()
+            except Exception:
+                pass  # 关闭失败不阻断重连
+            try:
+                adapter.open()
+                self._removed.discard(name)
+                return True, ""
+            except Exception as exc:
+                return False, f"reconnect({name}) 失败: {exc}"
+
     def open(self, name: Optional[str] = None) -> None:
         """打开适配器连接。
 
@@ -482,9 +588,15 @@ class DeviceBridge:
         """
         self.assemble()
         if name is not None:
-            self._get_adapter(name).open()
+            with self._adapters_lock:
+                if name in self._removed or name not in self._adapters:
+                    raise KeyError(f"No adapter for device {name!r}")
+                adapter = self._adapters[name]
+            adapter.open()
         else:
-            for adapter in self._adapters.values():
+            with self._adapters_lock:
+                adapters = list(self._adapters.values())
+            for adapter in adapters:
                 try:
                     adapter.open()
                 except Exception as exc:
@@ -501,9 +613,15 @@ class DeviceBridge:
             name: 设备名（None=全部）
         """
         if name is not None:
-            self._get_adapter(name).close()
+            with self._adapters_lock:
+                if name in self._removed or name not in self._adapters:
+                    raise KeyError(f"No adapter for device {name!r}")
+                adapter = self._adapters[name]
+            adapter.close()
         else:
-            for adapter in self._adapters.values():
+            with self._adapters_lock:
+                adapters = list(self._adapters.values())
+            for adapter in adapters:
                 try:
                     adapter.close()
                 except Exception:
@@ -515,15 +633,29 @@ class DeviceBridge:
         param: str,
         value: Any,
         unit: str = "",
-    ) -> None:
+        *,
+        raise_on_error: bool = True,
+    ) -> Any:
         """设定设备参数（统一参数名）。
 
         自动分发到对应 Port 类型：
         - SetpointPort → set(param, value, unit)
         - SerialPort → send(cmd)
         - WaveformPort → set(param, value, unit)
+
+        Args:
+            raise_on_error: True=失败抛异常（默认，保持既有行为）；
+                            False=失败返回 (False, error) 错误态，不抛
+                            （线程引擎 fail-safe 用，t18 §4.4 / t51）。
+            设备已卸载（removed）或未装配时同样按 raise_on_error 处理。
         """
-        adapter = self._get_adapter(name)
+        if raise_on_error:
+            adapter = self._get_adapter(name)
+        else:
+            with self._adapters_lock:
+                if name in self._removed or name not in self._adapters:
+                    return False, f"设备 {name!r} 已卸载或未装配"
+                adapter = self._adapters[name]
         port_kind = type(adapter).__name__
         ts = time.time()
 
@@ -546,16 +678,32 @@ class DeviceBridge:
             ok=(exc_val is None), error=str(exc_val) if exc_val else "",
         )
         if exc_val is not None:
-            raise exc_val
+            if raise_on_error:
+                raise exc_val
+            return False, str(exc_val)
+        return True, ""
 
     def get(
         self,
         name: str,
         param: str,
         unit: str = "",
+        *,
+        raise_on_error: bool = True,
     ) -> Any:
-        """读取设备参数（统一参数名）。"""
-        adapter = self._get_adapter(name)
+        """读取设备参数（统一参数名）。
+
+        Args:
+            raise_on_error: True=失败抛异常（默认）；False=返回 (None, error)。
+            设备已卸载/未装配时按 raise_on_error 处理（不崩线程）。
+        """
+        if raise_on_error:
+            adapter = self._get_adapter(name)
+        else:
+            with self._adapters_lock:
+                if name in self._removed or name not in self._adapters:
+                    return None, f"设备 {name!r} 已卸载或未装配"
+                adapter = self._adapters[name]
         port_kind = type(adapter).__name__
         ts = time.time()
         exc_val: Optional[Exception] = None
@@ -577,7 +725,9 @@ class DeviceBridge:
             ok=(exc_val is None), error=str(exc_val) if exc_val else "",
         )
         if exc_val is not None:
-            raise exc_val
+            if raise_on_error:
+                raise exc_val
+            return None, str(exc_val)
         return result
 
     def upload_waveform(self, name: str, waveform: "Waveform") -> None:
@@ -637,16 +787,33 @@ class DeviceBridge:
             name: 设备名（None=全部）
         Returns:
             {device_name: DeviceState}
+            已卸载/未装配设备返回 connected=False 的 DeviceState（不崩）。
         """
         self.assemble()
+        from bridge.spec import DeviceState
         if name is not None:
-            adapter = self._get_adapter(name)
+            with self._adapters_lock:
+                if name in self._removed or name not in self._adapters:
+                    return {name: DeviceState(name=name, connected=False,
+                                              last_error=f"设备已卸载或未装配",
+                                              sim_mode=self._sim_mode)}
+                adapter = self._adapters[name]
             return {name: self._build_device_state(name, adapter)}
 
-        return {
-            name: self._build_device_state(name, adapter)
-            for name, adapter in sorted(self._adapters.items())
-        }
+        result: Dict[str, "DeviceState"] = {}
+        with self._adapters_lock:
+            adapters = dict(self._adapters)
+            removed = set(self._removed)
+        for name_, adapter in sorted(adapters.items()):
+            try:
+                result[name_] = self._build_device_state(name_, adapter)
+            except Exception as exc:
+                result[name_] = DeviceState(name=name_, connected=False,
+                                            last_error=str(exc), sim_mode=self._sim_mode)
+        for name_ in removed:
+            result[name_] = DeviceState(name=name_, connected=False,
+                                        last_error="设备已卸载", sim_mode=self._sim_mode)
+        return result
 
     # ------------------------------------------------------------------
     # 命令日志
@@ -701,9 +868,10 @@ class DeviceBridge:
     def _get_adapter(self, name: str) -> "DevicePort":
         if not self._assembled:
             self.assemble()
-        if name not in self._adapters:
-            raise KeyError(f"No adapter for device {name!r}")
-        return self._adapters[name]
+        with self._adapters_lock:
+            if name not in self._adapters:
+                raise KeyError(f"No adapter for device {name!r}")
+            return self._adapters[name]
 
 
 # ---------------------------------------------------------------------------
@@ -716,75 +884,34 @@ class DeviceBridge:
 # ---------------------------------------------------------------------------
 
 def _prepopulate_factory() -> None:
-    """将所有已知设备适配器登记到工厂（幂等）。"""
+    """将所有已知设备适配器登记到工厂（幂等）。
+
+    等价改造（P2 前置，t50）：硬编码 register 调用 → bridge/limb_map.py 数据表驱动。
+      - 显式分支：LIMB_ADAPTERS 全量登记（与原 L725-787 register 调用逐一对应，
+        含 channel/device_name 构造特异参数；覆盖 registry 外缺口设备）
+      - 数据驱动分支：build_adapter_registrations() 从 load_specs() 遍历，
+        登记 registry 中 engine_name 命中显式表的设备
+      - 等价核对：数据驱动登记应 ⊆ 显式表（registry 设备均为已知适配器）；
+        结果不一致仅告警不阻断（保持黑盒启动行为）
+    """
     if _AdapterFactory._REGISTRY:
         return  # 已填充
 
-    # EOM（地址来自 registry）
-    from devices.adapters.eom import BlueEOMAdapter, RedEOMAdapter, RamanEOMAdapter
-    _AdapterFactory.register("BlueEOM",  BlueEOMAdapter)
-    _AdapterFactory.register("RedEOM",   RedEOMAdapter)
-    _AdapterFactory.register("RamanEOM", RamanEOMAdapter)
+    from bridge.limb_map import LIMB_ADAPTERS, build_adapter_registrations
 
-    # MW
-    from devices.adapters.mw import MWCarrierAdapter, MWGenerator1Adapter, MWGenerator2Adapter
-    _AdapterFactory.register("MWCarrier",    MWCarrierAdapter)
-    _AdapterFactory.register("MWGenerator_1", MWGenerator1Adapter)
-    _AdapterFactory.register("MWGenerator_2", MWGenerator2Adapter)
+    # ① 显式登记（等价保留：数据表驱动，替代原硬编码 register 块）
+    for _key, (_cls, _kwargs) in LIMB_ADAPTERS.items():
+        _AdapterFactory.register(_key, _cls, **_kwargs)
 
-    # Electrode
-    from devices.adapters.electrode import ElectrodeAdapter
-    for name in ("V000", "V001", "V010", "V011",
-                  "V100", "V101", "V110", "V111"):
-        _AdapterFactory.register(name, ElectrodeAdapter, device_name=name)
+    # ② 数据驱动分支：从 registry 遍历登记（新）
+    data_driven = build_adapter_registrations()
+    for _key, (_cls, _kwargs) in data_driven.items():
+        _AdapterFactory.register(_key, _cls, **_kwargs)
 
-    # AWG（channel 参数特异，地址改读 registry：C5 修正 AWGGenerator USB 地址）
-    from devices.adapters.awg import (BlueAWGAdapter, BlueAWGAdapter_CH2,
-                                       AddressingAWGAdapter, SPMWAWGAdapter, PDMWAWGAdapter)
-    _AdapterFactory.register("AWGGenerator",   BlueAWGAdapter,       device_name="AWGGenerator",  channel=1)
-    _AdapterFactory.register("AWG_BlueAOM",   BlueAWGAdapter,       device_name="AWG_BlueAOM",    channel=1)
-    _AdapterFactory.register("AWG_RedAOM",    BlueAWGAdapter_CH2,  device_name="AWG_RedAOM",     channel=2)
-    _AdapterFactory.register("AddressingAWG", AddressingAWGAdapter, device_name="AddressingAWG", channel=1)
-    _AdapterFactory.register("SPMW_AWG",      SPMWAWGAdapter,      device_name="SPMW_AWG",       channel=1)
-    _AdapterFactory.register("PDM_AWG",       PDMWAWGAdapter,      device_name="PDM_AWG",        channel=1)
-
-    # VSG（地址改读 registry：C5 修正 SMM100A USB 地址）
-    from devices.adapters.vsg import VSGAdapter, SM100AAdapter
-    _AdapterFactory.register("VSG_SinolinkSLVS44A", VSGAdapter)
-    _AdapterFactory.register("VSG_RohdeSchwarz_SMM100A", SM100AAdapter)
-
-    # Serial
-    from devices.adapters.serial_devices import ArduinoSyncAdapter, FreezingPulseAdapter
-    _AdapterFactory.register("Arduino",           ArduinoSyncAdapter)
-    _AdapterFactory.register("FreezingPulse",   FreezingPulseAdapter)
-
-    # Pulse
-    from devices.adapters.pulse_streamer import PulseStreamerAdapter
-    _AdapterFactory.register("PulseStreamer", PulseStreamerAdapter)
-
-    # RF adapters（C5：RB2 IP 修正 192.168.1.23→192.168.1.24）
-    from devices.adapters.rf import (
-        TrapRFAdapter, MovingTweezerAdapter, CoolmotAOMAdapter, CoolpushAOMAdapter,
-        RepumpAdapter, RamanRepumpAdapter,
-    )
-    from devices.adapters.rf_extra import (
-        OPAdapter, PushOPAdapter, RB1Adapter, RB2Adapter, RB3Adapter,
-        AddressingAdapter, AddressingXYAdapter,
-    )
-    _AdapterFactory.register("TrapRF",        TrapRFAdapter,       channel=2)
-    _AdapterFactory.register("MovingTweezer",  MovingTweezerAdapter, channel=1)
-    _AdapterFactory.register("CoolmotAOM",    CoolmotAOMAdapter,  channel=1)
-    _AdapterFactory.register("CoolpushAOM",   CoolpushAOMAdapter, channel=2)
-    _AdapterFactory.register("Repump",        RepumpAdapter,      channel=1)
-    _AdapterFactory.register("RamanRepump",   RamanRepumpAdapter, channel=2)
-    _AdapterFactory.register("OpticalPumpingRF", OPAdapter,      channel=2)
-    _AdapterFactory.register("PushOP",        PushOPAdapter,      channel=1)
-    _AdapterFactory.register("RB1",           RB1Adapter,         channel=1)
-    # C5 修正：RB2 在 registry 中 ip=192.168.1.24（core 原硬编码 23 错误）
-    _AdapterFactory.register("RB2",           RB2Adapter,         channel=2)
-    _AdapterFactory.register("RB3",           RB3Adapter,         channel=1)
-    _AdapterFactory.register("AddressingRF",  AddressingAdapter,   channel=1)
-    _AdapterFactory.register("AddressingXY",   AddressingXYAdapter)
+    # ③ 等价核对：数据驱动登记应全部命中显式表（结果一致）
+    unexpected = set(data_driven) - set(LIMB_ADAPTERS)
+    if unexpected:
+        print(f"[DeviceBridge] WARNING: 数据驱动登记超出显式表: {sorted(unexpected)}")
 
     # 参数过滤：解决适配器参数名与 spec 字段名不一致（C5 修正）
     from devices.adapters.awg import (BlueAWGAdapter, BlueAWGAdapter_CH2,
