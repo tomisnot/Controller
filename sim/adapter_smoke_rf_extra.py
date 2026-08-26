@@ -386,14 +386,14 @@ def main() -> int:
               "AddressingXYAdapter offset_x matched=True",
               f"matched={e.get('matched')}")
 
-    xy.set("offset_y", 50.0)  # 原始值 50, 自动乘 1e-6 → YADJUST,5e-05
+    xy.set("offset_y", 50.0)  # 原始值 50, 自动乘 1e-6 → YADJUST,0.00005
     log = eng.get_command_log("AddressingXY")
     e = last_write(log, "YADJUST")
     check(e is not None, "AddressingXYAdapter set('offset_y', 50.0) -> YADJUST",
           f"cmd={e.get('cmd') if e else None!r}")
     if e:
-        check(e.get("cmd") == "YADJUST,5e-05",
-              "AddressingXYAdapter offset_y -> YADJUST,5e-05",
+        check(e.get("cmd") == "YADJUST,0.00005",
+              "AddressingXYAdapter offset_y -> YADJUST,0.00005",
               f"got {e.get('cmd')!r}")
         check(bool(e.get("matched") is True),
               "AddressingXYAdapter offset_y matched=True",

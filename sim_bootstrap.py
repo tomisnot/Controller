@@ -55,10 +55,8 @@ _pulser_server = None    # PulseStreamerJSONRPCServer | None
 
 def _import_pulse_streamer_stub():
     """延迟导入 sim.pulse_streamer_stub（仅在需要时加载，零副作用）。"""
-    import sys as _sys
-    _root = os.path.join(_THIS_DIR)
-    if _root not in _sys.path:
-        _sys.path.insert(0, _root)
+    if _THIS_DIR not in sys.path:
+        sys.path.insert(0, _THIS_DIR)
     from sim import pulse_streamer_stub as _mod
     return _mod
 
@@ -66,11 +64,7 @@ def _import_pulse_streamer_stub():
 def enable_pulser_stub(host: str = "127.0.0.1", port: int = 8050) -> bool:
     """启动本地 PulseStreamer JSON-RPC 模拟服务器。
 
-    - 仅在 SIM_MODE 或 force 参数下生效；
-    - 幂等：已运行则直接返回 True；
-    - 返回 True 表示服务器已在监听。
-
-    默认绑定 127.0.0.1:8050（与真机端口一致，方便直连测试）。
+    幂等：已运行则直接返回 True。默认绑定 127.0.0.1:8050（与真机端口一致）。
     """
     global _PULSER_STUB_DONE, _pulser_server
     if _PULSER_STUB_DONE:
@@ -99,9 +93,7 @@ def disable_pulser_stub() -> None:
 
 def get_pulser_port() -> Optional[int]:
     """查询 Pulser stub 当前绑定的端口（未启动返回 None）。"""
-    if _pulser_server is not None:
-        return _pulser_server.port
-    return None
+    return _pulser_server.port if _pulser_server is not None else None
 
 
 # -----------------------------------------------------------------------------

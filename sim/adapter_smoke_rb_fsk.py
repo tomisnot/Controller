@@ -64,16 +64,35 @@ _TEST_HOP = 100.0        # MHz → 1e8 Hz
 
 
 # ---------------------------------------------------------------------------
+# 辅助：与 rf_extra._fmt_int 对齐的格式（去 .0 后缀）
+# ---------------------------------------------------------------------------
+def _fmt_hz(v: float) -> str:
+    """紧凑频率格式，等价于 rf_extra._fmt_int（用于 BSWV FRQ/HFRQ）。"""
+    val = float(v)
+    if val == int(val):
+        return str(int(val))
+    return f"{val}"
+
+
+# ---------------------------------------------------------------------------
 # 模拟旧 configRB1FSK_fre1（5步命令序列）
 # ---------------------------------------------------------------------------
 def old_fre1_sequence(carrier_mhz: float, hop_mhz: float = 100.0) -> list[str]:
-    """模拟旧 configRB1FSK_fre1 发送的命令序列。"""
+    """模拟旧 configRB1FSK_fre1 发送的命令序列。
+
+    旧代码使用 f"{float(val):.10g}" 格式（rf_extra._fmt_num）：
+      - 整数（1e8）→ "1e+08"
+      - 科学计数（1.2345e9）→ "1.2345e+09"
+    新 RB1Adapter.set_fsk_sequence() 使用 rf_extra._fmt_int：
+      - 整数（1e8）→ "100000000"（无 .0 后缀）
+    smoke 期望用 _fmt_int 格式（与 C4E2 adapter_smoke_rf_extra.py 一致）。
+    """
     hop_hz = hop_mhz * 1_000_000   # 默认 100MHz
     carrier_hz = carrier_mhz * 1_000_000
     cmds = [
-        f"C1:BSWV FRQ,{carrier_hz}Hz",
+        f"C1:BSWV FRQ,{_fmt_hz(carrier_hz)}Hz",
         "C1:MDWV FSK",
-        f"C1:MDWV HFRQ,{hop_hz}Hz",
+        f"C1:MDWV HFRQ,{_fmt_hz(hop_hz)}Hz",
         "C1:MDWV FSK_SRC,EXT",
         "C1:MDWV STATE,ON",
     ]
@@ -87,7 +106,7 @@ def old_fre2_sequence(hop_mhz: float) -> list[str]:
     """模拟旧 configRB1FSK_fre2 发送的命令序列。"""
     hop_hz = hop_mhz * 1_000_000
     cmds = [
-        f"C1:MDWV HFRQ,{hop_hz}Hz",
+        f"C1:MDWV HFRQ,{_fmt_hz(hop_hz)}Hz",
         "C1:MDWV FSK_SRC,EXT",
         "C1:MDWV STATE,ON",
     ]
