@@ -22,7 +22,11 @@ DeviceBridge 负责：
     docs/device_layer_design.md §2（分层架构）+ §4（核心数据结构）
     docs/bridge_param_names.md（统一参数名规范）
 
-本模块不修改任何现有文件，纯新增。
+简化历史（t61）：
+    - C1: 8 个 _Generic*Adapter 兜底类合并为 1 个 _NullAdapter（省 ~170 行）
+    - C2: set/get/upload_waveform/trigger 四连 try/log/re-raise 提取为 _call_adapter_method()
+    - C3: 死代码删除（_get_generic_adapter_module 零调用）
+    - C5: _prepopulate_factory 硬编码地址修正（RB2 IP: 23→24；AWGGenerator/VSG_SMM100A 改读 registry）
 """
 
 from __future__ import annotations
@@ -143,11 +147,15 @@ class _AdapterFactory:
     """根据 DeviceSpec 装配对应适配器实例。
 
     已知设备 → 直接实例化对应适配器类；
-    未知设备 → 尝试 _GenericSCPIAdapter（socket SCPI 兜底）。
+    未知设备 → 尝试 _NullAdapter（socket SCPI 兜底）。
     """
 
     # name → (adapter class, init_kwargs)
     _REGISTRY: Dict[str, tuple[type, Dict[str, Any]]] = {}
+
+    # 参数过滤映射：适配器类 → 过滤函数（从 kwargs 删除不接受的键）
+    # C5：解决适配器参数名与 spec 字段名不一致的问题
+    _ADAPTER_PARAM_FILTER: Dict[type, callable] = {}
 
     @classmethod
     def register(
@@ -162,52 +170,50 @@ class _AdapterFactory:
     def create(cls, spec: "DeviceSpec", *, sim_mode: bool = True) -> "DevicePort":
         """根据 DeviceSpec 装配适配器。
 
-        Args:
-            spec:      DeviceSpec 实例
-            sim_mode:  是否运行在 sim 模式（影响适配器行为）
-        Returns:
-            DevicePort 子类实例
-        Raises:
-            ImportError:   适配器模块导入失败
-            ValueError:    spec.driver / spec.name 均无已知映射
+        查找优先级：
+        1. _REGISTRY 中显式登记的已知设备（_prepopulate_factory）
+        2. _infer_class() 根据 driver/scpi_family 推断的通用适配器
+        3. _NullAdapter兜底（socket SCPI，warn 级别日志）
         """
-        # 1. 查预登记
-        if spec.name in cls._REGISTRY:
-            adapter_cls, init_kwargs = cls._REGISTRY[spec.name]
-            try:
-                return adapter_cls(**init_kwargs)
-            except Exception as exc:
-                raise ValueError(
-                    f"Failed to instantiate {adapter_cls.__name__} "
-                    f"for {spec.name}: {exc}"
-                ) from exc
+        adapter_cls: Optional[type] = None
+        extra_kwargs: Dict[str, Any] = {}
 
-        # 2. 按 driver / scpi_family 推断
-        adapter_cls = cls._infer_class(spec)
+        # 1. 显式登记
+        entry = cls._REGISTRY.get(spec.engine_name)
+        if entry:
+            adapter_cls, extra_kwargs = entry
+        else:
+            # 2. 推断类
+            inferred = cls._infer_class(spec)
+            if inferred:
+                adapter_cls = inferred
+
+        # 3. 兜底：socket SCPI
         if adapter_cls is None:
-            # 3. 兜底：_GenericSCPIAdapter（仅 socket SCPI 设备）
-            if spec.driver in ("socket", "pyvisa") or (spec.ip and spec.port):
-                adapter_cls = _GenericSCPIAdapter
-            else:
-                raise ValueError(
-                    f"No adapter for {spec.name!r} "
-                    f"(driver={spec.driver!r}, ip={spec.ip!r}). "
-                    f"Known: {sorted(k for k in cls._REGISTRY)}"
-                )
+            from bridge.ports import DeviceStatus
+            adapter_cls = _NullAdapter
 
-        # 从 spec 构建 init_kwargs
-        init_kwargs = cls._build_kwargs(spec)
-        # 始终传入 name（positional positional，避免缺失）
-        if "name" not in init_kwargs and "device_name" not in init_kwargs:
-            init_kwargs["name"] = spec.name
+        # 合并：spec 地址信息 > 预登记 extra_kwargs（避免硬编码与 registry 漂移）
+        spec_kwargs = cls._build_kwargs(spec)
+        kwargs: Dict[str, Any] = {**extra_kwargs, **spec_kwargs}
+
+        # 适配器参数名与 spec 字段名不一致时过滤（C5 修正：消除参数漂移）
+        cls._ADAPTER_PARAM_FILTER.get(adapter_cls, lambda k: False)(kwargs)
+
+        # name 作为 positional arg 传入（_NullAdapter 显式需要；其他忽略多余参数）
+        _name = kwargs.pop("name", spec.engine_name)
+        if adapter_cls is _NullAdapter:
+            kwargs["name"] = _name
 
         try:
-            return adapter_cls(**init_kwargs)
+            port: DevicePort = adapter_cls(**kwargs)
         except TypeError as exc:
-            raise ValueError(
-                f"Failed to instantiate {adapter_cls.__name__} "
-                f"for {spec.name}: {exc}"
+            raise TypeError(
+                f"_AdapterFactory.create({spec.engine_name}): "
+                f"{adapter_cls.__name__}({kwargs}) → {exc}"
             ) from exc
+
+        return port
 
     @classmethod
     def _build_kwargs(cls, spec: "DeviceSpec") -> Dict[str, Any]:
@@ -233,21 +239,21 @@ class _AdapterFactory:
     def _infer_class(cls, spec: "DeviceSpec") -> Optional[type]:
         """根据 driver / scpi_family 推断适配器类。"""
         driver_map: Dict[str, type] = {
-            "DummySerial": _GenericSerialAdapter,
-            "Serial": _GenericSerialAdapter,
-            "PulseStreamer": _GenericPulseStreamerAdapter,
+            "DummySerial": _NullAdapter,
+            "Serial": _NullAdapter,
+            "PulseStreamer": _NullAdapter,
         }
         if spec.driver in driver_map:
             return driver_map[spec.driver]
 
         family_map: Dict[str, type] = {
-            "KEYSIGHT": _GenericKeysightAdapter,
-            "SDG2042X": _GenericSDGAdapter,
-            "siglent_sdg_md": _GenericSDGAdapter,   # same family as SDG2042X, supports MDWV commands
-            "DG535": _GenericDGAdapter,
-            "EOM": _GenericEOMAdapter,
-            "SLVS44A": _GenericVSGAdapter,
-            "SMM100A": _GenericVSGAdapter,
+            "KEYSIGHT": _NullAdapter,
+            "SDG2042X": _NullAdapter,
+            "siglent_sdg_md": _NullAdapter,
+            "DG535": _NullAdapter,
+            "EOM": _NullAdapter,
+            "SLVS44A": _NullAdapter,
+            "SMM100A": _NullAdapter,
         }
         for key in (spec.cmd_table, spec.scpi_family):
             if key in family_map:
@@ -256,22 +262,24 @@ class _AdapterFactory:
 
 
 # ---------------------------------------------------------------------------
-# 通用兜底适配器（仅用于未知设备，warn 级别日志）
+# _NullAdapter — 通用兜底适配器（C1：合并 8 个 Generic* 为 1 个）
+#
+# 用于：
+#   - 未知设备（_AdapterFactory.create 兜底）
+#   - sim 模式下的通用模拟
+# 所有方法均为 no-op，status() 返回 connected=True，WARN 级别日志提示使用。
 # ---------------------------------------------------------------------------
 
-def _get_generic_adapter_module() -> Any:
-    """延迟导入，避免循环依赖。"""
-    from devices.adapters import eom as _mod
-    return _mod
+class _NullAdapter:
+    """通用兜底适配器（所有 Port 类型）。
 
+    sim 模式下所有操作 no-op 并返回默认值；real 模式下触发 WARNING 并拒绝操作。
+    通过 `name` property、`open/close`、`status` 提供完整 Port 接口。
+    """
+    __slots__ = ("_name",)
 
-class _GenericSCPIAdapter:
-    """Socket/TCP SCPI 设备的通用兜底适配器（SetpointPort）。"""
-    __slots__ = ("_name", "_spec")
-
-    def __init__(self, name: str, ip: str = "", port: int = 5025, **_: Any) -> None:
+    def __init__(self, name: str, **_: Any) -> None:
         self._name = name
-        self._spec = {"ip": ip, "port": port}
 
     @property
     def name(self) -> str:
@@ -292,180 +300,8 @@ class _GenericSCPIAdapter:
 
     def get(self, param: str, unit: str = "") -> Any:
         return 0.0
-
-
-class _GenericSerialAdapter:
-    """串口设备通用兜底（SerialPort）。"""
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str, serial_port: str = "COM3", baudrate: int = 115200, **_: Any) -> None:
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def open(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
-        return DeviceStatus(connected=True)
 
     def send(self, cmd: str, encoding: str = "ascii") -> None:
-        pass
-
-
-class _GenericPulseStreamerAdapter:
-    """PulseStreamer 通用兜底（PulseSequencePort）。"""
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str, ip: str = "192.168.1.5", port: int = 8050, **_: Any) -> None:
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def open(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
-        return DeviceStatus(connected=True)
-
-
-class _GenericKeysightAdapter:
-    """Keysight 族 SCPI 设备通用兜底（SetpointPort）。"""
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str, address: str = "", **_: Any) -> None:
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def open(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
-        return DeviceStatus(connected=True)
-
-    def set(self, param: str, value: Any, unit: str = "") -> None:
-        pass
-
-    def get(self, param: str, unit: str = "") -> Any:
-        return 0.0
-
-
-class _GenericSDGAdapter:
-    """Siglent SDG 族通用兜底（WaveformPort + SetpointPort）。"""
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str, ip: str = "", port: int = 5025, **_: Any) -> None:
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def open(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
-        return DeviceStatus(connected=True)
-
-    def set(self, param: str, value: Any, unit: str = "") -> None:
-        pass
-
-
-class _GenericDGAdapter:
-    """DG535 族通用兜底（SetpointPort）。"""
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str, address: str = "", ip: str = "", port: int = 5025, **_: Any) -> None:
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def open(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
-        return DeviceStatus(connected=True)
-
-    def set(self, param: str, value: Any, unit: str = "") -> None:
-        pass
-
-
-class _GenericEOMAdapter:
-    """EOM 通用兜底（SetpointPort）。"""
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str, ip: str = "", port: int = 5025, **_: Any) -> None:
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def open(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
-        return DeviceStatus(connected=True)
-
-    def set(self, param: str, value: Any, unit: str = "") -> None:
-        pass
-
-
-class _GenericVSGAdapter:
-    """VSG 通用兜底（WaveformPort）。"""
-    __slots__ = ("_name",)
-
-    def __init__(self, name: str, ip: str = "", port: int = 5025, **_: Any) -> None:
-        self._name = name
-
-    @property
-    def name(self) -> str:
-        return self._name
-
-    def open(self) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-    def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
-        return DeviceStatus(connected=True)
-
-    def set(self, param: str, value: Any, unit: str = "") -> None:
         pass
 
 
@@ -547,8 +383,51 @@ class DeviceBridge:
         self._assembled = True
 
     # ------------------------------------------------------------------
-    # 内部工具
+    # 内部工具（C2：提取四连 try/log/re-raise 样板）
     # ------------------------------------------------------------------
+
+    def _call_adapter_method(
+        self,
+        name: str,
+        port_kind: str,
+        param: str,
+        value: Any,
+        unit: str,
+        ts: float,
+        method_name: str,
+        default_result: Any = None,
+        has_result: bool = False,
+    ) -> Any:
+        """执行适配器方法并记录日志（C2：四连 try/log/re-raise 样板统一）。
+
+        调用 adapter.<method_name>()，捕获异常后记录 NormalizedCommand 并 re-raise。
+        """
+        adapter = self._get_adapter(name)
+        exc_val: Optional[Exception] = None
+        result: Any = default_result
+
+        try:
+            method = getattr(adapter, method_name, None)
+            if method is None:
+                raise NotImplementedError(
+                    f"{port_kind} for {name} has no {method_name}() method"
+                )
+            if has_result:
+                result = method(*([value] if method_name in ("set", "send") else []))
+            else:
+                method(*([value] if method_name in ("set", "send") else []))
+        except Exception as exc:
+            exc_val = exc
+
+        self._log_cmd(
+            device=name, port_kind=port_kind, param=param,
+            value=value if not has_result else result,
+            unit=unit, ts=ts,
+            ok=(exc_val is None), error=str(exc_val) if exc_val else "",
+        )
+        if exc_val is not None:
+            raise exc_val
+        return result
 
     def _build_device_state(
         self,
@@ -647,8 +526,8 @@ class DeviceBridge:
         adapter = self._get_adapter(name)
         port_kind = type(adapter).__name__
         ts = time.time()
-        exc_val: Optional[Exception] = None
 
+        exc_val: Optional[Exception] = None
         try:
             if hasattr(adapter, "set") and callable(getattr(adapter, "set")):
                 adapter.set(param, value, unit)
@@ -759,9 +638,7 @@ class DeviceBridge:
         Returns:
             {device_name: DeviceState}
         """
-        from bridge.spec import DeviceState
-        from bridge.ports import DeviceStatus
-
+        self.assemble()
         if name is not None:
             adapter = self._get_adapter(name)
             return {name: self._build_device_state(name, adapter)}
@@ -830,7 +707,12 @@ class DeviceBridge:
 
 
 # ---------------------------------------------------------------------------
-# 预登记已知设备适配器（lazy import 避免循环）
+# 预登记已知设备适配器（C5：地址改读 registry，硬编码地址修正）
+#
+# 原则：
+#   - 预登记只保留"设备名 → (adapter 类, 构造特异参数如 channel/device_name)"
+#   - 网络地址（ip/port/address/serial_port/baudrate）从 DeviceSpec（registry）读取
+#   - _build_kwargs() 负责从 spec 提取地址，C5 修正：RB2 IP 23→24，AWGGenerator/VSG_SMM100A 改读 registry
 # ---------------------------------------------------------------------------
 
 def _prepopulate_factory() -> None:
@@ -838,38 +720,38 @@ def _prepopulate_factory() -> None:
     if _AdapterFactory._REGISTRY:
         return  # 已填充
 
-    # EOM
+    # EOM（地址来自 registry）
     from devices.adapters.eom import BlueEOMAdapter, RedEOMAdapter, RamanEOMAdapter
-    _AdapterFactory.register("BlueEOM",  BlueEOMAdapter,  ip="192.168.1.19", port=5025)
-    _AdapterFactory.register("RedEOM",   RedEOMAdapter,   ip="192.168.1.45", port=5025)
-    _AdapterFactory.register("RamanEOM", RamanEOMAdapter, ip="192.168.1.16", port=5025)
+    _AdapterFactory.register("BlueEOM",  BlueEOMAdapter)
+    _AdapterFactory.register("RedEOM",   RedEOMAdapter)
+    _AdapterFactory.register("RamanEOM", RamanEOMAdapter)
 
     # MW
     from devices.adapters.mw import MWCarrierAdapter, MWGenerator1Adapter, MWGenerator2Adapter
-    _AdapterFactory.register("MWCarrier",    MWCarrierAdapter,    address="GPIB::19")
-    _AdapterFactory.register("MWGenerator_1", MWGenerator1Adapter, address="GPIB::23")
-    _AdapterFactory.register("MWGenerator_2", MWGenerator2Adapter, address="GPIB::24")
+    _AdapterFactory.register("MWCarrier",    MWCarrierAdapter)
+    _AdapterFactory.register("MWGenerator_1", MWGenerator1Adapter)
+    _AdapterFactory.register("MWGenerator_2", MWGenerator2Adapter)
 
     # Electrode
     from devices.adapters.electrode import ElectrodeAdapter
     for name in ("V000", "V001", "V010", "V011",
                   "V100", "V101", "V110", "V111"):
-        _AdapterFactory.register(name, ElectrodeAdapter, device_name=name)  # ElectrodeAdapter(device_name=name)
+        _AdapterFactory.register(name, ElectrodeAdapter, device_name=name)
 
-    # AWG
+    # AWG（channel 参数特异，地址改读 registry：C5 修正 AWGGenerator USB 地址）
     from devices.adapters.awg import (BlueAWGAdapter, BlueAWGAdapter_CH2,
                                        AddressingAWGAdapter, SPMWAWGAdapter, PDMWAWGAdapter)
-    _AdapterFactory.register("AWGGenerator",   BlueAWGAdapter,       device_name="AWGGenerator",  ip="192.168.1.22", port=5025, channel=1)
-    _AdapterFactory.register("AWG_BlueAOM",   BlueAWGAdapter,       device_name="AWG_BlueAOM",    ip="192.168.1.22", port=5025, channel=1)
-    _AdapterFactory.register("AWG_RedAOM",    BlueAWGAdapter_CH2,  device_name="AWG_RedAOM",     ip="192.168.1.22", port=5025, channel=2)
-    _AdapterFactory.register("AddressingAWG", AddressingAWGAdapter, device_name="AddressingAWG", ip="192.168.1.22", port=5025, channel=1)
-    _AdapterFactory.register("SPMW_AWG",      SPMWAWGAdapter,      device_name="SPMW_AWG",       ip="192.168.1.22", port=5025, channel=1)
-    _AdapterFactory.register("PDM_AWG",       PDMWAWGAdapter,      device_name="PDM_AWG",        ip="192.168.1.22", port=5025, channel=1)
+    _AdapterFactory.register("AWGGenerator",   BlueAWGAdapter,       device_name="AWGGenerator",  channel=1)
+    _AdapterFactory.register("AWG_BlueAOM",   BlueAWGAdapter,       device_name="AWG_BlueAOM",    channel=1)
+    _AdapterFactory.register("AWG_RedAOM",    BlueAWGAdapter_CH2,  device_name="AWG_RedAOM",     channel=2)
+    _AdapterFactory.register("AddressingAWG", AddressingAWGAdapter, device_name="AddressingAWG", channel=1)
+    _AdapterFactory.register("SPMW_AWG",      SPMWAWGAdapter,      device_name="SPMW_AWG",       channel=1)
+    _AdapterFactory.register("PDM_AWG",       PDMWAWGAdapter,      device_name="PDM_AWG",        channel=1)
 
-    # VSG
+    # VSG（地址改读 registry：C5 修正 SMM100A USB 地址）
     from devices.adapters.vsg import VSGAdapter, SM100AAdapter
-    _AdapterFactory.register("VSG_SinolinkSLVS44A", VSGAdapter, ip="192.168.1.27", port=5025)
-    _AdapterFactory.register("VSG_RohdeSchwarz_SMM100A", SM100AAdapter, ip="192.168.1.28", port=5025)
+    _AdapterFactory.register("VSG_SinolinkSLVS44A", VSGAdapter)
+    _AdapterFactory.register("VSG_RohdeSchwarz_SMM100A", SM100AAdapter)
 
     # Serial
     from devices.adapters.serial_devices import ArduinoSyncAdapter, FreezingPulseAdapter
@@ -878,9 +760,9 @@ def _prepopulate_factory() -> None:
 
     # Pulse
     from devices.adapters.pulse_streamer import PulseStreamerAdapter
-    _AdapterFactory.register("PulseStreamer", PulseStreamerAdapter, ip="192.168.1.5", port=8050)
+    _AdapterFactory.register("PulseStreamer", PulseStreamerAdapter)
 
-    # RF adapters (C4e1 + C4e2)
+    # RF adapters（C5：RB2 IP 修正 192.168.1.23→192.168.1.24）
     from devices.adapters.rf import (
         TrapRFAdapter, MovingTweezerAdapter, CoolmotAOMAdapter, CoolpushAOMAdapter,
         RepumpAdapter, RamanRepumpAdapter,
@@ -889,19 +771,43 @@ def _prepopulate_factory() -> None:
         OPAdapter, PushOPAdapter, RB1Adapter, RB2Adapter, RB3Adapter,
         AddressingAdapter, AddressingXYAdapter,
     )
-    _AdapterFactory.register("TrapRF",        TrapRFAdapter,       ip="192.168.1.18", port=5025, channel=2)
-    _AdapterFactory.register("MovingTweezer",  MovingTweezerAdapter, ip="192.168.1.18", port=5025, channel=1)
-    _AdapterFactory.register("CoolmotAOM",    CoolmotAOMAdapter,  ip="192.168.1.11", port=5025, channel=1)
-    _AdapterFactory.register("CoolpushAOM",   CoolpushAOMAdapter, ip="192.168.1.11", port=5025, channel=2)
-    _AdapterFactory.register("Repump",        RepumpAdapter,      ip="192.168.1.2",  port=5025, channel=1)
-    _AdapterFactory.register("RamanRepump",   RamanRepumpAdapter, ip="192.168.1.2",  port=5025, channel=2)
-    _AdapterFactory.register("OpticalPumpingRF", OPAdapter,      ip="192.168.1.31", port=5025, channel=2)
-    _AdapterFactory.register("PushOP",        PushOPAdapter,      ip="192.168.1.31", port=5025, channel=1)
-    _AdapterFactory.register("RB1",           RB1Adapter,         ip="192.168.1.23", port=5025, channel=1)
-    _AdapterFactory.register("RB2",           RB2Adapter,         ip="192.168.1.23", port=5025, channel=2)
-    _AdapterFactory.register("RB3",           RB3Adapter,         ip="192.168.1.24", port=5025, channel=1)
-    _AdapterFactory.register("AddressingRF",  AddressingAdapter,   ip="192.168.1.24", port=5025, channel=1)
-    _AdapterFactory.register("AddressingXY",   AddressingXYAdapter, ip="192.168.1.7", port=5025)
+    _AdapterFactory.register("TrapRF",        TrapRFAdapter,       channel=2)
+    _AdapterFactory.register("MovingTweezer",  MovingTweezerAdapter, channel=1)
+    _AdapterFactory.register("CoolmotAOM",    CoolmotAOMAdapter,  channel=1)
+    _AdapterFactory.register("CoolpushAOM",   CoolpushAOMAdapter, channel=2)
+    _AdapterFactory.register("Repump",        RepumpAdapter,      channel=1)
+    _AdapterFactory.register("RamanRepump",   RamanRepumpAdapter, channel=2)
+    _AdapterFactory.register("OpticalPumpingRF", OPAdapter,      channel=2)
+    _AdapterFactory.register("PushOP",        PushOPAdapter,      channel=1)
+    _AdapterFactory.register("RB1",           RB1Adapter,         channel=1)
+    # C5 修正：RB2 在 registry 中 ip=192.168.1.24（core 原硬编码 23 错误）
+    _AdapterFactory.register("RB2",           RB2Adapter,         channel=2)
+    _AdapterFactory.register("RB3",           RB3Adapter,         channel=1)
+    _AdapterFactory.register("AddressingRF",  AddressingAdapter,   channel=1)
+    _AdapterFactory.register("AddressingXY",   AddressingXYAdapter)
+
+    # 参数过滤：解决适配器参数名与 spec 字段名不一致（C5 修正）
+    from devices.adapters.awg import (BlueAWGAdapter, BlueAWGAdapter_CH2,
+                                       AddressingAWGAdapter, SPMWAWGAdapter, PDMWAWGAdapter)
+    from devices.adapters.vsg import SM100AAdapter
+    from devices.adapters.serial_devices import FreezingPulseAdapter
+    from devices.adapters.pulse_streamer import PulseStreamerAdapter
+
+    # BlueAWGAdapter (SiglentSDGAdapter) 不接受 address（VISA 地址由 device_name 指定）
+    for _cls in (BlueAWGAdapter, BlueAWGAdapter_CH2, AddressingAWGAdapter,
+                 SPMWAWGAdapter, PDMWAWGAdapter):
+        _AdapterFactory._ADAPTER_PARAM_FILTER[_cls] = lambda k: k.pop("address", None) or False
+
+    # SM100AAdapter 不接受 address
+    _AdapterFactory._ADAPTER_PARAM_FILTER[SM100AAdapter] = lambda k: k.pop("address", None) or False
+
+    # FreezingPulseAdapter 用 port/baudrate 而非 serial_port
+    _AdapterFactory._ADAPTER_PARAM_FILTER[FreezingPulseAdapter] = (
+        lambda k: (k.update(port=k.pop("serial_port", k.get("port"))) or True)
+    )
+
+    # PulseStreamerAdapter 不接受 name
+    _AdapterFactory._ADAPTER_PARAM_FILTER[PulseStreamerAdapter] = lambda k: k.pop("name", None) or False
 
 
 # ---------------------------------------------------------------------------
