@@ -685,16 +685,24 @@ class runExperimentThread(QtCore.QThread):
 
             # 原有仪器配置
             if instru_name == "Red Frequency":
-                self.configRedEOM(j)
+                # [t54] EOM Frequency → bridge (despacito via ramp=True)
+                self._migrator.config("Red Frequency",
+                                      self.parent.paramInstru[j][1], ramp=True)
 
             elif instru_name == "Blue Frequency":
-                self.configBlueEOM(j)
+                # [t54] EOM Frequency → bridge (despacito via ramp=True)
+                self._migrator.config("Blue Frequency",
+                                      self.parent.paramInstru[j][1], ramp=True)
 
             elif instru_name == "Blue amplitude":
-                self.configBlueamp(j)
+                # [t54] EOM amplitude → bridge (no ramp needed)
+                self._migrator.config("Blue amplitude",
+                                      self.parent.paramInstru[j][1])
 
             elif instru_name == "Red amplitude":
-                self.configRedamp(j)
+                # [t54] EOM amplitude → bridge (no ramp needed)
+                self._migrator.config("Red amplitude",
+                                      self.parent.paramInstru[j][1])
 
             elif instru_name == "MW Generator 1": # [MIGRATE] → bridge MWGenerator_1
                 self._migrator.config("MW Generator 1", self.parent.paramInstru[j][1])
@@ -823,10 +831,14 @@ class runExperimentThread(QtCore.QThread):
             elif self.parent.paramInstru[j][0]== "RB3 amp": # [MIGRATE] → bridge RB3 power
                 self._migrator.config("RB3 amp", self.parent.paramInstru[j][1])
                 
-            elif self.parent.paramInstru[j][0]== "RB1 FSK carrier": # [MIGRATE-LATER] full FSK sequence → keep old
-                self.configRB1FSK_fre1(j)
-            elif self.parent.paramInstru[j][0]== "RB1 FSK hop": # [MIGRATE-LATER] hop → keep old
-                self.configRB1FSK_fre2(j)
+            elif self.parent.paramInstru[j][0]== "RB1 FSK carrier":
+                # [t54] carrier freq → full FSK sequence via bridge
+                self._migrator.config("RB1 FSK carrier",
+                                     self.parent.paramInstru[j][1])
+            elif self.parent.paramInstru[j][0]== "RB1 FSK hop":
+                # [t54] hop freq → MDWV HFRQ via bridge
+                self._migrator.config("RB1 FSK hop",
+                                     self.parent.paramInstru[j][1])
                      
             elif self.parent.paramInstru[j][0]== "Rydberg Blue fre": #we read the key parameter
                 self.configRydbergBluefre1(j)

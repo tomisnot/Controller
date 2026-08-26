@@ -10,6 +10,7 @@
 |---|---|---|---|
 | G0 | 语法门：全仓库 py_compile | `python -m py_compile`（门禁脚本内） | — |
 | G1 | 单元门：模拟引擎 + 假 NI 卡自测 | `python -m sim.scpi_engine_self_test`、`python PyDAQmx_fake_self_test.py` | 模块级 |
+| G1b | 设备层回归门（含设备层冒烟）：适配器/桥/等价性冒烟脚本全集——C4a-C4e2 各设备族适配器、DeviceBridge 核心、VisaBackend 兼容、configInstru 迁移与引擎拆分等价性、反馈闭环、PulseStreamer JSON-RPC、registry 结构校验，共 18 项；逐脚本 exit 0 + stdout 成功标记双重判据，任一失败即停 | `python tools/gates.py --gate G1b`（t55 收编） | 组件级 |
 | G2 | 时序门：真实参数端到端 + 时间线断言 | `python -m verifier.run_verification ./params/1expParams_test --tag gate` | 数据级 |
 | G3 | GUI 冒烟：py310 起主窗口，调用易崩方法/关键操作链零异常 | `D:\python310\python.exe sim/gui_smoke.py`（t30 产出） | 使用场景级 |
 
@@ -38,9 +39,14 @@ python -m verifier.run_verification ./params/1expParams_test      # A1-A11 PASS
 
 ## 5. 一键门禁
 ```powershell
-python tools/gates.py              # 按 G0→G1→G2→G3 顺序执行，任一失败即停并报告
+python tools/gates.py              # 按 G0→G1→G1b→G2→G3 顺序执行，任一失败即停并报告
+python tools/gates.py --gate G1b   # 单跑设备层回归门（18 项设备冒烟，py310 执行）
 ```
-退出码：0 = 全绿；非 0 = 首个失败门禁编号（1=G0, 2=G1, 3=G2, 4=G3）。
+退出码：0 = 全绿；非 0 = 首个失败门禁编号（1=G0, 2=G1/G1b, 3=G2, 4=G3）。
+G1b 与 G1 同属单元门族：G1b 失败也返回退出码 2。
 
 ## 6. 版本历史
+- v0.2（2026-08-25）：t55 收编设备层回归为 G1b 门禁——18 项设备冒烟脚本
+  （适配器 ×12、桥/等价性 ×4、registry 校验、设备 GUI）纳入 `tools/gates.py`，
+  双判据（exit 0 + stdout 成功标记）、fail-fast、py310 + SIM_MODE 注入执行。
 - v0.1（2026-08-25）：范式确立；t30（GUI 空对象加固）作为 G3 门禁的首次落地。

@@ -207,13 +207,17 @@ class _Migrator:
                     self._cache[key] = entry   # tuple
             return self._cache[key]
 
-    def config(self, key: str, raw_value: float, *, unit: str = "") -> None:
+    def config(self, key: str, raw_value: float, *, unit: str = "",
+               ramp: bool = False) -> None:
         """Bridge-equivalent of a configXXX() call.
 
         Args:
             key:       paramInstru key (e.g. "Blue Frequency")
             raw_value: raw value from paramInstru[index][1]
             unit:      optional explicit unit override for bridge.set()
+            ramp:      EOM frequency ramp (despacito 1 MHz stepping).
+                       Passed to adapter._ramp for EOM adapters only;
+                       no-op for non-EOM adapters.
         """
         resolved = self._resolve(key)
         if resolved is None:
@@ -235,7 +239,17 @@ class _Migrator:
 
         value = _convert(raw_value, unit_hint)
         adapter = self._bridge._get_adapter(device_name)
-        adapter.set(bridge_param, value, unit=unit)
+
+        # [t54] EOM ramp: set _ramp flag on adapter (EOM adapters only)
+        if ramp and hasattr(adapter, '_ramp'):
+            orig_ramp = getattr(adapter, '_ramp', False)
+            adapter._ramp = True
+            try:
+                adapter.set(bridge_param, value, unit=unit)
+            finally:
+                adapter._ramp = orig_ramp
+        else:
+            adapter.set(bridge_param, value, unit=unit)
 
     def _config_composite(self, key: str, entry: str, raw_value: float) -> None:
         """Handle COMPOSITE / FSK_CARRIER / FSK_HOP entries."""

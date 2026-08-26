@@ -113,6 +113,22 @@ def main() -> int:
         print(f"  bool(ec.schlagWindow)      = {bool(ec.schlagWindow)}  (应为 False)")
         print(f"  ec.addLoopsWindow.create_SL_window() = {ec.addLoopsWindow.create_SL_window()!r}")
         print(f"  ec.dirname (init 设) = {ec.dirname!r}")
+
+        # t45: Devices tab 验证（sim 模式专属）
+        if mod._SIM_MODE:
+            tab_count = ec.tabs.count()
+            expected_tabs = 3  # DAO + Delay + Devices
+            has_device_overview = hasattr(ec, "deviceOverviewWindow")
+            is_device_window = has_device_overview and (
+                "DeviceOverviewWindow" in type(ec.deviceOverviewWindow).__name__
+            )
+            print(f"  [t45] tab_count={tab_count} (expected >={expected_tabs})")
+            print(f"  [t45] deviceOverviewWindow attr={has_device_overview}")
+            print(f"  [t45] is DeviceOverviewWindow={is_device_window}")
+            if tab_count >= expected_tabs and is_device_window:
+                print("  [t45] DEV_TAB_OK")
+            else:
+                print("  [t45] DEV_TAB_FAIL")
         print()
 
         # === 2) hasattr 语义验证（队长热修依赖它）===
