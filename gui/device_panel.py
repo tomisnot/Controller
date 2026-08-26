@@ -33,6 +33,16 @@ from PyQt5 import QtCore, QtWidgets
 from gui.base import BaseWindow
 
 
+# ── 值格式化 ──
+def _format_val(val) -> str:
+    """Float 安全格式化：大数用 %g，小数用科学计数。"""
+    try:
+        fv = float(val)
+        return f"{fv:.6g}" if abs(fv) > 0.001 else f"{fv:.2e}"
+    except (ValueError, TypeError):
+        return str(val)
+
+
 # ── 预定义参数元数据 ──
 # {param_name: (display_label, default_unit, type_hint)}
 # type_hint: "float" | "int" | "bool" | "str"
@@ -172,9 +182,8 @@ class DevicePanel(BaseWindow):
         layout.addStretch()
 
         # Manual refresh interval hint
-        lbl_sim = QtWidgets.QLabel("")
-        self.lbl_mode = lbl_sim
-        layout.addWidget(lbl_sim)
+        self.lbl_mode = QtWidgets.QLabel("")
+        layout.addWidget(self.lbl_mode)
 
         return widget
 
@@ -355,11 +364,7 @@ class DevicePanel(BaseWindow):
             try:
                 val = bridge.get(self._device_name, param_name)
                 if val is not None:
-                    try:
-                        float_val = float(val)
-                        formatted = f"{float_val:.6g}" if abs(float_val) > 0.001 else f"{float_val:.2e}"
-                    except (ValueError, TypeError):
-                        formatted = str(val)
+                    formatted = _format_val(val)
                     self.param_table.item(row, 1).setText(formatted)
                     self.param_table.item(row, 1).setForeground(QtCore.Qt.darkGreen)
                 else:
@@ -436,11 +441,7 @@ class DevicePanel(BaseWindow):
                 QtWidgets.QMessageBox.information(self, "回读结果",
                                                   f"{display_label} = (None)\n适配器可能不支持此参数的回读")
             else:
-                try:
-                    fv = float(val)
-                    display_val = f"{fv:.6g}" if abs(fv) > 0.001 else f"{fv:.2e}"
-                except (ValueError, TypeError):
-                    display_val = str(val)
+                display_val = _format_val(val)
                 QtWidgets.QMessageBox.information(self, "回读结果",
                                                   f"{display_label} = {display_val} {unit}")
         except NotImplementedError:

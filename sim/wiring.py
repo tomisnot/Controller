@@ -133,9 +133,6 @@ class Wiring:
         self.tcp_servers = tcp_servers
         self.port_map = port_map  # (ip, port) -> actual local port
         self.waveform_root = waveform_root
-        self._socket_to_device: Dict[int, str] = {}
-        self._socket_buffers: Dict[int, bytearray] = {}
-        self._socket_lock = threading.Lock()
 
     def name_from_visa_address(self, address: str) -> Optional[str]:
         return self.visa_routes.get(address)
@@ -166,7 +163,7 @@ class Wiring:
 
 
 # -----------------------------------------------------------------------------
-# socket monkey-patch
+# socket monkey-patch — 复用原始 create_connection（无五重复分支）
 # -----------------------------------------------------------------------------
 def _patched_create_connection(address, *args, **kwargs):
     """socket.create_connection 的 monkey-patch。
@@ -174,48 +171,27 @@ def _patched_create_connection(address, *args, **kwargs):
     若目标在 wiring.socket_routes 中 → 改连 127.0.0.1:actual_local_port。
     否则保持原行为（透传给原始 create_connection）。
     """
-    global _wiring
+    global _ORIG_CREATE_CONNECTION
+    _orig = _ORIG_CREATE_CONNECTION or socket.create_connection
+
     if _wiring is None:
-        # 未启用 wiring，透传
-        if _ORIG_CREATE_CONNECTION is None:
-            return socket.create_connection(address, *args, **kwargs)
-        return _ORIG_CREATE_CONNECTION(address, *args, **kwargs)
+        return _orig(address, *args, **kwargs)
 
     # 解析 address
     if isinstance(address, tuple) and len(address) == 2:
         host, port = address
     else:
-        # getaddrinfo(...) 返回的 list/tuple — 暂不处理，透传
-        if _ORIG_CREATE_CONNECTION is None:
-            return socket.create_connection(address, *args, **kwargs)
-        return _ORIG_CREATE_CONNECTION(address, *args, **kwargs)
+        return _orig(address, *args, **kwargs)
 
-    target = (_wiring.name_from_socket_target(host, port))
+    target = _wiring.name_from_socket_target(host, port)
     if target is None:
-        # 不在 routes 中，透传给原始实现
-        if _ORIG_CREATE_CONNECTION is None:
-            return socket.create_connection(address, *args, **kwargs)
-        return _ORIG_CREATE_CONNECTION(address, *args, **kwargs)
+        return _orig(address, *args, **kwargs)
 
-    # 走 SCPI server
     actual_port = _wiring.port_map.get((host, port))
     if actual_port is None:
-        # 没有 SCPI server 绑这个 device（不应该发生，因为 install 时已建）
-        if _ORIG_CREATE_CONNECTION is None:
-            return socket.create_connection(address, *args, **kwargs)
-        return _ORIG_CREATE_CONNECTION(address, *args, **kwargs)
+        return _orig(address, *args, **kwargs)
 
-    # 创建 socket 真实连接到本地 server
-    if _ORIG_CREATE_CONNECTION is not None:
-        sock = _ORIG_CREATE_CONNECTION(("127.0.0.1", actual_port), *args, **kwargs)
-    else:
-        sock = socket.create_connection(("127.0.0.1", actual_port), *args, **kwargs)
-
-    # 关联 fd → device
-    with _wiring._socket_lock:
-        _wiring._socket_to_device[sock.fileno()] = target
-        _wiring._socket_buffers[sock.fileno()] = bytearray()
-    return sock
+    return _orig(("127.0.0.1", actual_port), *args, **kwargs)
 
 
 # -----------------------------------------------------------------------------

@@ -21,12 +21,12 @@ scpi_engine
 - 仅暴露 Engine 类，让 t5 把 `StubInstrument.write` / `.query` 路由过来。
 
 用法（最小）：
-    from sim.scpi_engine import Engine, PatternSpec, ACTION_RECORD, ACTION_RESPOND
+    from sim.scpi_engine import Engine, PatternSpec, ActionKind
     eng = Engine()
     eng.register("MWCarrier", [
-        PatternSpec(r"^FREQ\\s+(?P<freq>[-+0-9.eE]+)$", ACTION_RECORD,
+        PatternSpec.make(r"^FREQ\\s+(?P<freq>[-+0-9.eE]+)$", ActionKind.RECORD,
                     state_key="freq", parser=lambda m: float(m["freq"])),
-        PatternSpec(r"^FREQ\\?$", ACTION_RESPOND,
+        PatternSpec.make(r"^FREQ\\?$", ActionKind.RESPOND,
                     responder=lambda state, m: str(state.get("freq", 0.0))),
     ], state={"freq": 0.0})
     eng.write("MWCarrier", "FREQ 100e6")
@@ -57,13 +57,6 @@ class ActionKind(str, Enum):
     RESPOND = "respond"   # 读命令：从状态取值并回包
     CAPTURE = "capture"   # 写命令：把数据落盘到 sim_output/waveforms/
     LOG = "log"           # 写命令：仅记日志（默认行为兜底）
-
-
-# 兼容外部旧名
-ACTION_RECORD = ActionKind.RECORD
-ACTION_RESPOND = ActionKind.RESPOND
-ACTION_CAPTURE = ActionKind.CAPTURE
-ACTION_LOG = ActionKind.LOG
 
 
 # -----------------------------------------------------------------------------
@@ -330,10 +323,9 @@ def parse_freq(s: str) -> float:
     if not s:
         return 0.0  # R1 fix: 空输入/None 不抛 ValueError
     mul = 1.0
-    for suffix, factor in [("GHz", 1e9), ("MHz", 1e6), ("kHz", 1e3),
-                            ("GHz".lower(), 1e9), ("MHz".lower(), 1e6),
-                            ("kHz".lower(), 1e3)]:
-        if s.endswith(suffix):
+    s_up = s.upper()
+    for suffix, factor in [("GHZ", 1e9), ("MHZ", 1e6), ("KHZ", 1e3)]:
+        if s_up.endswith(suffix):
             s = s[:-len(suffix)]
             mul = factor
             break
@@ -367,7 +359,7 @@ def _derive_prefix(cmd: str) -> str:
     tokens = _re.findall(r"[A-Za-z]+", s)
     # Siglent 风格 C1:BSWV / C1:SWWV / C1:OUTP / C1:BursTWaVe / C1:ARWV
     for t in tokens:
-        if t.upper() in ("BSWV", "SWWV", "OUTP", "BursTWaVe", "ARWV", "WVDT"):
+        if t.upper() in ("BSWV", "SWWV", "OUTP", "BURSTWAVE", "ARWV", "WVDT"):
             return t.lower()
     # Keysight SOURce/OUTPut 风格：后跟 SOURce*:FUNC/POW/PHAS/FREQ/SWEep 等
     # 派生命令子项作为 key 前缀

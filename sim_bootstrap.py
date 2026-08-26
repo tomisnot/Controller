@@ -295,19 +295,6 @@ def disable_wiring() -> None:
     _WIRING_DONE = False
 
 
-def enable_pulser_stubs_in_parallel(force: bool = False) -> dict:
-    """在 wiring 之后启动 Pulser JSON-RPC stub（可并行）。
-
-    必须放在 wiring 之后调用——wiring 可能绑定 TCP 服务器占用端口，
-    而 Pulser stub 监听不同端口（默认 8050），两者不冲突。
-
-    仅 SIM_MODE 或 force=True 时生效。
-    """
-    return {
-        "pulser": enable_pulser_stub(host="127.0.0.1", port=8050) if (force or _is_sim_mode()) else False,
-    }
-
-
 def enable_wiring_all(force: bool = False) -> dict:
     """一键：enable + enable_visa_stub + enable_serial_stub + enable_wiring + pulser stub。"""
     r = {
