@@ -191,12 +191,42 @@ _NUM_RE = re.compile(r"^([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)\s*([A-Za-z]*)
 
 
 def _fmt_num(x: float) -> str:
-    """紧凑数值格式（去无意义尾零，保留小数点）。
+    """紧凑数值格式（去无意义尾零）。
 
-    旧 configRB1FSK_fre1/fre2 使用 str(float) → 产生 ".0" 后缀。
-    为保证命令等价性，整数也输出小数点形式（e.g. "100000000.0"）。
+    原始版本（t42/t51前）：f"{float(x):.10g}"
+    - 整数（100000000.0）→ "100000000"（无 .0 后缀）
+    - 科学计数（1e8）→ "1e+08"
+    - 小数（2.718e8）→ "2.718e+08"
     """
-    return f"{float(x)}"
+    return f"{float(x):.10g}"
+
+
+def _fmt_int(x: float) -> str:
+    """整数格式：去掉 .0 后缀，用于 BSWV FRQ/AMP 整数字段。
+
+    100e6 → "100000000"（非 "100000000.0"）
+    3.0   → "3"
+    3.5   → "3.5"
+    """
+    v = float(x)
+    if v == int(v):
+        return str(int(v))
+    return f"{v}"
+
+
+def _fmt_float(x: float) -> str:
+    """紧凑小数格式（固定小数，去尾零），用于 XADJUST/YADJUST。
+
+    0.0001   → "0.0001"
+    0.00005  → "0.00005"
+    0.000001 → "0.000001"
+    0.1      → "0.1"
+    1.0      → "1"
+    10.0     → "10"
+    """
+    s = f"{float(x):.10f}"   # 固定10位小数
+    s = s.rstrip('0').rstrip('.')  # 去除尾零和多余的点
+    return s
 
 
 def _to_on_off(value: Union[str, int, bool]) -> str:
@@ -351,7 +381,7 @@ class _RFAdapterBase(SetpointPort):
         try:
             if key == "frequency":
                 hz = float(value)
-                cmd = f"{ch}:BSWV FRQ,{_fmt_num(hz)}Hz"
+                cmd = f"{ch}:BSWV FRQ,{_fmt_int(hz)}Hz"
                 self._write(cmd)
                 self._params["frequency"] = hz
             elif key == "power":
@@ -367,7 +397,7 @@ class _RFAdapterBase(SetpointPort):
                 # 先设负载 50Ω
                 load_cmd = f"{ch}:OUTPut LOAD,50"
                 self._write(load_cmd)
-                amp_cmd = f"{ch}:BSWV AMP,{_fmt_num(vpp)}Vpp"
+                amp_cmd = f"{ch}:BSWV AMP,{_fmt_int(vpp)}Vpp"
                 self._write(amp_cmd)
                 self._params["power"] = vpp
             elif key == "modulation":
@@ -379,7 +409,7 @@ class _RFAdapterBase(SetpointPort):
             elif key == "hop_freq":
                 # set_hop_freq(value)：单独更新 hop，不改变 carrier
                 hop_hz = float(value)
-                self._write(f"{ch}:MDWV HFRQ,{_fmt_num(hop_hz)}Hz")
+                self._write(f"{ch}:MDWV HFRQ,{_fmt_int(hop_hz)}Hz")
                 self._write(f"{ch}:MDWV FSK_SRC,EXT")
                 self._write(f"{ch}:MDWV STATE,ON")
                 self._params["fsk_hop"] = hop_hz
@@ -388,9 +418,9 @@ class _RFAdapterBase(SetpointPort):
                 # fsk_carrier 触发完整序列（含 hop，使用已缓存的 hop 值）
                 carrier_hz = float(value)
                 hop_hz = self._params.get("fsk_hop", 100e6)
-                self._write(f"{ch}:BSWV FRQ,{_fmt_num(carrier_hz)}Hz")
+                self._write(f"{ch}:BSWV FRQ,{_fmt_int(carrier_hz)}Hz")
                 self._write(f"{ch}:MDWV FSK")
-                self._write(f"{ch}:MDWV HFRQ,{_fmt_num(hop_hz)}Hz")
+                self._write(f"{ch}:MDWV HFRQ,{_fmt_int(hop_hz)}Hz")
                 self._write(f"{ch}:MDWV FSK_SRC,EXT")
                 self._write(f"{ch}:MDWV STATE,ON")
                 self._params["fsk_carrier"] = carrier_hz
@@ -398,7 +428,7 @@ class _RFAdapterBase(SetpointPort):
             elif key == "fsk_hop":
                 # fsk_hop：与 hop_freq 相同行为
                 hop_hz = float(value)
-                self._write(f"{ch}:MDWV HFRQ,{_fmt_num(hop_hz)}Hz")
+                self._write(f"{ch}:MDWV HFRQ,{_fmt_int(hop_hz)}Hz")
                 self._write(f"{ch}:MDWV FSK_SRC,EXT")
                 self._write(f"{ch}:MDWV STATE,ON")
                 self._params["fsk_hop"] = hop_hz
@@ -461,9 +491,9 @@ class _RFAdapterBase(SetpointPort):
         """
         self.open()
         ch = self._get_channel_prefix()
-        self._write(f"{ch}:BSWV FRQ,{_fmt_num(float(carrier_hz))}Hz")
+        self._write(f"{ch}:BSWV FRQ,{_fmt_int(float(carrier_hz))}Hz")
         self._write(f"{ch}:MDWV FSK")
-        self._write(f"{ch}:MDWV HFRQ,{_fmt_num(float(hop_hz))}Hz")
+        self._write(f"{ch}:MDWV HFRQ,{_fmt_int(float(hop_hz))}Hz")
         self._write(f"{ch}:MDWV FSK_SRC,EXT")
         self._write(f"{ch}:MDWV STATE,ON")
         self._params["fsk_carrier"] = float(carrier_hz)
@@ -477,7 +507,7 @@ class _RFAdapterBase(SetpointPort):
         """
         self.open()
         ch = self._get_channel_prefix()
-        self._write(f"{ch}:MDWV HFRQ,{_fmt_num(float(hop_hz))}Hz")
+        self._write(f"{ch}:MDWV HFRQ,{_fmt_int(float(hop_hz))}Hz")
         self._write(f"{ch}:MDWV FSK_SRC,EXT")
         self._write(f"{ch}:MDWV STATE,ON")
         self._params["fsk_hop"] = float(hop_hz)
@@ -751,11 +781,11 @@ class AddressingXYAdapter(SetpointPort):
         try:
             val = float(value) * 1e-6
             if key == "offset_x":
-                cmd = f"XADJUST,{_fmt_num(val)}"
+                cmd = f"XADJUST,{_fmt_float(val)}"
                 self._write(cmd)
                 self._params["offset_x"] = float(value)  # 存原始值
             elif key == "offset_y":
-                cmd = f"YADJUST,{_fmt_num(val)}"
+                cmd = f"YADJUST,{_fmt_float(val)}"
                 self._write(cmd)
                 self._params["offset_y"] = float(value)  # 存原始值
             else:
