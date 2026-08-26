@@ -75,10 +75,17 @@ class VisaBackend:
     def is_open(self) -> bool:
         if self._resource is None:
             return False
-        try:
-            return bool(self._resource.session)
-        except Exception:
-            return False
+        # t52 fix: StubInstrument (stubs_pyvisa) has no .session attribute.
+        # Real pyvisa resources expose .session; stubs expose .closed.
+        # Strategy: if .session exists, use it; otherwise treat as open
+        # unless .closed is True (stub was explicitly closed).
+        if hasattr(self._resource, "session"):
+            try:
+                return bool(self._resource.session)
+            except Exception:
+                return False
+        # StubInstrument path: open unless explicitly closed
+        return not getattr(self._resource, "closed", False)
 
     def open(self) -> None:
         if self.is_open():
@@ -90,7 +97,8 @@ class VisaBackend:
             from stubs_pyvisa import StubInstrument, StubResourceManager
             rm = StubResourceManager()
         self._resource = rm.open_resource(self.address)
-        self._resource.read_termination = "\n"
+        if hasattr(self._resource, "read_termination"):
+            self._resource.read_termination = "\n"
 
     def close(self) -> None:
         if self._resource is not None:
@@ -108,7 +116,7 @@ class VisaBackend:
     def read(self, size: int = -1, timeout: Optional[float] = None) -> str:
         if not self.is_open():
             raise ConnectionError(f"VisaBackend[{self.address}]: not open")
-        if timeout is not None:
+        if timeout is not None and hasattr(self._resource, "timeout"):
             old = self._resource.timeout
             self._resource.timeout = timeout * 1000
             try:
@@ -120,12 +128,14 @@ class VisaBackend:
     def query(self, cmd: str, timeout: float = 2.0) -> str:
         if not self.is_open():
             raise ConnectionError(f"VisaBackend[{self.address}]: not open")
-        old = self._resource.timeout
-        self._resource.timeout = timeout * 1000
-        try:
-            return self._resource.query(cmd)
-        finally:
-            self._resource.timeout = old
+        if hasattr(self._resource, "timeout"):
+            old = self._resource.timeout
+            self._resource.timeout = timeout * 1000
+            try:
+                return self._resource.query(cmd)
+            finally:
+                self._resource.timeout = old
+        return self._resource.query(cmd)
 
 
 class SocketBackend:
