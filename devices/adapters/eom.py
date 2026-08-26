@@ -128,6 +128,31 @@ def _to_on_off(value: Union[str, int, bool]) -> str:
     raise ValueError(f"EOM adapter: modulation 值 {value!r} 无法解析为 ON/OFF")
 
 
+def _despacito_step(
+    start: float, stop: float, step: float
+) -> list:
+    """Replicate np.arange(start, stop, step) with pure Python.
+
+    Used for despacito gradual frequency ramping (1 MHz steps).
+    Follows ThreadRunExperiment16 semantics exactly:
+        ``np.arange(cur + sign * 1, target, sign * 1)``
+    Returns a list of intermediate frequencies in MHz that
+    progressively approach *stop* but do not include it
+    (np.arange excludes the endpoint).
+    """
+    result = []
+    t = start
+    if step > 0:
+        while t < stop:
+            result.append(t)
+            t += step
+    elif step < 0:
+        while t > stop:
+            result.append(t)
+            t += step
+    return result
+
+
 def _parse_resp_freq(resp: str) -> float:
     """解析频率回读（纯数字 = Hz；带单位后缀如 '6.8 MHz' 亦兼容）。"""
     s = (resp or "").strip()
@@ -323,6 +348,7 @@ class _EOMAdapterBase(SetpointPort):
         port: Optional[int] = None,
         timeout: float = 5.0,
         manager: Optional[Any] = None,
+        ramp: bool = False,
     ) -> None:
         """初始化 EOM 适配器。
 
@@ -331,6 +357,9 @@ class _EOMAdapterBase(SetpointPort):
             port:    覆盖设备端口（同上）
             timeout: socket 超时（秒）
             manager: ConnectionManager 实例（缺省用全局单例 get_manager()）
+            ramp:    True 时频率设定走 despacito 渐进调频（每步 1 MHz）。
+                     仅对 frequency 参数生效；power/modulation 仍直接设定。
+                     默认 False，保持现有调用方行为不变。
         """
         if not self.DEVICE_NAME:
             raise TypeError("_EOMAdapterBase 不可直接实例化")
@@ -340,6 +369,7 @@ class _EOMAdapterBase(SetpointPort):
                               else (reg_port or self.DEFAULT_PORT))
         self._timeout = float(timeout)
         self._cm = manager if manager is not None else get_manager()
+        self._ramp = bool(ramp)
         self._registered = False
         self._fallback_backend: Optional[_EOMSocketBackend] = None
         self._params: Dict[str, Any] = {}
@@ -443,9 +473,33 @@ class _EOMAdapterBase(SetpointPort):
         try:
             if key == "frequency":
                 hz = _to_hz(value, unit)
-                cmd = f":FREQ {_fmt_num(hz / 1e6)}MHz"
-                self._write(cmd)
-                self._params["frequency"] = hz
+                mhz_target = hz / 1e6
+                if self._ramp:
+                    # Despacito 渐进调频：读当前频率，按 1 MHz 步进到目标
+                    try:
+                        resp_freq = self._query(":FREQ?")
+                        cur_hz = _parse_resp_freq(resp_freq)
+                    except Exception:
+                        # 回读失败 → 无起始值，退化为直接设定
+                        cur_hz = 0.0
+                    cur_mhz = cur_hz / 1e6
+                    diff = mhz_target - cur_mhz
+                    if abs(diff) > 1.0 and diff != 0.0:
+                        sign = 1 if diff > 0 else -1
+                        step = 1.0  # 固定 1 MHz 步长（与 ThreadRunExperiment16 一致）
+                        start = cur_mhz + sign * step
+                        stop = mhz_target
+                        for mid in _despacito_step(start, stop, sign * step):
+                            cmd = f":FREQ {_fmt_num(mid)}MHz"
+                            self._write(cmd)
+                    # 发送最终目标（含 despacito 中间步骤后，总是要发终值的）
+                    cmd = f":FREQ {_fmt_num(mhz_target)}MHz"
+                    self._write(cmd)
+                    self._params["frequency"] = hz
+                else:
+                    cmd = f":FREQ {_fmt_num(mhz_target)}MHz"
+                    self._write(cmd)
+                    self._params["frequency"] = hz
             elif key == "power":
                 u = (unit or "").upper()
                 if u not in ("", "DBM"):
