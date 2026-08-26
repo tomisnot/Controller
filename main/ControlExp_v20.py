@@ -51,6 +51,8 @@ _SIM_MODE = os.environ.get("SIM_MODE", "1") == "1"  # 默认模拟模式（上�
 if _SIM_MODE:
     from sim_bootstrap import enable_all
     enable_all(force=True)
+    # t45 C6: DeviceWindow 仅在 sim 模式下加载（真机零影响）
+    from gui.device_window import DeviceOverviewWindow
 import PyDAQmx  # 统一符号：sim 模式 = fake, 硬件模式 = nidaqmx 兼容层
 # import nidaqmx as PyDAQmx  # 保留作 fallback 注释
 
@@ -1264,7 +1266,7 @@ class ExpControl(QtWidgets.QWidget):
         self.tabs.addTab(self.tab_VSG,"VSG")
         self.tabs.addTab(self.tab_Schlag,"Schlag Box")
         self.tabs.addTab(self.tab_Calibrations,"Calibrations")
-        
+
         # these tabs pull in hardware/middleware that this host does not have
         self.initTab_DAOcontrol()
         self.initTab_DelayGenerator()
@@ -1274,7 +1276,12 @@ class ExpControl(QtWidgets.QWidget):
         # self.initTab_VSG()
         # self.initTab_Schlag()
         # self.initTab_Calibrations()
-        #to do
+
+        # t45 C6: Devices tab 仅在 sim 模式下加载（真机零影响）
+        if _SIM_MODE:
+            self.tab_DeviceOverview = QtWidgets.QWidget()
+            self.tabs.addTab(self.tab_DeviceOverview, "Devices")
+            self.initTab_DeviceOverview()
         
         self.layout.addLayout(self.sublayout)        
         self.layout.addWidget(self.tabs)
@@ -1415,8 +1422,18 @@ class ExpControl(QtWidgets.QWidget):
         parent = self,
         tab = self.tab_Schlag
         ) 
-        
-        
+
+    def initTab_DeviceOverview(self):
+        '''
+        Create the Devices tab — DeviceOverviewWindow (C6 / t45).
+        Shows real-time status of all registered devices via bridge API.
+        '''
+        # DeviceOverviewWindow is imported at module level inside `if _SIM_MODE:` block
+        self.deviceOverviewWindow = DeviceOverviewWindow(
+            parent=self,
+            tab=self.tab_DeviceOverview
+        )
+
     def are_alldevices_ready(self):
         '''
         Function to check if all devices are updated and ready to run experiment (Lock from Dummy)

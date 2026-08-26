@@ -97,6 +97,7 @@ class PulseStreamerAdapter(PulseSequencePort):
 
     sim 模式：
         - sim=True 时自动启动本地 PulseStreamerJSONRPCServer（127.0.0.1）
+        - 如果 sim_bootstrap.enable_pulser_stub() 已运行，则复用该服务器
         - 状态/日志通过 .stub_state 暴露
 
     使用示例：
@@ -107,7 +108,7 @@ class PulseStreamerAdapter(PulseSequencePort):
         adapter.upload_sequence(seq)
         adapter.start()
 
-        # 模拟模式
+        # 模拟模式（独立 stub）
         adapter = PulseStreamerAdapter(sim=True)
         adapter.open()  # 启动本地 stub server
         adapter.upload_sequence(seq)
@@ -115,6 +116,10 @@ class PulseStreamerAdapter(PulseSequencePort):
         adapter.start()
         assert adapter.is_running() == True
     """
+
+    # ── 类级别：sim_bootstrap 管理的共享服务器 ──
+    _bootstrap_server: Any = None      # 来自 sim_bootstrap 的服务器引用
+    _bootstrap_port: int = 0           # 共享服务器的实际端口
 
     def __init__(
         self,
@@ -139,9 +144,10 @@ class PulseStreamerAdapter(PulseSequencePort):
         self._last_error: str = ""
         self._lock = threading.Lock()
 
-        # sim 模式下的本地 stub server 引用
+        # sim 模式下，适配器自己的 local server（若未用 bootstrap server）
         self._stub_server: Any = None
         self._stub_state: Any = None
+        self._owns_server: bool = False   # True = 由本实例创建，需 close 时停止
 
         # 实时模式下的 tinyrpc 代理
         self._proxy: Any = None
@@ -193,18 +199,40 @@ class PulseStreamerAdapter(PulseSequencePort):
             conn.close()
 
     def _start_stub_server(self) -> None:
-        """启动本地 PulseStreamerJSONRPCServer（sim 模式）。"""
+        """启动本地 PulseStreamerJSONRPCServer（sim 模式）。
+
+        优先级：
+        1. 如果 sim_bootstrap 已通过 enable_pulser_stub() 启动了服务器，
+           则复用该共享实例（_bootstrap_server），端口使用 _bootstrap_port。
+        2. 否则创建一个独立的本地服务器（端口随机分配）。
+        """
+        global PulseStreamerAdapter
+        # ── 优先级 1：复用 bootstrap 服务器 ──
+        bsrv = self._bootstrap_server
+        bport = self._bootstrap_port
+        if bsrv is not None and bport > 0:
+            from sim.pulse_streamer_stub import PulseStreamerState as _PSS
+            state = getattr(bsrv, "state", None)
+            if isinstance(state, _PSS):
+                self._stub_server = bsrv
+                self._stub_state = state
+                self._port = bport
+                self._owns_server = False  # bootstrap 管理生命周期，不在此停止
+                return
+
+        # ── 优先级 2：创建独立 local stub ──
         from sim.pulse_streamer_stub import (
             PulseStreamerJSONRPCServer,
             PulseStreamerState,
         )
         state = PulseStreamerState(name="PulseStreamer_sim")
         self._stub_state = state
-        # 用 0 端口让系统分配空闲端口
+        # 用 0 端口让系统分配空闲端口（不与 bootstrap/真机冲突）
         server = PulseStreamerJSONRPCServer(state=state, host="127.0.0.1", port=0)
         server.start()
-        self._port = server.port  # 实际绑定的端口
         self._stub_server = server
+        self._port = server.port
+        self._owns_server = True   # 由本实例创建，close 时需停止
 
     def _stop_stub_server(self) -> None:
         if self._stub_server is not None:
@@ -288,8 +316,12 @@ class PulseStreamerAdapter(PulseSequencePort):
     def close(self) -> None:
         """关闭连接。幂等。"""
         with self._lock:
-            if self._sim and self._stub_server is not None:
+            # 只停止自己创建的服务器；bootstrap 服务器的生命周期由外部管理
+            if self._sim and self._owns_server and self._stub_server is not None:
                 self._stop_stub_server()
+            # 始终清除 server 引用（防止 stale pointer）
+            self._stub_server = None
+            self._stub_state = None
             self._proxy = None
             self._running = False
 

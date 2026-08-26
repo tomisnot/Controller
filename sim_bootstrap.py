@@ -47,10 +47,65 @@ _FAKE_DONE   = False
 _VISA_DONE   = False
 _SERIAL_DONE = False
 _WIRING_DONE = False
+_PULSER_STUB_DONE = False
+
+# ── PulseStreamer JSON-RPC stub（enable_wiring_all 时自动启动）──
+_pulser_server = None    # PulseStreamerJSONRPCServer | None
+
+
+def _import_pulse_streamer_stub():
+    """延迟导入 sim.pulse_streamer_stub（仅在需要时加载，零副作用）。"""
+    import sys as _sys
+    _root = os.path.join(_THIS_DIR)
+    if _root not in _sys.path:
+        _sys.path.insert(0, _root)
+    from sim import pulse_streamer_stub as _mod
+    return _mod
+
+
+def enable_pulser_stub(host: str = "127.0.0.1", port: int = 8050) -> bool:
+    """启动本地 PulseStreamer JSON-RPC 模拟服务器。
+
+    - 仅在 SIM_MODE 或 force 参数下生效；
+    - 幂等：已运行则直接返回 True；
+    - 返回 True 表示服务器已在监听。
+
+    默认绑定 127.0.0.1:8050（与真机端口一致，方便直连测试）。
+    """
+    global _PULSER_STUB_DONE, _pulser_server
+    if _PULSER_STUB_DONE:
+        return True
+    mod = _import_pulse_streamer_stub()
+    srv = mod.PulseStreamerJSONRPCServer(host=host, port=port)
+    try:
+        srv.start()
+    except OSError as e:
+        print(f"[sim_bootstrap] enable_pulser_stub: bind {host}:{port} failed: {e}")
+        return False
+    _pulser_server = srv
+    _PULSER_STUB_DONE = True
+    print(f"[sim_bootstrap] Pulser stub running at {host}:{_pulser_server.port}")
+    return True
+
+
+def disable_pulser_stub() -> None:
+    """停止 Pulser JSON-RPC 模拟服务器。"""
+    global _PULSER_STUB_DONE, _pulser_server
+    if _pulser_server is not None:
+        _pulser_server.stop()
+        _pulser_server = None
+    _PULSER_STUB_DONE = False
+
+
+def get_pulser_port() -> Optional[int]:
+    """查询 Pulser stub 当前绑定的端口（未启动返回 None）。"""
+    if _pulser_server is not None:
+        return _pulser_server.port
+    return None
 
 
 # -----------------------------------------------------------------------------
-# 内部工具
+# 4) 一次性启用全部（便利函数）
 # -----------------------------------------------------------------------------
 def _is_sim_mode() -> bool:
     return os.environ.get("SIM_MODE", "").strip() in ("1", "true", "TRUE", "yes", "YES", "on", "ON")
@@ -248,14 +303,33 @@ def disable_wiring() -> None:
     _WIRING_DONE = False
 
 
-def enable_wiring_all(force: bool = False) -> dict:
-    """一键：enable + enable_visa_stub + enable_serial_stub + enable_wiring。"""
+def enable_pulser_stubs_in_parallel(force: bool = False) -> dict:
+    """在 wiring 之后启动 Pulser JSON-RPC stub（可并行）。
+
+    必须放在 wiring 之后调用——wiring 可能绑定 TCP 服务器占用端口，
+    而 Pulser stub 监听不同端口（默认 8050），两者不冲突。
+
+    仅 SIM_MODE 或 force=True 时生效。
+    """
     return {
+        "pulser": enable_pulser_stub(host="127.0.0.1", port=8050) if (force or _is_sim_mode()) else False,
+    }
+
+
+def enable_wiring_all(force: bool = False) -> dict:
+    """一键：enable + enable_visa_stub + enable_serial_stub + enable_wiring + pulser stub。"""
+    r = {
         "pydaqmx": enable(force=force),
         "pyvisa": enable_visa_stub(force=force),
         "serial": enable_serial_stub(force=force),
         "wiring": enable_wiring(force=force),
     }
+    # pulser stub 必须排在 wiring 之后（可能与 SCPI TCP server 端口竞争）
+    if force or _is_sim_mode():
+        r["pulser"] = enable_pulser_stub(host="127.0.0.1", port=8050)
+    else:
+        r["pulser"] = False
+    return r
 
 
 # -----------------------------------------------------------------------------
@@ -292,6 +366,7 @@ def disable_all() -> None:
     disable_visa_stub()
     disable_serial_stub()
     disable_wiring()
+    disable_pulser_stub()
 
 
 # -----------------------------------------------------------------------------
@@ -320,6 +395,10 @@ def status() -> dict:
         },
         "wiring": {
             "bootstrap_done": _WIRING_DONE,
+        },
+        "pulser_stub": {
+            "bootstrap_done": _PULSER_STUB_DONE,
+            "port": get_pulser_port(),
         },
     }
 
