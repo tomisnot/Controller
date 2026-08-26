@@ -105,7 +105,7 @@ def g0():
 def g1():
     """单元门：模拟引擎自测 + 假 NI 卡自测。"""
     ok = _run([sys.executable, "-m", "sim.scpi_engine_self_test"])
-    ok = _run([sys.executable, "PyDAQmx_fake_self_test.py"]) and ok
+    ok = _run([sys.executable, "sim/PyDAQmx_fake_self_test.py"]) and ok
     print(f"[G1] -> {'PASS' if ok else 'FAIL'}")
     return ok
 

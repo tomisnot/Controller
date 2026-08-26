@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 # enable_wiring_all 在 instr_driver 已触发；这里再触发一次幂等
-from sim_bootstrap import enable_wiring_all
+from sim.sim_bootstrap import enable_wiring_all
 enable_wiring_all(force=True)
 
 from sim.wiring import get_wiring

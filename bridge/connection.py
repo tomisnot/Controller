@@ -94,7 +94,7 @@ class VisaBackend:
             import visa  # real pyvisa
             rm = visa.ResourceManager()
         except ImportError:
-            from stubs_pyvisa import StubInstrument, StubResourceManager
+            from sim.stubs_pyvisa import StubInstrument, StubResourceManager
             rm = StubResourceManager()
         self._resource = rm.open_resource(self.address)
         if hasattr(self._resource, "read_termination"):
@@ -240,7 +240,7 @@ class SerialBackend:
         try:
             import serial
         except ImportError:
-            from stubs_pyserial import DummySerial
+            from sim.stubs_pyserial import DummySerial
             self._ser = DummySerial(port=self.port, baudrate=self.baudrate, timeout=self.timeout)
             return
         self._ser = serial.Serial(self.port, self.baudrate, timeout=self.timeout)

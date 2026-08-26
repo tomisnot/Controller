@@ -27,7 +27,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 
-from sim_bootstrap import enable_wiring_all
+from sim.sim_bootstrap import enable_wiring_all
 enable_wiring_all(force=True)
 
 from sim.wiring import get_wiring

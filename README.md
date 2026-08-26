@@ -98,14 +98,6 @@ Controller/                              项目根
 ├── integration_design_t2.md             R2 集成设计（v5：SIM_MODE 集成基线）
 ├── integration_design_t2_diff_preview.md
 ├── waveform_read_call_chain.md
-├── diff_uncommitted.txt                  diff 摘要（过程产物）
-├── fake_timeline_dump.csv                verifier 假时序（过程产物）
-│
-├── sim_bootstrap.py                     仿真引导单文件（在根，ControlExp_v20 顶部 import）
-├── stubs_pyvisa.py                      pyvisa 单文件桩（在根，sim_bootstrap 加载）
-├── stubs_pyserial.py                    pyserial 单文件桩（同上）
-├── PyDAQmx_fake.py                      PyDAQmx 单文件假实现（在根）
-├── PyDAQmx_fake_self_test.py            PyDAQmx 假实现自检（8 项）
 │
 ├── vendored/                            第三方 vendored 代码（保留为只读）
 │   ├── PyDAQmx/                         NI nidaqmx 兼容包（保留）
@@ -169,7 +161,7 @@ python -m sim.scpi_engine_self_test
 python -m verifier.run_verification ./params/1expParams_test --tag final
 
 # 3) PyDAQmx 假实现自检（8 项）
-python PyDAQmx_fake_self_test.py
+python sim/PyDAQmx_fake_self_test.py
 ```
 
 ## 已知环境缺口

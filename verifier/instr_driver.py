@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 # 1) enable_wiring_all 必须在任何 import 之前
-from sim_bootstrap import enable_wiring_all   # 仓库根
+from sim.sim_bootstrap import enable_wiring_all   # sim 包内
 enable_wiring_all(force=True)
 
 # 2) 拿到 wiring 入口

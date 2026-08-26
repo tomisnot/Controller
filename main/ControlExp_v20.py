@@ -49,7 +49,7 @@ from PyQt5.QtGui import QFont
 # ============================================================
 _SIM_MODE = os.environ.get("SIM_MODE", "1") == "1"  # 默认模拟模式（上线时改回 "0" 或显式 SIM_MODE=0）
 if _SIM_MODE:
-    from sim_bootstrap import enable_all
+    from sim.sim_bootstrap import enable_all
     enable_all(force=True)
     # t45 C6: DeviceWindow 仅在 sim 模式下加载（真机零影响）
     from gui.device_window import DeviceOverviewWindow

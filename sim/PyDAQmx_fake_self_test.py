@@ -10,7 +10,8 @@ PyDAQmx_fake 自测脚本（不依赖 GUI、不依赖真实硬件、不依赖 nu
     4. StopTask / ClearTask 状态切换。
 
 运行：
-    python PyDAQmx_fake_self_test.py
+    python sim/PyDAQmx_fake_self_test.py   # 项目根目录下执行
+    python PyDAQmx_fake_self_test.py       # sim/ 目录内执行
 """
 
 from __future__ import annotations

@@ -198,7 +198,7 @@ class DeviceOverviewWindow(BaseWindow):
             import os
             if os.environ.get("SIM_MODE", "1") != "0":
                 try:
-                    from sim_bootstrap import enable_all, enable_wiring_all
+                    from sim.sim_bootstrap import enable_all, enable_wiring_all
                     enable_all(force=True)
                     enable_wiring_all(force=True)
                 except Exception as exc:  # 模拟注入失败不阻断窗口

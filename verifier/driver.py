@@ -32,7 +32,7 @@ from typing import Dict, List, Tuple
 import numpy as np
 
 # 必须在 import PyDAQmx 之前 enable_all
-from sim_bootstrap import enable_all   # 仓库根的 sim_bootstrap.py
+from sim.sim_bootstrap import enable_all   # sim 包内
 enable_all(force=True)
 
 # 之后 import 才是 fake

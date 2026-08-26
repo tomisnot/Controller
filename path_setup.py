@@ -7,7 +7,7 @@ _CATEGORY_DIRS = [
     "main", "experiment", "experiment/archive",
     "gui/windows", "gui/dao", "gui/common",
     "devices/awg", "devices/vsg", "devices/pulse", "devices/analog", "devices/legacy",
-    "waveforms", "params", "lib", "tools", "legacy",
+    "waveforms", "params", "lib", "tools", "legacy", "sim",
 ]
 
 

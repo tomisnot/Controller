@@ -31,7 +31,7 @@ if _ROOT not in sys.path:
 # SerialBackend.open() references undefined `timeout` on line 235.
 # Patch it so smoke test uses DummySerial with a default timeout.
 import bridge.connection as _conn_mod
-from stubs_pyserial import DummySerial
+from sim.stubs_pyserial import DummySerial
 
 _orig_serialbackend_open = _conn_mod.SerialBackend.open
 
