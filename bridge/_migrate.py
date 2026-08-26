@@ -43,7 +43,9 @@ from bridge.core import get_bridge
 #   ("device_name", "bridge_param", "unit_hint")  — 标准参数
 #   ("device_name", "C1:MDWV HFRQ,{val}Hz", "raw") — 原始 SCPI 命令（val 不转换直接嵌入）
 #   None                                          — [MIGRATE-LATER] / skip
-#   "COMPOSITE"                                    — 需多次调用，子类处理
+#   "FSK_CARRIER"                                 — RB1Adapter.set_fsk_sequence() (t51)
+#   "FSK_HOP"                                     — RB1Adapter.set_hop_freq() (t51)
+#   其他字符串                                     — generic COMPOSITE（待扩展）
 
 _PARAM_MAP: Dict[str, Union[Tuple[str, str, str], None, str]] = {
     # --- EOM（freq: MHz→Hz, power: dBm）---
@@ -109,10 +111,14 @@ _PARAM_MAP: Dict[str, Union[Tuple[str, str, str], None, str]] = {
     "RB1 fre":        ("RB1",          "frequency", "MHz_Hz"),
     # RB1Adapter uses siglent_sdg_md; supports "power" not "amplitude"
     "RB1 amp":        ("RB1",          "power",     "mV_Vpp"),
-    # configRB1FSK_fre1: carrier frequency — same path as configRB1fre
-    "RB1 FSK carrier": ("RB1",          "frequency", "MHz_Hz"),
-    # configRB1FSK_fre2: hop → C1:MDWV HFRQ,{Hz}Hz（[MIGRATE-LATER] — adapter 无 raw send）
-    "RB1 FSK hop":    None,
+    # configRB1FSK_fre1: carrier freq → full 5-step FSK sequence
+    # t51: COMPOSITE sends 5 commands via RB1Adapter.set_fsk_sequence()
+    # raw_value = carrier_freq(MHz), hop = 100MHz (旧代码默认值)
+    "RB1 FSK carrier": "FSK_CARRIER",
+    # configRB1FSK_fre2: hop freq → MDWV HFRQ + FSK_SRC,EXT + STATE,ON
+    # t51: COMPOSITE sends 3 commands via RB1Adapter.set_hop_freq()
+    # raw_value = hop_freq(MHz)
+    "RB1 FSK hop":    "FSK_HOP",
 
     # --- RB2 / RB3 ---
     "RB2 fre":        ("RB2",          "frequency", "MHz_Hz"),
@@ -184,14 +190,21 @@ class _Migrator:
         self._lock = __import__("threading").Lock()
 
     def _resolve(self, key: str):
-        """Lazily resolve param key → entry (cached)."""
+        """Lazily resolve param key → entry (cached).
+
+        Returns:
+            - ("device", "param", "unit_hint") tuple: standard parameter
+            - None: caller must handle (e.g. [MIGRATE-LATER])
+            - special string ("COMPOSITE", "FSK_CARRIER", "FSK_HOP"): handled in config()
+        """
         with self._lock:
             if key not in self._cache:
                 entry = _PARAM_MAP.get(key)
-                if entry == "COMPOSITE":
-                    self._cache[key] = None   # handled by caller
-                else:
+                # Cache None and string entries as-is; tuples go straight to cache
+                if entry is None or isinstance(entry, str):
                     self._cache[key] = entry
+                else:
+                    self._cache[key] = entry   # tuple
             return self._cache[key]
 
     def config(self, key: str, raw_value: float, *, unit: str = "") -> None:
@@ -204,7 +217,12 @@ class _Migrator:
         """
         resolved = self._resolve(key)
         if resolved is None:
-            return  # COMPOSITE or None — caller must handle
+            return  # [MIGRATE-LATER] — caller must handle
+
+        # Handle special composite entries (t51 RB1 FSK)
+        if isinstance(resolved, str):
+            self._config_composite(key, resolved, raw_value)
+            return
 
         device_name, bridge_param, unit_hint = resolved
 
@@ -219,9 +237,33 @@ class _Migrator:
         adapter = self._bridge._get_adapter(device_name)
         adapter.set(bridge_param, value, unit=unit)
 
+    def _config_composite(self, key: str, entry: str, raw_value: float) -> None:
+        """Handle COMPOSITE / FSK_CARRIER / FSK_HOP entries."""
+        if entry == "FSK_CARRIER":
+            # configRB1FSK_fre1: carrier freq → full 5-step FSK sequence
+            # raw_value = carrier_freq in MHz; hop defaults to 100MHz (旧代码)
+            carrier_hz = float(raw_value) * 1e6
+            hop_hz = 100e6  # 旧代码默认值
+            adapter = self._bridge._get_adapter("RB1")
+            adapter.set_fsk_sequence(carrier_hz, hop_hz)
+            return
+
+        if entry == "FSK_HOP":
+            # configRB1FSK_fre2: hop freq → MDWV HFRQ + FSK_SRC,EXT + STATE,ON
+            # raw_value = hop_freq in MHz
+            hop_hz = float(raw_value) * 1e6
+            adapter = self._bridge._get_adapter("RB1")
+            adapter.set_hop_freq(hop_hz)
+            return
+
+        # Generic COMPOSITE (e.g. "Raman" → two separate bridge.set calls)
+        # Currently no other composites defined, but structure allows expansion.
+        pass
+
     def is_migratable(self, key: str) -> bool:
-        """True if this key has a bridge path."""
-        return self._resolve(key) is not None
+        """True if this key has a bridge path (standard or COMPOSITE)."""
+        entry = _PARAM_MAP.get(key)
+        return entry is not None  # None = [MIGRATE-LATER]
 
     def get_entry(self, key: str) -> Optional[Union[Tuple[str, str, str], str]]:
         """Direct access to resolved entry (for custom handling)."""

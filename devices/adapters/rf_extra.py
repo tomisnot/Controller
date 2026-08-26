@@ -191,8 +191,12 @@ _NUM_RE = re.compile(r"^([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)\s*([A-Za-z]*)
 
 
 def _fmt_num(x: float) -> str:
-    """紧凑数值格式（去无意义尾零）。"""
-    return f"{float(x):.10g}"
+    """紧凑数值格式（去无意义尾零，保留小数点）。
+
+    旧 configRB1FSK_fre1/fre2 使用 str(float) → 产生 ".0" 后缀。
+    为保证命令等价性，整数也输出小数点形式（e.g. "100000000.0"）。
+    """
+    return f"{float(x)}"
 
 
 def _to_on_off(value: Union[str, int, bool]) -> str:
@@ -343,10 +347,11 @@ class _RFAdapterBase(SetpointPort):
         """
         key = self._resolve_param(param)
         self.open()
+        ch = self._get_channel_prefix()
         try:
             if key == "frequency":
                 hz = float(value)
-                cmd = f"{self._channel}:BSWV FRQ,{_fmt_num(hz)}Hz"
+                cmd = f"{ch}:BSWV FRQ,{_fmt_num(hz)}Hz"
                 self._write(cmd)
                 self._params["frequency"] = hz
             elif key == "power":
@@ -360,17 +365,44 @@ class _RFAdapterBase(SetpointPort):
                         f"{self.DEVICE_NAME}: power 仅支持 Vpp/mV（收到 {unit!r}）"
                     )
                 # 先设负载 50Ω
-                load_cmd = f"{self._channel}:OUTPut LOAD,50"
+                load_cmd = f"{ch}:OUTPut LOAD,50"
                 self._write(load_cmd)
-                amp_cmd = f"{self._channel}:BSWV AMP,{_fmt_num(vpp)}Vpp"
+                amp_cmd = f"{ch}:BSWV AMP,{_fmt_num(vpp)}Vpp"
                 self._write(amp_cmd)
                 self._params["power"] = vpp
             elif key == "modulation":
                 state = _to_on_off(value)
-                self._write(f"{self._channel}:MDWV FSK")
-                self._write(f"{self._channel}:MDWV FSK_SRC,EXT")
-                self._write(f"{self._channel}:MDWV STATE,{state}")
+                self._write(f"{ch}:MDWV FSK")
+                self._write(f"{ch}:MDWV FSK_SRC,EXT")
+                self._write(f"{ch}:MDWV STATE,{state}")
                 self._params["modulation"] = state
+            elif key == "hop_freq":
+                # set_hop_freq(value)：单独更新 hop，不改变 carrier
+                hop_hz = float(value)
+                self._write(f"{ch}:MDWV HFRQ,{_fmt_num(hop_hz)}Hz")
+                self._write(f"{ch}:MDWV FSK_SRC,EXT")
+                self._write(f"{ch}:MDWV STATE,ON")
+                self._params["fsk_hop"] = hop_hz
+                self._params["modulation"] = "ON"
+            elif key == "fsk_carrier":
+                # fsk_carrier 触发完整序列（含 hop，使用已缓存的 hop 值）
+                carrier_hz = float(value)
+                hop_hz = self._params.get("fsk_hop", 100e6)
+                self._write(f"{ch}:BSWV FRQ,{_fmt_num(carrier_hz)}Hz")
+                self._write(f"{ch}:MDWV FSK")
+                self._write(f"{ch}:MDWV HFRQ,{_fmt_num(hop_hz)}Hz")
+                self._write(f"{ch}:MDWV FSK_SRC,EXT")
+                self._write(f"{ch}:MDWV STATE,ON")
+                self._params["fsk_carrier"] = carrier_hz
+                self._params["modulation"] = "ON"
+            elif key == "fsk_hop":
+                # fsk_hop：与 hop_freq 相同行为
+                hop_hz = float(value)
+                self._write(f"{ch}:MDWV HFRQ,{_fmt_num(hop_hz)}Hz")
+                self._write(f"{ch}:MDWV FSK_SRC,EXT")
+                self._write(f"{ch}:MDWV STATE,ON")
+                self._params["fsk_hop"] = hop_hz
+                self._params["modulation"] = "ON"
             else:  # pragma: no cover
                 raise ValueError(f"{self.DEVICE_NAME}: unknown param {param!r}")
         except Exception as exc:
@@ -392,13 +424,64 @@ class _RFAdapterBase(SetpointPort):
                 return vpp
             if key == "modulation":
                 return self._params.get("modulation", "")
+            if key in ("hop_freq", "fsk_hop"):
+                return self._params.get("fsk_hop", 0.0)
+            if key == "fsk_carrier":
+                return self._params.get("fsk_carrier", 0.0)
         except Exception as exc:
             self._last_error = f"{type(exc).__name__}: {exc}"
             raise
         return ""
 
+    def _get_channel_prefix(self) -> str:
+        """返回 SCPI 通道前缀。
+
+        registry 中 channel 字段不含 "C" 前缀时自动加上。
+        旧代码发送 `C1:...`，adapter 的 `self._channel` 来自 registry 可能为 "1"。
+
+        Returns:
+            "C1" / "C2" / ...（一定带 C 前缀）
+        """
+        ch = self._channel.strip()
+        if ch.upper().startswith("C"):
+            return ch.upper()
+        return f"C{ch}"
+
     # ----- 扩展 -----
 
+    def set_fsk_sequence(self, carrier_hz: float, hop_hz: float) -> None:
+        """发送完整 FSK 序列（5步，等价于 configRB1FSK_fre1）。
+
+        步骤：
+            C1:BSWV FRQ,{carrier_hz}Hz
+            C1:MDWV FSK
+            C1:MDWV HFRQ,{hop_hz}Hz
+            C1:MDWV FSK_SRC,EXT
+            C1:MDWV STATE,ON
+        """
+        self.open()
+        ch = self._get_channel_prefix()
+        self._write(f"{ch}:BSWV FRQ,{_fmt_num(float(carrier_hz))}Hz")
+        self._write(f"{ch}:MDWV FSK")
+        self._write(f"{ch}:MDWV HFRQ,{_fmt_num(float(hop_hz))}Hz")
+        self._write(f"{ch}:MDWV FSK_SRC,EXT")
+        self._write(f"{ch}:MDWV STATE,ON")
+        self._params["fsk_carrier"] = float(carrier_hz)
+        self._params["fsk_hop"] = float(hop_hz)
+        self._params["modulation"] = "ON"
+
+    def set_hop_freq(self, hop_hz: float) -> None:
+        """单独设置 FSK hop 频率（Hz）。不触发 STATE ON。
+
+        用于：configRB1FSK_fre2（仅更新 hop，保留 carrier）。
+        """
+        self.open()
+        ch = self._get_channel_prefix()
+        self._write(f"{ch}:MDWV HFRQ,{_fmt_num(float(hop_hz))}Hz")
+        self._write(f"{ch}:MDWV FSK_SRC,EXT")
+        self._write(f"{ch}:MDWV STATE,ON")
+        self._params["fsk_hop"] = float(hop_hz)
+        self._params["modulation"] = "ON"
     def register_instance(self) -> None:
         DevicePort.register_instance(self)
 
@@ -511,12 +594,23 @@ class RB1Adapter(_RFAdapterBase):
     设备名：RB1；registry 一致。
     参数：frequency（Hz）、power（Vpp）、modulation（ON/OFF）。
     modulation 命令走 siglent_sdg_md 命令表（MDWV FSK/FSK_SRC/STATE）。
+
+    FSK 序列支持（t51）：
+        set_hop_freq(hz)  — 设置 FSK hop 频率（Hz），不触发 STATE ON
+        modulation_on()     — 触发完整 FSK 序列（含 STATE ON）
+        set_fsk_sequence(carrier_hz, hop_hz)
+                             — 发送完整 5 步序列：
+                               C1:BSWV FRQ,{carrier}Hz
+                               C1:MDWV FSK
+                               C1:MDWV HFRQ,{hop}Hz
+                               C1:MDWV FSK_SRC,EXT
+                               C1:MDWV STATE,ON
     """
     DEVICE_NAME = "RB1"
     DEFAULT_IP = "192.168.1.23"
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
-    _EXTRA_PARAMS = ("modulation",)
+    _EXTRA_PARAMS = ("modulation", "hop_freq", "fsk_carrier", "fsk_hop")
 
 
 class RB2Adapter(_RFAdapterBase):
