@@ -16,6 +16,8 @@ import os
 import numpy as np
 import PyDAQmx
 
+from experiment.feedback import FeedbackLoop  # D3: photoDiode feedback
+
 # 校准请求文件路径（与线程一致）
 DIR_INFO_EXCHANGE = 'D:/Controller_Share/InfoExchange'
 
@@ -47,6 +49,8 @@ class TimingExecutor:
         emit_is_ready=None,           # callable(bool): is_ready_signal.emit
         emit_iter_done=None,         # callable(): updateCompteurIterationsSignal.emit
         emit_calibration=None,       # callable(str): calibration_start_signal_running.emit
+        emit_amp=None,             # D3: callable(): updateAmplitudeAddressingAWG_signal.emit
+        emit_single=None,           # D3: callable(): updateAmplitudesingleAddressingAWG_signal.emit
         # Optional: sim 模式下 arduino 为 None
         synchro_arduino=None,        # 串口对象（可为 None，sim 模式）
     ):
@@ -59,8 +63,20 @@ class TimingExecutor:
 
         # Signal callbacks（保留时机，不改变信号语义）
         self._emit_is_ready = emit_is_ready or (lambda _: None)
-        self._emit_iter_done = emit_iter_done or (lambda: None)
+        self._emit_iter_done = emit_iter_done or (lambda _: None)
         self._emit_calibration = emit_calibration or (lambda _: None)
+        # D3: 反馈信号回调（将在 check_and_apply() 中调用）
+        self._emit_amp = emit_amp or (lambda: None)
+        self._emit_single = emit_single or (lambda: None)
+
+        # D3: FeedbackLoop（sim 模式 stub：coeff=1.0, bool=False → 不触发）
+        # HW 模式：需 photoDiode 数据源，此处留 sim_mode=True
+        self._feedback_loop = FeedbackLoop(
+            parent=parent,
+            emit_amp=self._emit_amp,
+            emit_single=self._emit_single,
+            sim_mode=True,  # [SIM-VERIFIED] stub
+        )
 
     # -------------------------------------------------------------------------
     # Public API
@@ -152,6 +168,10 @@ class TimingExecutor:
             if done1 and done2 and done3:
                 self.controlIterations.compteurIterations += 1
                 self._emit_iter_done()
+
+            # [D3] photoDiode 反馈闭环（StopTask 后、校准检查前）
+            # [SIM-VERIFIED] sim 模式：coeff=1.0, bool=False → no-op
+            self._feedback_loop.check_and_apply()
 
         # [MOVED from L2772–2774] 更新 GUI 状态
         self._emit_is_ready(False)

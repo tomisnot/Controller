@@ -606,6 +606,8 @@ class runExperimentThread(QtCore.QThread):
             emit_is_ready=lambda v: self.is_ready_signal.emit(v),
             emit_iter_done=lambda: self.updateCompteurIterationsSignal.emit(),
             emit_calibration=lambda s: self.calibration_start_signal_running.emit(s),
+            emit_amp=lambda: self.updateAmplitudeAddressingAWG_signal.emit(),   # D3
+            emit_single=lambda: self.updateAmplitudesingleAddressingAWG_signal.emit(),  # D3
         )
 
         # ExperimentScheduler（scheduler.py）
