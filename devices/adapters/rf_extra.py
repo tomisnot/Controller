@@ -247,16 +247,8 @@ def _to_on_off(value: Union[str, int, bool]) -> str:
 # _RFAdapterBase — SetpointPort 公共实现（Siglent SDG BSWV 协议族）
 # ---------------------------------------------------------------------------
 
-_PARAM_ALIASES: Dict[str, str] = {
-    "frequency": "frequency",
-    "freq": "frequency",
-    "power": "power",
-    "pow": "power",
-    "modulation": "modulation",
-    "mod": "modulation",
-    "offset_x": "offset_x",
-    "offset_y": "offset_y",
-}
+# t67 P0b-2：模块级 _PARAM_ALIASES 别名表已并入 _PARAMS 单表 aliases 字段
+# （docs/param_spec_sheet.md：无独立别名表可漂移）
 
 
 class _RFAdapterBase(SetpointPort):
@@ -270,10 +262,18 @@ class _RFAdapterBase(SetpointPort):
     DEFAULT_IP: str = ""
     DEFAULT_PORT: int = 5025
     CHANNEL: str = "C1"
-    _BASE_PARAMS: Tuple[str, ...] = ("frequency", "power")
-    _EXTRA_PARAMS: Tuple[str, ...] = ()
-    # 统一参数名全集（_supported_params() = BASE+EXTRA；t58 能力声明）
-    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "power")
+    # t67 P0b-2 设备说明书单表：规范名 → {别名/类型/单位/可时序}
+    # 派生（bridge/ports.py DevicePort）：_declared_param_names/_supported_params/
+    # _resolve_param/_timing_params/_param_meta；RB1 子类扩展 FSK 参数。
+    # 旧 _BASE_PARAMS/_EXTRA_PARAMS/_SUPPORTED_PARAMS/模块级 _PARAM_ALIASES 已删。
+    _PARAMS: Dict[str, dict] = {
+        "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
+        "power":     dict(aliases=("pow",), type="float", unit="Vpp", timing=True),
+    }
+    # 设备说明书连接信息（含 channel 三元，P1 sim 路由用；子类覆写）
+    DEVICE_META: Dict[str, Any] = dict(
+        connection=dict(driver="socket", ip="", port=5025, channel=None),
+    )
 
     def __init__(
         self,
@@ -523,15 +523,20 @@ class _RFAdapterBase(SetpointPort):
 
     # ----- 内部 -----
 
-    def _supported_params(self) -> Tuple[str, ...]:
-        return self._BASE_PARAMS + self._EXTRA_PARAMS
-
     def _resolve_param(self, param: str) -> str:
-        key = _PARAM_ALIASES.get(str(param).strip().lower())
-        if key is None or key not in self._supported_params():
+        """参数名解析（t67：声明入 _PARAMS 单表，派生走 DevicePort 基类）。
+
+        本实例包装保留两个族级行为契约（基类类方法不含，故非冗余覆写）：
+          1. 入参容错：strip().lower() 归一后再解析（真机调用方传
+             "FREQ"/" Pow " 等仍接受——与迁移前行为完全一致）；
+          2. 拒绝契约：解析不出 raise ValueError（基类返回 None，本族
+             对外契约是抛错）。
+        """
+        key = super()._resolve_param(str(param).strip().lower())
+        if key is None:
             raise ValueError(
                 f"{self.DEVICE_NAME}: 不支持的参数 {param!r}；"
-                f"支持：{list(self._supported_params())}"
+                f"支持：{list(self._declared_param_names())}"
             )
         return key
 
@@ -606,6 +611,10 @@ class OPAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.31"
     DEFAULT_PORT = 5025
     CHANNEL = "C2"
+    # t67：连接三元信息
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.31", port=5025, channel="C2"),
+    )
 
 
 class PushOPAdapter(_RFAdapterBase):
@@ -618,6 +627,10 @@ class PushOPAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.31"
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
+    # t67：连接三元信息（与 OPAdapter 同 IP 不同通道）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.31", port=5025, channel="C1"),
+    )
 
 
 class RB1Adapter(_RFAdapterBase):
@@ -642,10 +655,19 @@ class RB1Adapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.23"
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
-    _EXTRA_PARAMS = ("modulation", "hop_freq", "fsk_carrier", "fsk_hop")
-    # t58 能力声明：RB1 扩展 FSK 参数（BASE+EXTRA 全集）
-    _SUPPORTED_PARAMS: Tuple[str, ...] = (
-        "frequency", "power", "modulation", "hop_freq", "fsk_carrier", "fsk_hop",
+    # t67 P0b-2：RB1 扩展 FSK 参数（frequency/power 继承基类 + modulation + FSK 三参）
+    # fsk_hop/hop_freq/fsk_carrier 必须可 resolve（消除 t64 发现的"声明但提交不支持"bug）
+    _PARAMS: Dict[str, dict] = {
+        "frequency":  dict(aliases=("freq",), type="float", unit="Hz", timing=True),
+        "power":      dict(aliases=("pow",), type="float", unit="Vpp", timing=True),
+        "modulation": dict(aliases=("mod",), type="enum", options=("ON", "OFF")),
+        "hop_freq":   dict(aliases=("hop",), type="float", unit="Hz"),
+        "fsk_carrier":dict(aliases=("carrier",), type="float", unit="Hz"),
+        "fsk_hop":    dict(aliases=("fskhop",), type="float", unit="Hz"),
+    }
+    # t67：连接三元信息
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.23", port=5025, channel="C1"),
     )
 
 
@@ -659,6 +681,10 @@ class RB2Adapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     CHANNEL = "C2"
+    # t67：连接三元信息（与 RB3 同 IP 不同通道，sim 路由区分用）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.24", port=5025, channel="C2"),
+    )
 
 
 class RB3Adapter(_RFAdapterBase):
@@ -671,6 +697,10 @@ class RB3Adapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
+    # t67：连接三元信息
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.24", port=5025, channel="C1"),
+    )
 
 
 class AddressingAdapter(_RFAdapterBase):
@@ -683,6 +713,10 @@ class AddressingAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
+    # t67：连接三元信息
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.24", port=5025, channel="C1"),
+    )
 
 
 class AddressingXYAdapter(SetpointPort):
@@ -696,9 +730,15 @@ class AddressingXYAdapter(SetpointPort):
     DEVICE_NAME = "AddressingXY"
     DEFAULT_IP = "192.168.1.7"
     DEFAULT_PORT = 5025
-    _BASE_PARAMS = ("offset_x", "offset_y")
-    # t58 能力声明：AddressingXY set/get 支持 offset_x/offset_y
-    _SUPPORTED_PARAMS: Tuple[str, ...] = ("offset_x", "offset_y")
+    # t67 P0b-2 设备说明书单表（旧 _BASE_PARAMS/_SUPPORTED_PARAMS 已删）
+    _PARAMS: Dict[str, dict] = {
+        "offset_x": dict(aliases=("x",), type="float", unit=""),
+        "offset_y": dict(aliases=("y",), type="float", unit=""),
+    }
+    # t67：连接三元信息（非 SCPI，channel=None）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.7", port=5025, channel=None),
+    )
 
     def __init__(
         self,
@@ -813,15 +853,16 @@ class AddressingXYAdapter(SetpointPort):
         return (f"{type(self).__name__}(device_name={self.DEVICE_NAME!r}, "
                 f"ip={self._ip!r}, port={self._port})")
 
-    def _supported_params(self) -> Tuple[str, ...]:
-        return self._BASE_PARAMS
-
     def _resolve_param(self, param: str) -> str:
-        key = _PARAM_ALIASES.get(str(param).strip().lower())
-        if key is None or key not in self._supported_params():
+        """参数名解析（t67：声明入 _PARAMS 单表，派生走 DevicePort 基类）。
+
+        实例包装保留族级契约：入参容错（strip().lower() 归一）+ 拒绝抛 ValueError。
+        """
+        key = super()._resolve_param(str(param).strip().lower())
+        if key is None:
             raise ValueError(
                 f"{self.DEVICE_NAME}: 不支持的参数 {param!r}；"
-                f"支持：{list(self._supported_params())}"
+                f"支持：{list(self._declared_param_names())}"
             )
         return key
 

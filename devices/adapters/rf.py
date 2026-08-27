@@ -272,12 +272,8 @@ class _RFSocketBackend:
 # _RFAdapterBase — SetpointPort 公共实现
 # ---------------------------------------------------------------------------
 
-_PARAM_ALIASES: Dict[str, str] = {
-    "frequency": "frequency",
-    "freq": "frequency",
-    "amplitude": "amplitude",
-    "amp": "amplitude",
-}
+# t67 P0b-2：模块级 _PARAM_ALIASES 别名表已并入 _PARAMS 单表 aliases 字段
+# （docs/param_spec_sheet.md：无独立别名表可漂移）
 
 
 class _RFAdapterBase(SetpointPort):
@@ -290,8 +286,18 @@ class _RFAdapterBase(SetpointPort):
     DEFAULT_IP: str = ""
     DEFAULT_PORT: int = 5025
     CHANNEL: str = "1"  # "1" or "2"
-    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
-    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "amplitude")
+    # t67 P0b-2 设备说明书单表：规范名 → {别名/类型/单位/可时序}
+    # 派生（bridge/ports.py DevicePort）：_declared_param_names/_supported_params/
+    # _resolve_param/_timing_params/_param_meta；子类仅声明 DEVICE_NAME/DEFAULT_*/CHANNEL。
+    # 旧 _SUPPORTED_PARAMS/模块级 _PARAM_ALIASES 已删（并入 _PARAMS）。
+    _PARAMS: Dict[str, dict] = {
+        "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
+        "amplitude": dict(aliases=("amp",), type="float", unit="Vpp", timing=True),
+    }
+    # 设备说明书连接信息（含 channel 三元，P1 sim 路由用；子类覆写）
+    DEVICE_META: Dict[str, Any] = dict(
+        connection=dict(driver="socket", ip="", port=5025, channel=None),
+    )
 
     def __init__(
         self,
@@ -453,15 +459,20 @@ class _RFAdapterBase(SetpointPort):
 
     # ----- 内部 -----
 
-    def _supported_params(self) -> Tuple[str, ...]:
-        return ("frequency", "amplitude")
-
     def _resolve_param(self, param: str) -> str:
-        key = _PARAM_ALIASES.get(str(param).strip().lower())
-        if key is None or key not in self._supported_params():
+        """参数名解析（t67：声明入 _PARAMS 单表，派生走 DevicePort 基类）。
+
+        本实例包装保留两个族级行为契约（基类类方法不含，故非冗余覆写）：
+          1. 入参容错：strip().lower() 归一后再解析（真机调用方传
+             "FREQ"/" Amp " 等仍接受——与迁移前行为完全一致）；
+          2. 拒绝契约：解析不出 raise ValueError（基类返回 None，本族
+             对外契约是抛错）。
+        """
+        key = super()._resolve_param(str(param).strip().lower())
+        if key is None:
             raise ValueError(
                 f"{self.DEVICE_NAME}: 不支持的参数 {param!r}；"
-                f"支持：{list(self._supported_params())}"
+                f"支持：{list(self._declared_param_names())}"
             )
         return key
 
@@ -552,6 +563,10 @@ class TrapRFAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.18"
     DEFAULT_PORT = 5025
     CHANNEL = "2"
+    # t67：连接三元信息（含 channel，sim 路由/同 IP 双通道区分用）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.18", port=5025, channel="C2"),
+    )
 
 
 class MovingTweezerAdapter(_RFAdapterBase):
@@ -567,6 +582,10 @@ class MovingTweezerAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.18"
     DEFAULT_PORT = 5025
     CHANNEL = "1"
+    # t67：连接三元信息（与 TrapRF 同 IP 不同通道）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.18", port=5025, channel="C1"),
+    )
 
 
 class CoolmotAOMAdapter(_RFAdapterBase):
@@ -579,6 +598,10 @@ class CoolmotAOMAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.11"
     DEFAULT_PORT = 5025
     CHANNEL = "1"
+    # t67：连接三元信息
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.11", port=5025, channel="C1"),
+    )
 
 
 class CoolpushAOMAdapter(_RFAdapterBase):
@@ -591,6 +614,10 @@ class CoolpushAOMAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.11"
     DEFAULT_PORT = 5025
     CHANNEL = "2"
+    # t67：连接三元信息（与 CoolmotAOM 同 IP 不同通道）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.11", port=5025, channel="C2"),
+    )
 
 
 class RepumpAdapter(_RFAdapterBase):
@@ -603,6 +630,10 @@ class RepumpAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.2"
     DEFAULT_PORT = 5025
     CHANNEL = "1"
+    # t67：连接三元信息
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.2", port=5025, channel="C1"),
+    )
 
 
 class RamanRepumpAdapter(_RFAdapterBase):
@@ -615,3 +646,7 @@ class RamanRepumpAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.2"
     DEFAULT_PORT = 5025
     CHANNEL = "2"
+    # t67：连接三元信息（与 Repump 同 IP 不同通道）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.2", port=5025, channel="C2"),
+    )
