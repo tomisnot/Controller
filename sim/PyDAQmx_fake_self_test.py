@@ -511,16 +511,25 @@ def test_verifier_contract():
 # -----------------------------------------------------------------------------
 def test_enable_all_idempotent():
     print("\n=== test_enable_all_idempotent ===")
-    # 已注入，重复 enable_all 应不抛（幂等）
+    # 已注入，重复 enable_all 应不抛（幂等）；t62 起 enable_all=全量（含 wiring+pulser）
     res = enable_all(force=True)
-    assert res == {"pydaqmx": True, "pyvisa": True, "serial": True}
+    # lenient：只校验三个核心 stub 生效（wiring/pulser 键为 t62 新增，不精确比对）
+    assert res.get("pydaqmx") is True, res
+    assert res.get("pyvisa") is True, res
+    assert res.get("serial") is True, res
+    assert res.get("wiring") is True, res          # t62：enable_all 含 wiring
+    assert res.get("pulser") is True, res          # t62：enable_all 含 pulser stub
     # disable_all 之后再 enable_all 还能恢复
     disable_all()
     assert "PyDAQmx" not in sys.modules
     assert "pyvisa" not in sys.modules
     assert "serial" not in sys.modules
     res2 = enable_all(force=True)
-    assert res2 == {"pydaqmx": True, "pyvisa": True, "serial": True}
+    assert res2.get("pydaqmx") is True, res2
+    assert res2.get("pyvisa") is True, res2
+    assert res2.get("serial") is True, res2
+    assert res2.get("wiring") is True, res2
+    assert res2.get("pulser") is True, res2
     # 重新 import PyDAQmx / pyvisa / serial 拿到的是新注入的 stub
     import importlib
     pkg_pyd = importlib.import_module("PyDAQmx")

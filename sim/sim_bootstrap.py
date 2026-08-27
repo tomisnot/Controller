@@ -33,6 +33,15 @@ from typing import Optional
 
 # 加载本仓库根目录下的 fake/stub 单文件模块（**不**触发 PyDAQmx/ 子包）
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+# 项目根（sim 的父目录）——顶层运行脚本（python sim/xxx.py）时项目根不在
+# sys.path，`from sim import ...` 需要它；t62 enable_all=全量后必须可解析。
+_ROOT = os.path.dirname(_THIS_DIR)
+
+
+def _ensure_sim_package_path() -> None:
+    """确保 `sim` 包可解析（项目根入 sys.path，幂等）。"""
+    if _ROOT not in sys.path:
+        sys.path.insert(0, _ROOT)
 
 _FAKE_KEY   = "_pydaqmx_fake_impl"
 _VISA_KEY   = "_pyvisa_stub_impl"
@@ -57,6 +66,7 @@ def _import_pulse_streamer_stub():
     """延迟导入 sim.pulse_streamer_stub（仅在需要时加载，零副作用）。"""
     if _THIS_DIR not in sys.path:
         sys.path.insert(0, _THIS_DIR)
+    _ensure_sim_package_path()
     from sim import pulse_streamer_stub as _mod
     return _mod
 
@@ -245,12 +255,12 @@ def enable_serial_stub(force: bool = False) -> bool:
 # 4) 一次性启用全部（便利函数）
 # -----------------------------------------------------------------------------
 def enable_all(force: bool = False) -> dict:
-    """按 PyDAQmx → visa → serial 顺序全部启用。返回各 stub 是否生效。"""
-    return {
-        "pydaqmx": enable(force=force),
-        "pyvisa": enable_visa_stub(force=force),
-        "serial": enable_serial_stub(force=force),
-    }
+    """按 PyDAQmx → visa → serial → wiring → pulser 顺序全部启用（等效 enable_wiring_all）。
+
+    t62（d2 合并）：sim 模式就该全量启动——enable_all 与 enable_wiring_all 行为一致
+    （fake+stub+wiring+pulser），保留两个名字向后兼容（主程序/main 调用 enable_all 不改）。
+    """
+    return enable_wiring_all(force=force)
 
 
 # -----------------------------------------------------------------------------
@@ -272,7 +282,9 @@ def enable_wiring(force: bool = False,
     if not (force or _is_sim_mode()):
         return False
     try:
-        # 延迟 import 避免循环（sim 目录是 package）
+        # 延迟 import 避免循环（sim 目录是 package）；_ensure_sim_package_path
+        # 保证顶层运行脚本（python sim/xxx.py）也能解析 sim 包（t62）
+        _ensure_sim_package_path()
         from sim import wiring
     except ImportError as e:
         if force:
@@ -288,6 +300,7 @@ def disable_wiring() -> None:
     """撤销 SCPI 引擎接线。"""
     global _WIRING_DONE
     try:
+        _ensure_sim_package_path()
         from sim import wiring
         wiring.uninstall()
     except Exception:
