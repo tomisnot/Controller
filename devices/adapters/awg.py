@@ -222,12 +222,31 @@ class SiglentSDGAdapter(WaveformPort):
     trigger()：发送 "*TRG"（通用触发命令）。
     """
 
-    # 子类覆盖以下类变量定义具体设备
-    DEVICE_NAME: str = "AWG"
-    DEFAULT_IP: str = "192.168.1.22"
-    DEFAULT_PORT: int = 5025
-    DEFAULT_CHANNEL: int = 1
-    # 统一参数名全集（set 实际接受；t58 能力声明，供 UI/探针使用）
+    # ------------------------------------------------------------------
+    # 说明书（t68 P0b-3：复杂族迁移）
+    # ------------------------------------------------------------------
+    DEVICE_META = dict(
+        name="AWG",           # 子类覆写具体名
+        kind="complex",       # 波形编辑/独立窗口入口
+        connection=dict(driver="socket", ip=None, port=5025, channel=None),  # 子类覆写
+    )
+    # _PARAMS 单表替代 _SUPPORTED_PARAMS：规范名→{别名/类型/单位/可时序}
+    # 兼容层：bridge.ports._declared_param_names() 有 _PARAMS 时优先 dict 键序
+    _PARAMS: Dict[str, dict] = {
+        "frequency":      dict(aliases=("freq",),        type="float", unit="Hz",     timing=True),
+        "voltage":        dict(aliases=("volt", "amp"),  type="float", unit="Vpp",   timing=False),
+        "offset":         dict(aliases=("ofst",),        type="float", unit="V",     timing=False),
+        "phase":          dict(aliases=("phse",),        type="float", unit="deg",   timing=False),
+        "output_state":   dict(aliases=("outp",),        type="enum",  options=("ON","OFF")),
+        "waveform_type":  dict(aliases=("wvtp",),        type="enum",  options=("SINE","DC","RAMP","PULSE","ARB")),
+    }
+    # 复杂设备命令模式：波形上传流程序列（Python list of str/元组）
+    COMMAND_PATTERNS = [
+        "{ch}:BSWV WVTP,ARB",
+        '{ch}:WVDT WAVENAME,<name>,FREQ,<f>,AMPL,<a>,OFST,<o>,PHASE,<p>,WAVEDATA,<data>',
+        "{ch}:ARWV NAME,<name>",
+    ]
+    # 旧声明保留（兼容层 fallback；_declared_param_names() 有 _PARAMS 时不读此属性）
     _SUPPORTED_PARAMS: Tuple[str, ...] = (
         "frequency", "voltage", "offset", "phase",
         "output_state", "waveform_type",

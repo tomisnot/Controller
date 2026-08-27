@@ -204,7 +204,32 @@ class VSGAdapter(WaveformPort):
     DEFAULT_IP: str = "192.168.1.27"
     DEFAULT_PORT: int = 5025
     DEFAULT_CHANNEL: int = 1
-    # 统一参数名全集（set 实际接受；t58 能力声明，供 UI/探针使用）
+    # ------------------------------------------------------------------
+    # 说明书（t68 P0b-3：复杂族迁移）
+    # ------------------------------------------------------------------
+    DEVICE_META = dict(
+        name="VSG_SinolinkSLVS44A",
+        kind="complex",       # IQ/ARB 波形编辑
+        connection=dict(driver="socket", ip="192.168.1.27", port=5025, channel=1),
+    )
+    _PARAMS: Dict[str, dict] = {
+        "frequency":      dict(aliases=("freq",),      type="float", unit="Hz",     timing=True),
+        "power":          dict(aliases=("pow",),       type="float", unit="dBm",    timing=False),
+        "arb_state":      dict(aliases=("arb",),       type="enum",  options=("ON","OFF")),
+        "iq_state":       dict(aliases=("iq",),        type="enum",  options=("ON","OFF")),
+        "output_state":   dict(aliases=("outp",),      type="enum",  options=("ON","OFF")),
+    }
+    # 复杂设备命令模式：IQ/ARB/WSEGment 上传流程序列
+    COMMAND_PATTERNS = [
+        "SOURce:BB:ARBitrary:STATe OFF",  # 关闭旧 ARB
+        "SOURce:IQ:STATe 0",              # 关闭 IQ
+        "SOURce1:FREQuency:CW <freq>",    # 设载波频率
+        "SOURce1:POWer:LEVel:IMMediate:AMPlitude <power>",  # 设功率
+        "SOURce:BB:POFFset,<phase>",      # 设 IQ 偏移
+        "SOURce:BB:ARBitrary:WSEGment:...",  # WSEGment 配置
+        "SOURce:BB:ARBitrary:STATe ON",   # 开启 ARB
+    ]
+    # 旧声明保留（兼容层 fallback）
     _SUPPORTED_PARAMS: Tuple[str, ...] = (
         "frequency", "power", "arb_state", "iq_state", "output_state",
     )
@@ -448,7 +473,14 @@ class SM100AAdapter(VSGAdapter):
     DEVICE_NAME = "VSG_RohdeSchwarz_SMM100A"
     DEFAULT_IP = "192.168.1.28"
     DEFAULT_PORT = 5025
-    # t58 能力声明：SMM100A set 无 iq_state（继承基类 5 参中的 4 个）
+    # t68 P0b-3：SM100A 无 iq_state（继承基类 COMMAND_PATTERNS）
+    _PARAMS: Dict[str, dict] = {
+        "frequency":      dict(aliases=("freq",),      type="float", unit="Hz",     timing=True),
+        "power":          dict(aliases=("pow",),       type="float", unit="dBm",    timing=False),
+        "arb_state":      dict(aliases=("arb",),       type="enum",  options=("ON","OFF")),
+        "output_state":   dict(aliases=("outp",),      type="enum",  options=("ON","OFF")),
+    }
+    # 旧声明保留（兼容层 fallback）
     _SUPPORTED_PARAMS: Tuple[str, ...] = (
         "frequency", "power", "arb_state", "output_state",
     )
