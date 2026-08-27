@@ -83,20 +83,38 @@ def _build_address_routes(registry: Dict[str, Any]) -> Dict[str, str]:
     return routes
 
 
-def _build_socket_routes(registry: Dict[str, Any]) -> Dict[str, str]:
-    """构建 (ip, port) → engine device name 的映射。
+def _build_socket_routes(registry: Dict[str, Any]):
+    """构建 socket 路由（t70 三元身份：不再互相覆盖）。
 
-    仅包含有 ip + port 字段的仪器（Blue/Red/Raman EOM、RB 边带、SDG2042X 电极等）。
-    AWG_electrodes 8 个 Vijk 在 labels 子表里，每个 ip+channel 算独立设备（按 engine_name）。
+    返回 (routes, devices_by_address)：
+      - routes: {(ip, port): primary_name}  —— patch 重定向/默认设备用；
+        primary = 该地址**最先注册**的设备（原实现后注册者覆盖先注册者，
+        RB2 被 RB3 顶掉 → RB2 命令语义错位进 RB3，t64 附发 bug①）。
+      - devices_by_address: {(ip, port): [name, ...]} —— 同 IP 多通道设备的
+        完整枚举（RB2/RB3、Coolmot/Coolpush、Repump/RamanRepump、
+        TrapRF/MT、OP/PushOP、3D 电极 labels 等）。TCP 层只有 (ip,port)
+        两级坐标，通道(channel)不在连接地址上——同一物理盒子多逻辑设备的
+        **每次连接归属**由首行 "DEVICE <name>" 协议区分（ScpiTCPServer
+        已支持；rf/rf_extra 后端负责发送）。channel 值仍随 meta 记录，
+        供审计与 (ip,port,channel) 三元交叉校验。
     """
     routes: Dict[Tuple[str, int], str] = {}
+    devices_by_address: Dict[Tuple[str, int], List[str]] = {}
+
+    def _add(ip: str, port: int, name: str) -> None:
+        key = (ip, port)
+        names = devices_by_address.setdefault(key, [])
+        if name not in names:
+            names.append(name)
+        routes.setdefault(key, name)  # 先注册者为 primary（不再 last-wins 覆盖）
+
     for name, info in registry.get("instruments", {}).items():
         if not isinstance(info, dict):
             continue  # 跳过注释键（_comment_*）等非设备条目
         ip = info.get("ip")
         port = info.get("port")
         if ip and port:
-            routes[(str(ip), int(port))] = name
+            _add(str(ip), int(port), name)
         # 3D 电极：labels 子表里每个 label 一个独立设备
         labels = info.get("labels")
         if isinstance(labels, dict):
@@ -106,8 +124,8 @@ def _build_socket_routes(registry: Dict[str, Any]) -> Dict[str, str]:
                 if l_port is None:
                     l_port = info.get("port")
                 if l_ip and l_port:
-                    routes[(str(l_ip), int(l_port))] = linfo.get("engine_name", label)
-    return routes
+                    _add(str(l_ip), int(l_port), linfo.get("engine_name", label))
+    return routes, devices_by_address
 
 
 # -----------------------------------------------------------------------------
@@ -118,27 +136,46 @@ class Wiring:
 
     - engine：sim.scpi_engine.Engine（已注册 15 仪器）
     - visa_routes：address → name
-    - socket_routes：(ip, port) → name
-    - tcp_servers：device name → ScpiTCPServer（OS 分配端口）
+    - socket_routes：(ip, port) → primary name（该地址最先注册设备；patch 重定向用）
+    - devices_by_address：(ip, port) → [name,...]（t70：同址多通道全枚举，不覆盖）
+    - tcp_servers：device name → ScpiTCPServer（同址设备共享该地址唯一 server）
     - socket_to_device：socket file descriptor → device name（首行 DEVICE 协议）
     """
     def __init__(self, engine: Engine, visa_routes: Dict[str, str],
                  socket_routes: Dict[Tuple[str, int], str],
                  tcp_servers: Dict[str, ScpiTCPServer],
                  port_map: Dict[Tuple[str, int], int],
-                 waveform_root: str) -> None:
+                 waveform_root: str,
+                 devices_by_address: Optional[Dict[Tuple[str, int], List[str]]]
+                 = None) -> None:
         self.engine = engine
         self.visa_routes = visa_routes
         self.socket_routes = socket_routes
         self.tcp_servers = tcp_servers
         self.port_map = port_map  # (ip, port) -> actual local port
         self.waveform_root = waveform_root
+        # t70：同址设备全枚举（缺省按 primary 单值兼容构造）
+        self.devices_by_address: Dict[Tuple[str, int], List[str]] = (
+            devices_by_address
+            if devices_by_address is not None
+            else {k: [v] for k, v in socket_routes.items()})
 
     def name_from_visa_address(self, address: str) -> Optional[str]:
         return self.visa_routes.get(address)
 
     def name_from_socket_target(self, ip: str, port: int) -> Optional[str]:
         return self.socket_routes.get((ip, port))
+
+    def names_from_socket_target(self, ip: str, port: int) -> List[str]:
+        """该 (ip,port) 地址上全部逻辑设备（t70 三元身份，含同 IP 双通道）。"""
+        return list(self.devices_by_address.get((ip, port), []))
+
+    def address_of_device(self, name: str) -> Optional[Tuple[str, int]]:
+        """设备名 → 其 (ip,port) 原地址（每台可匹配自己；含被 primary 让位的设备）。"""
+        for key, names in self.devices_by_address.items():
+            if name in names:
+                return key
+        return None
 
     def get_engine(self) -> Engine:
         return self.engine
@@ -156,6 +193,11 @@ class Wiring:
         return {
             "visa_routes": dict(self.visa_routes),
             "socket_routes": {f"{ip}:{p}": n for (ip, p), n in self.socket_routes.items()},
+            # t70：同址全枚举（审计"每台可匹配自己"）
+            "devices_by_address": {
+                f"{ip}:{p}": list(names)
+                for (ip, p), names in self.devices_by_address.items()
+            },
             "port_map": {f"{ip}:{p}": actual for (ip, p), actual in self.port_map.items()},
             "engine_summary": self.engine.summary(),
             "waveform_root": self.waveform_root,
@@ -238,24 +280,31 @@ def install(registry_path: Optional[str] = None,
         # t22: 3D 电极 labels (V000~V111) 逐个注册进 Engine（labels 不走 register_all_from_registry）
         register_3d_electrode_devices(engine)
 
-        # 构造 visa 路由表
+        # 构造 visa 路由表 + socket 路由（t70：primary 映射 + 同址全枚举）
         visa_routes = _build_address_routes(registry)
-        socket_routes = _build_socket_routes(registry)
+        socket_routes, devices_by_address = _build_socket_routes(registry)
 
-        # 给每个 socket-route 设备起 TCP server
+        # 给每个 socket-route **地址**起一个 TCP server（同址多逻辑设备共用
+        # 唯一 server——TCP 地址无法区分 channel，每次连接归属由首行
+        # "DEVICE <name>" 协议区分；default_device 只兜底无问候连接）。
         tcp_servers: Dict[str, ScpiTCPServer] = {}
         port_map: Dict[Tuple[str, int], int] = {}
-        for (ip, port), name in socket_routes.items():
-            srv = ScpiTCPServer(engine, host="127.0.0.1", port=0, default_device=name)
+        for (ip, port), primary in socket_routes.items():
+            srv = ScpiTCPServer(engine, host="127.0.0.1", port=0, default_device=primary)
             actual = srv.start()
-            tcp_servers[name] = srv
             port_map[(ip, port)] = actual
-            # 给 Device 加 meta 信息（sim_port）
-            if engine.has(name):
-                d = engine.get(name)
-                d.meta.setdefault("sim_port", actual)
-                d.meta.setdefault("sim_original_ip", ip)
-                d.meta.setdefault("sim_original_port", port)
+            # t70：该地址上**全部**设备都登记 server 引用与引擎 meta
+            #（原实现只给覆盖者/last-winner 登记，被覆盖设备无 port_map/meta，
+            #  verifier/instr_driver 反查不到——"每台可匹配自己"不成立）
+            for dev in devices_by_address.get((ip, port), [primary]):
+                tcp_servers[dev] = srv
+                if engine.has(dev):
+                    d = engine.get(dev)
+                    # 直接赋值（registry instruments 带 "sim_port": 0 占位键，
+                    # setdefault 永不相写入——预存死 meta，含旧覆盖者路径）
+                    d.meta["sim_port"] = actual
+                    d.meta.setdefault("sim_original_ip", ip)
+                    d.meta.setdefault("sim_original_port", port)
 
         wiring = Wiring(
             engine=engine,
@@ -264,6 +313,7 @@ def install(registry_path: Optional[str] = None,
             tcp_servers=tcp_servers,
             port_map=port_map,
             waveform_root=waveform_root,
+            devices_by_address=devices_by_address,
         )
     except Exception:
         # 初始化中途失败：完整回滚（uninstall 内部已有 try/except）
@@ -285,8 +335,13 @@ def uninstall() -> None:
     """拆除接线：恢复 socket、停止 server、清空 _wiring。"""
     global _PATCH_DONE, _ORIG_CREATE_CONNECTION, _wiring
     if _wiring is not None:
-        # 停所有 server
+        # 停所有 server（t70：同址多设备共享同一 server 实例——按 id 去重，
+        # 避免对同一 server 重复 stop）
+        stopped: set = set()
         for srv in _wiring.tcp_servers.values():
+            if id(srv) in stopped:
+                continue
+            stopped.add(id(srv))
             try:
                 srv.stop()
             except Exception:

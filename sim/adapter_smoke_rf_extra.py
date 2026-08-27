@@ -285,8 +285,9 @@ def main() -> int:
     rb2.open()
     check(rb2.status().connected, "RB2Adapter.open -> connected")
 
-    # RB2 与 RB3 同 IP（192.168.1.24:5025），RB3 路由优先
-    _RB2_ENG = "RB3"
+    # t70 三元路由修复：RB2 连接带 "DEVICE RB2" 问候 → 命令进自己引擎设备
+    #（旧行为"RB3 覆盖者优先、RB2 串档"是 t64 bug①，已由本修复消除）
+    _RB2_ENG = "RB2"
     rb2.set("freq", 150e6)
     log = eng.get_command_log(_RB2_ENG)
     e = last_write(log, "C2:BSWV FRQ")
@@ -345,8 +346,10 @@ def main() -> int:
     addr.open()
     check(addr.status().connected, "AddressingAdapter.open -> connected")
 
-    # AddressingRF 与 RB3 同 IP（192.168.1.24:5025），RB3 路由优先
-    _ADDR_ENG = "RB3"
+    # t70：AddressingRF 未登记 registry/instruments → 引擎无条目 → 后端不发
+    # DEVICE 问候（防服务器 ERR UNKNOWN_DEVICE 关连接）→ 走 primary 设备
+    # 兜底路由。断言跟随实际 primary（数据驱动，不写死覆盖者）。
+    _ADDR_ENG = w.name_from_socket_target("192.168.1.24", 5025) or "RB2"
     addr.set("freq", 120e6)
     log = eng.get_command_log(_ADDR_ENG)
     e = last_write(log, "C1:BSWV FRQ")

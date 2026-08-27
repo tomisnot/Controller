@@ -126,6 +126,22 @@ def _fmt_num(x: float) -> str:
 # _RFSocketBackend — sim 感知 + 行协议 + ack 排空的 socket 后端
 # ---------------------------------------------------------------------------
 
+# t70：sim 感知——仅当 sim wiring 已安装且引擎认识本设备时后端才发
+# "DEVICE <name>" 首行问候（同 awg/vsg 惰性导入模式；真机模式 wiring 从不
+# 安装 → 零额外字节；引擎无条目的设备不发问候——服务器对未知名 ERR+关连接）。
+def _greeting_device(name: str) -> bool:
+    if not name:
+        return False
+    try:
+        from sim import wiring as _mod
+        w = _mod.get_wiring()
+        if w is None:
+            return False
+        return bool(w.get_engine().has(name))
+    except Exception:
+        return False
+
+
 class _RFSocketBackend:
     """RF 专用 TCP socket 后端（持久连接）。
 
@@ -166,7 +182,8 @@ class _RFSocketBackend:
             self._buf = b""
             # Send DEVICE greeting so the TCP server routes to the correct engine
             # device (multiple RF devices may share one IP:port → one TCP server).
-            if self._device_name:
+            # t70：仅 sim 在位且引擎认识本设备时发送——真机零影响。
+            if _greeting_device(self._device_name):
                 self._sock.sendall(
                     f"DEVICE {self._device_name}\n".encode("ascii")
                 )

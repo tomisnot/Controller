@@ -7,7 +7,9 @@
 ## A. 立即要修（设备页/适配器 bug）
 
 - 🔧 **RB1 别名缺失**：`_SUPPORTED_PARAMS` 声明 fsk_hop/hop_freq/fsk_carrier 但 `_PARAM_ALIASES` 没注册 → GUI 显示却提交"不支持"（自相矛盾）。修：补别名 或 声明别名合并（B 方案）
-- 🔧 **同 IP 多通道路由冲突**：`socket_routes` 用 (ip,port) 作 key，同 IP 双通道设备互相覆盖（RB2/RB3 已踩；CoolmotAOM/CoolpushAOM、TrapRF/MovingTweezer、Repump/RamanRepump 同险）。修：(ip,port,channel) 三元 key
+- ✅ **同 IP 多通道路由冲突**（t70 已修）：wiring 建立 devices_by_address 全枚举（primary=最先注册者，不再覆盖丢失）+ rf_extra `_RFBackend` 补 "DEVICE <name>" 首行问候（rf.py 同款；引擎认识才发，真机零影响）→ RB2 命令进自己引擎设备，孪生零串档（事实断言 45/45）。registry 未登记设备（PushOP/AddressingRF）维持 primary 兜底路由
+- 🔧 **rf.py 族 channel 双 C 前缀**（t70 复现新发现）：registry channel="C1"/"C2"，rf.py 频率模板又拼 "C" → 实发 `CC1:BSWV FRQ` → sim 表 `^C[12]:` 永不匹配 → Coolmot/Coolpush/Repump/RamanRepump/TrapRF/MT 的**频率从未进引擎状态**（smoke 用类默认纯数字 channel 构造，测不到生产 registry 路径——规范③反面教材）。修：channel 归一（registry→"1"/"2" 或模板去 "C"），需连 rb_fsk/equivalence 断言复核
+- 🔧 **siglent FRQ 带 Hz 后缀 parse 静默丢值**（t70 复现发现）：`C2:BSWV FRQ,1420000000Hz` matched=True 但 parse_freq 抛 "could not convert" → 状态未写（日志有 parse_error 但门禁无人断言）。修：parse_freq 剥单位后缀 + （可选）parse_error 入门禁
 - 🔧 **RamanEOM modulation 命令表缺口**：适配器发 `:SOUR:AM:STATe ON` 但 `keysight_eom_table` 无 AM pattern → unmatched（adapter_smoke 已知缺口）
 - 🔧 **sim 适配器 get 缓存化**：t51/t35 约定 status/get 只读缓存不触发真机 I/O——GUI 已容错，适配器/引擎侧未完全落地
 - ✅ 参数超量 / 两阶段提交删列 / 回读清绿 / 10053 / 重复 UI 名 / 最近命令后台化 / 块尺寸与 header 文字 —— 已修

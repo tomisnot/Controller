@@ -67,22 +67,47 @@ from bridge.connection import get_manager
 # _EOMSocketBackend 重用（同 eom.py 的 sim 感知 + 行协议 + ack 排空后端）
 # ---------------------------------------------------------------------------
 
+# t70：sim 感知——仅当 sim wiring 已安装且引擎认识本设备时才发
+# "DEVICE <name>" 首行问候（同 awg/vsg 的惰性导入模式）。
+# 真机模式 wiring 从不安装 → 零额外字节；未登记 registry 的设备（如 PushOP，
+# 引擎无条目）不发问候，维持 default_device 旧路径（服务器对未知名会
+# ERR+关连接，问候它们反而致命）。
+def _greeting_device(name: str) -> bool:
+    """sim 在位且引擎认识该设备 → True（才允许发 DEVICE 问候）。"""
+    if not name:
+        return False
+    try:
+        from sim import wiring as _mod
+        w = _mod.get_wiring()
+        if w is None:
+            return False
+        return bool(w.get_engine().has(name))
+    except Exception:
+        return False
+
+
 class _RFBackend:
     """RF 适配器专用 TCP socket 后端（持久连接，同 _EOMSocketBackend 模式）。
 
     满足 bridge.connection.ConnectionBackend Protocol 表面
     （is_open/open/close/write/read/query）。
+
+    t70：sim 下建连后发首行 "DEVICE <device_name>" 问候——同 IP 双通道设备
+    （RB2/RB3 等）共享同一 ScpiTCPServer，靠问候把本连接绑定到各自引擎设备，
+    消除 default_device 覆盖错位（rf.py._RFSocketBackend 同款协议）。
     """
 
-    __slots__ = ("ip", "port", "timeout", "ack_timeout",
+    __slots__ = ("ip", "port", "timeout", "ack_timeout", "_device_name",
                  "_sock", "_buf", "_lock")
 
     def __init__(self, ip: str, port: int,
-                 timeout: float = 5.0, ack_timeout: float = 0.1) -> None:
+                 timeout: float = 5.0, ack_timeout: float = 0.1,
+                 device_name: str = "") -> None:
         self.ip = str(ip)
         self.port = int(port)
         self.timeout = float(timeout)
         self.ack_timeout = float(ack_timeout)
+        self._device_name = str(device_name)
         self._sock: Optional[socket.socket] = None
         self._buf = b""
         self._lock = threading.RLock()
@@ -100,6 +125,12 @@ class _RFBackend:
                 (self.ip, self.port), timeout=self.timeout
             )
             self._buf = b""
+            # t70：DEVICE 首行问候（仅 sim 在位且引擎认识本设备——真机零影响）
+            if _greeting_device(self._device_name):
+                self._sock.sendall(
+                    f"DEVICE {self._device_name}\n".encode("ascii")
+                )
+                self._drain_ack()
 
     def close(self) -> None:
         with self._lock:
@@ -541,7 +572,9 @@ class _RFAdapterBase(SetpointPort):
         return key
 
     def _make_backend(self) -> _RFBackend:
-        return _RFBackend(self._ip, self._port, timeout=self._timeout)
+        # t70：带上设备身份——sim 下 _RFBackend.open() 用它发 DEVICE 问候
+        return _RFBackend(self._ip, self._port, timeout=self._timeout,
+                          device_name=self.DEVICE_NAME)
 
     def _ensure_registered(self) -> None:
         if not self._registered:
@@ -867,7 +900,9 @@ class AddressingXYAdapter(SetpointPort):
         return key
 
     def _make_backend(self) -> _RFBackend:
-        return _RFBackend(self._ip, self._port, timeout=self._timeout)
+        # t70：带上设备身份——sim 下 _RFBackend.open() 用它发 DEVICE 问候
+        return _RFBackend(self._ip, self._port, timeout=self._timeout,
+                          device_name=self.DEVICE_NAME)
 
     def _ensure_registered(self) -> None:
         if not self._registered:
