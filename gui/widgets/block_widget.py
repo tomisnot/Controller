@@ -38,6 +38,7 @@ class BlockWidget(QtWidgets.QWidget):
     actionRequested = QtCore.pyqtSignal(str)
     promptReconnect = QtCore.pyqtSignal(str)
     expansionChanged = QtCore.pyqtSignal(bool)
+    dragStarted = QtCore.pyqtSignal(str)   # t71：header 拖动越过阈值 → 页面发起 QDrag
 
     # 状态 → (状态文字, 是否可展开/编辑)
     _STATE_META = {
@@ -83,8 +84,13 @@ class BlockWidget(QtWidgets.QWidget):
         line.setStyleSheet("background: palette(mid); color: palette(mid); max-height: 1px;")
         main_layout.addWidget(line)
 
-        # header 点击：connected 态 toggle；禁用态 → promptReconnect（N3）
-        self._header.mousePressEvent = self._on_header_click  # type: ignore
+        # header 交互（t71）：按压→移动越过阈值=拖动（拖拽重排）；
+        # 松手未拖动=点击（connected 态 toggle；禁用态 → promptReconnect，N3）
+        self._drag_press_pos = None
+        self._drag_active = False
+        self._header.mousePressEvent = self._on_header_press   # type: ignore
+        self._header.mouseMoveEvent = self._on_header_move     # type: ignore
+        self._header.mouseReleaseEvent = self._on_header_release  # type: ignore
 
         # 初始态 = unknown：折叠 + 禁用 + "未装配"文字（N3）
         self.set_device_state("unknown")
@@ -178,7 +184,28 @@ class BlockWidget(QtWidgets.QWidget):
             self._remember_fold()
         return True
 
-    def _on_header_click(self, event: QtGui.QMouseEvent) -> None:
+    # ── t71 header 拖拽（重排）与点击（折叠）区分 ──
+
+    def _on_header_press(self, event: QtGui.QMouseEvent) -> None:
+        if event.button() == QtCore.Qt.LeftButton:
+            self._drag_press_pos = event.pos()
+            self._drag_active = False
+
+    def _on_header_move(self, event: QtGui.QMouseEvent) -> None:
+        if self._drag_press_pos is None:
+            return
+        if (not self._drag_active and (event.pos() - self._drag_press_pos)
+                .manhattanLength() > QtWidgets.QApplication.startDragDistance()):
+            self._drag_active = True
+            self.dragStarted.emit(self._device_name)
+
+    def _on_header_release(self, event: QtGui.QMouseEvent) -> None:
+        was_drag = self._drag_active
+        self._drag_active = False
+        self._drag_press_pos = None
+        if was_drag:
+            return  # 拖动结束：不触发折叠
+        # 点击语义（原 _on_header_click）
         if self._state == "connected":
             self.set_expanded(self._collapsed)
         else:

@@ -29,12 +29,14 @@ import os
 import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import json
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 from gui.base_device_ui import DeviceUIBase
 from gui.device_ui_registry import DeviceUIRegistry, LimbEntry
@@ -47,6 +49,9 @@ from gui.widgets.launcher_ui import LauncherUI
 BLOCK_MIN_WIDTH = 80
 GRID_SPACING = 6
 MAX_GRID_COLS = 9
+
+# t71：QSettings 工厂（生产 = 原生注册表；测试可注入临时 ini 路径验证持久化）
+_SETTINGS_FACTORY = lambda: QtCore.QSettings("Controller", "DevicePage")  # noqa: E731
 
 
 def is_launcher_device(name: str, spec: Any = None) -> bool:
@@ -115,9 +120,13 @@ class DevicePage(QtWidgets.QWidget):
         self._registry = DeviceUIRegistry()
         # P3b：用户主动断连的设备集合（detach 后本地标记，refresh 覆盖灯态为 disconnected）
         self._disconnected: set = set()
+        # t71：显示顺序（拖拽自定义序；None=registry 默认序）。只影响网格排列，
+        # 不影响设备身份/registry 逻辑顺序（时序/装配仍按 registry 序——红线 3）
+        self._display_order: Optional[List[str]] = None
 
         self._build_ui()
         self._fill()               # N1：首次装配（bulk 模式保持折叠）
+        self._load_display_order()  # t71：恢复自定义显示序（QSettings 持久化）
         self._start_timer()
 
     # ------------------------------------------------------------------
@@ -156,6 +165,9 @@ class DevicePage(QtWidgets.QWidget):
         self.btn_collapse_all = QtWidgets.QPushButton("全部折叠")
         self.btn_expand_all = QtWidgets.QPushButton("全部展开")
         self.btn_refresh = QtWidgets.QPushButton("刷新")
+        self.btn_restore_order = QtWidgets.QPushButton("恢复默认顺序")  # t71
+        self.btn_restore_order.setToolTip("恢复 registry 默认显示顺序（清除拖拽自定义排序）")
+        self.btn_restore_order.clicked.connect(self.restore_default_order)
         self.lbl_count = QtWidgets.QLabel("")
         self.btn_collapse_all.clicked.connect(self.collapse_all)
         self.btn_expand_all.clicked.connect(self.expand_all)
@@ -163,6 +175,7 @@ class DevicePage(QtWidgets.QWidget):
         toolbar.addWidget(self.btn_collapse_all)
         toolbar.addWidget(self.btn_expand_all)
         toolbar.addWidget(self.btn_refresh)
+        toolbar.addWidget(self.btn_restore_order)
         toolbar.addStretch()
         toolbar.addWidget(self.lbl_count)
         main_layout.addLayout(toolbar)
@@ -177,6 +190,13 @@ class DevicePage(QtWidgets.QWidget):
         self._container.setLayout(self._grid)
         self.scroll.setWidget(self._container)
         main_layout.addWidget(self.scroll, stretch=1)
+
+        # t71：网格容器作为拖拽落点（QDrag 视觉反馈 + 落位重排）
+        self._container.setAcceptDrops(True)
+        self._container.dragEnterEvent = self._on_container_drag_enter
+        self._container.dragMoveEvent = self._on_container_drag_move
+        self._container.dragLeaveEvent = self._on_container_drag_leave
+        self._container.dropEvent = self._on_container_drop
 
         # ── 底部加号（P2 已接热加载流程） ──
         self.context_button = ContextButton()
@@ -269,6 +289,8 @@ class DevicePage(QtWidgets.QWidget):
             lambda act, n=name: self._on_block_action(n, act)
         )
         block.promptReconnect.connect(self.promptReconnect)
+        # t71：header 拖动 → 页面发起 QDrag（拖拽重排）
+        block.dragStarted.connect(self._start_block_drag)
         # P3b：实验运行中菜单置灰同步
         running = self._experiment_running()
         block.indicator.set_actions_locked(bool(running))
@@ -600,6 +622,23 @@ class DevicePage(QtWidgets.QWidget):
     # ------------------------------------------------------------------
     # 网格重排（动态列数，数据驱动，不硬编码位置）
     # ------------------------------------------------------------------
+    def _grid_order(self) -> List[Tuple[str, BlockWidget]]:
+        """网格显示顺序：自定义序（t71）或 registry 默认序。
+
+        自定义序中未提及的新设备（热加载/新增）追加尾部（保持 registry 序）。
+        """
+        reg_order = self._ordered
+        if not self._display_order:
+            return reg_order
+        by_key = dict(reg_order)
+        ordered = [(k, by_key[k]) for k in self._display_order if k in by_key]
+        seen = {k for k, _ in ordered}
+        ordered += [(k, b) for k, b in reg_order if k not in seen]
+        return ordered
+
+    def _grid_names(self) -> List[str]:
+        return [k for k, _ in self._grid_order()]
+
     def relayout(self) -> None:
         while self._grid.count():
             item = self._grid.takeAt(0)
@@ -611,11 +650,145 @@ class DevicePage(QtWidgets.QWidget):
         # P4b 布局打磨：列数上限封顶（防块过窄；宽屏 >6 列时列宽加宽而非缩块）
         cols = min(cols, MAX_GRID_COLS)
         self._cols = cols
-        for idx, (_name, block) in enumerate(self._ordered):
+        for idx, (_name, block) in enumerate(self._grid_order()):
             row, col = divmod(idx, cols)
             self._grid.addWidget(block, row, col)
         for c in range(cols):
             self._grid.setColumnStretch(c, 1)
+
+    # ------------------------------------------------------------------
+    # t71 拖拽重排 + 位置记忆（显示序，QSettings 持久化）
+    # ------------------------------------------------------------------
+    _DISPLAY_ORDER_KEY = "display_order"
+    _BLOCK_MIME = "application/x-controller-block"
+
+    def _load_display_order(self) -> None:
+        """从 QSettings 恢复自定义显示序（仅保留现存设备；新设备尾部追加）。"""
+        try:
+            settings = _SETTINGS_FACTORY()
+            raw = settings.value(self._DISPLAY_ORDER_KEY, None)
+            if not raw:
+                return
+            names = json.loads(raw) if isinstance(raw, str) else list(raw)
+            valid = [n for n in names if n in self._registry]
+            self._display_order = valid if valid else None
+            if self._display_order:
+                self.relayout()
+        except Exception as exc:
+            print(f"[DevicePage] 恢复显示顺序失败: {exc}")
+            self._display_order = None
+
+    def _save_display_order(self) -> None:
+        settings = _SETTINGS_FACTORY()
+        settings.setValue(self._DISPLAY_ORDER_KEY,
+                          json.dumps(self._display_order or []))
+
+    def set_custom_order(self, ordered_names: List[str]) -> bool:
+        """设置自定义显示顺序（拖拽落位/程序调用）；持久化 + 重排。
+
+        只改显示排列，不改设备身份/registry 逻辑顺序（红线 3）。
+        """
+        known = list(self._registry.keys())
+        valid = [n for n in ordered_names if n in known]
+        seen = set(valid)
+        valid += [n for n in known if n not in seen]  # 未提及设备追加尾部
+        self._display_order = valid
+        self._save_display_order()
+        self.relayout()
+        self._update_count()
+        return True
+
+    def move_block(self, key: str, target_index: int) -> bool:
+        """拖拽落位：把块移动到显示序的 target_index 处（0=最前）。"""
+        names = self._grid_names()
+        if key not in names:
+            return False
+        names.remove(key)
+        target_index = max(0, min(int(target_index), len(names)))
+        names.insert(target_index, key)
+        return self.set_custom_order(names)
+
+    def restore_default_order(self) -> None:
+        """恢复默认顺序（registry 序）；清除 QSettings 记录。"""
+        self._display_order = None
+        try:
+            settings = _SETTINGS_FACTORY()
+            settings.remove(self._DISPLAY_ORDER_KEY)
+        except Exception:
+            pass
+        self.relayout()
+        self._update_count()
+
+    # ── 拖拽交互（QDrag 视觉反馈；offscreen 不可真拖——冒烟直接调 API）──
+
+    def _start_block_drag(self, name: str) -> None:
+        """块 header 拖动发起 QDrag（MIME 携带设备名）。"""
+        drag = QtGui.QDrag(self)
+        mime = QtCore.QMimeData()
+        mime.setData(self._BLOCK_MIME, name.encode("utf-8"))
+        drag.setMimeData(mime)
+        pm = QtGui.QPixmap(120, 40)
+        pm.fill(QtCore.Qt.transparent)
+        drag.setPixmap(pm)
+        drag.setHotSpot(QtCore.QPoint(60, 20))
+        drag.exec_(QtCore.Qt.MoveAction)
+
+    def _drop_key(self, event) -> Optional[str]:
+        mime = event.mimeData()
+        if mime is None or not mime.hasFormat(self._BLOCK_MIME):
+            return None
+        try:
+            return bytes(mime.data(self._BLOCK_MIME)).decode("utf-8")
+        except Exception:
+            return None
+
+    def _find_block_at(self, pos: QtCore.QPoint) -> Optional[str]:
+        """按容器坐标找命中的块（几何命中）。"""
+        for name, block in self._grid_order():
+            if block.geometry().contains(pos):
+                return name
+        return None
+
+    def _set_drop_highlight(self, name: Optional[str]) -> None:
+        for n, block in self._grid_order():
+            block._header.setStyleSheet(
+                "background: rgba(33,150,243,0.28);"
+                if n == name else "")
+        # 高亮后补 hover 基础样式（避免覆盖 _apply_enabled 语义）
+        for n, block in self._grid_order():
+            if n != name and block._header.styleSheet() == "":
+                block._header.setStyleSheet("")
+
+    def _on_container_drag_enter(self, event) -> None:
+        if self._drop_key(event) is not None:
+            event.acceptProposedAction()
+
+    def _on_container_drag_move(self, event) -> None:
+        key = self._drop_key(event)
+        if key is None:
+            return
+        target = self._find_block_at(event.pos())
+        self._set_drop_highlight(target if target != key else None)
+        event.acceptProposedAction()
+
+    def _on_container_drag_leave(self, event) -> None:
+        self._set_drop_highlight(None)
+
+    def _on_container_drop(self, event) -> None:
+        key = self._drop_key(event)
+        if key is None:
+            return
+        target = self._find_block_at(event.pos())
+        self._set_drop_highlight(None)
+        if target is None or target == key:
+            event.acceptProposedAction()
+            return
+        names = self._grid_names()
+        target_index = names.index(target)
+        if names.index(key) < target_index:
+            target_index -= 1  # 移除源后目标索引前移
+        self.move_block(key, target_index)
+        event.acceptProposedAction()
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)

@@ -389,6 +389,75 @@ def main() -> int:
         check(f"sim 下 {_sock_dev} bridge.set 走 stub 不抛（{_msg_sock}）",
               _ok_sock is True)
 
+    # ── 13. t71 拖拽重排 + 位置记忆（显示序，QSettings 持久化） ──
+    import json as _json
+    import tempfile as _tempfile
+    from PyQt5 import QtCore as _QtCore, QtGui as _QtGui
+    import gui.device_page as _dp_mod
+    _reg_names = list(page._registry.keys())
+    check("默认显示序 = registry 序（首位一致）", page._grid_names()[0] == _reg_names[0])
+
+    # 持久化验证：注入临时 ini 路径（本环境原生注册表写入不可用）
+    _ini_path = os.path.join(_tempfile.mkdtemp(prefix="dp_order_"), "settings.ini")
+    _orig_factory = _dp_mod._SETTINGS_FACTORY
+    _dp_mod._SETTINGS_FACTORY = lambda: _QtCore.QSettings(
+        _ini_path, _QtCore.QSettings.IniFormat)
+
+    # 13a. 前 3 台逆序（真差异）→ 显示序与记录一致
+    _first3 = _reg_names[:3]
+    _swapped = list(reversed(_first3)) + _reg_names[3:]
+    check("set_custom_order 生效", page.set_custom_order(_swapped) is True)
+    check("网格显示序 == 记录（前 3 逆序）",
+          page._grid_names()[:3] == list(reversed(_first3)))
+    check("registry 逻辑序不变（身份序红线）",
+          [k for k, _ in page._ordered][:3] == _first3)
+
+    # 13b. move_block（拖拽落位 API）：把首位移到第 2 位
+    _k0 = page._grid_names()[0]
+    check("move_block 移到第 2 位",
+          page.move_block(_k0, 1) is True and page._grid_names()[1] == _k0)
+
+    # 13c. QSettings 持久化：新页面实例恢复自定义序（真实断言：自定义 ≠ registry 序）
+    _saved = page._grid_names()
+    check("自定义序确实不同于 registry 序", _saved != _reg_names)
+    _page2 = DevicePage(bridge=bridge, specs=specs)
+    check("新页面实例恢复自定义显示序（临时 ini 持久化）",
+          _page2._grid_names()[:len(_saved)] == _saved)
+
+    # 13d. 恢复默认顺序 → registry 序 + 设置清除
+    _page2.restore_default_order()
+    check("恢复默认顺序 = registry 序",
+          _page2._grid_names() == list(_page2._registry.keys()))
+    _page3 = DevicePage(bridge=bridge, specs=specs)
+    check("恢复后新实例不再有自定义序",
+          _page3._grid_names() == list(_page3._registry.keys()))
+    _page2.close()
+    _page3.close()
+
+    # 13e. header 点击仍折叠 / 拖动不折叠（t71 交互语义）
+    _b = page.block(_reg_names[0])
+    _b.set_expanded(True)
+    _b._on_header_press(_QtGui.QMouseEvent(
+        _QtCore.QEvent.MouseButtonPress, _QtCore.QPoint(5, 5),
+        _QtCore.Qt.LeftButton, _QtCore.Qt.LeftButton, _QtCore.Qt.NoModifier))
+    _b._on_header_release(_QtGui.QMouseEvent(
+        _QtCore.QEvent.MouseButtonRelease, _QtCore.QPoint(5, 5),
+        _QtCore.Qt.LeftButton, _QtCore.Qt.LeftButton, _QtCore.Qt.NoModifier))
+    check("header 点击（无拖动）仍折叠", _b.is_collapsed())
+    _b2 = page.block(_reg_names[1])
+    _b2.set_expanded(True)
+    _b2._on_header_press(_QtGui.QMouseEvent(
+        _QtCore.QEvent.MouseButtonPress, _QtCore.QPoint(5, 5),
+        _QtCore.Qt.LeftButton, _QtCore.Qt.LeftButton, _QtCore.Qt.NoModifier))
+    _b2._on_header_move(_QtGui.QMouseEvent(
+        _QtCore.QEvent.MouseMove, _QtCore.QPoint(60, 5),
+        _QtCore.Qt.NoButton, _QtCore.Qt.LeftButton, _QtCore.Qt.NoModifier))
+    _b2._on_header_release(_QtGui.QMouseEvent(
+        _QtCore.QEvent.MouseButtonRelease, _QtCore.QPoint(60, 5),
+        _QtCore.Qt.LeftButton, _QtCore.Qt.LeftButton, _QtCore.Qt.NoModifier))
+    check("header 拖动（超阈值）不触发折叠", not _b2.is_collapsed())
+    _dp_mod._SETTINGS_FACTORY = _orig_factory  # 恢复生产工厂
+
     # ── 汇总 ──
     fails = [n for n, ok in PASS if not ok]
     print(f"\n=== {len(PASS) - len(fails)}/{len(PASS)} PASS ===")
