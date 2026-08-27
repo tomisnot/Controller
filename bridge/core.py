@@ -48,32 +48,6 @@ if TYPE_CHECKING:
     from bridge.spec import DeviceSpec, DeviceState
 
 # ---------------------------------------------------------------------------
-# 全局限主任意参数名集合（用于 validate）
-# ---------------------------------------------------------------------------
-
-# docs/bridge_param_names.md 中定义的全部统一参数名
-ALL_PARAM_NAMES: frozenset[str] = frozenset([
-    # 通用
-    "output_state",
-    # EOM / 激光
-    "frequency", "power", "phase",
-    # 微波
-    "raman_freq", "mw_freq",
-    # 延时
-    "delay",
-    # 电极
-    "voltage", "offset",
-    # AWG / VSG 波形
-    "waveform_name", "waveform_type",
-    "arb_state", "iq_state",
-    # 脉冲序列
-    "n_runs",
-    # 串口
-    "state",
-])
-
-
-# ---------------------------------------------------------------------------
 # NormalizedCommand — 标准命令记录
 # ---------------------------------------------------------------------------
 
@@ -237,7 +211,7 @@ class _AdapterFactory:
 
     @classmethod
     def _infer_class(cls, spec: "DeviceSpec") -> Optional[type]:
-        """根据 driver / scpi_family 推断适配器类。"""
+        """根据 driver 推断适配器类（族推断已由 P1a 扫描装配取代，未知一律兜底）。"""
         driver_map: Dict[str, type] = {
             "DummySerial": _NullAdapter,
             "Serial": _NullAdapter,
@@ -245,19 +219,6 @@ class _AdapterFactory:
         }
         if spec.driver in driver_map:
             return driver_map[spec.driver]
-
-        family_map: Dict[str, type] = {
-            "KEYSIGHT": _NullAdapter,
-            "SDG2042X": _NullAdapter,
-            "siglent_sdg_md": _NullAdapter,
-            "DG535": _NullAdapter,
-            "EOM": _NullAdapter,
-            "SLVS44A": _NullAdapter,
-            "SMM100A": _NullAdapter,
-        }
-        for key in (spec.cmd_table, spec.scpi_family):
-            if key in family_map:
-                return family_map[key]
         return None
 
 
