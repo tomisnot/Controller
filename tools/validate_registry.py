@@ -27,6 +27,8 @@ validate_registry.py — sim/instrument_registry.json 结构校验工具（t53�
 4. **跨设备**：engine_name 不得重名（Engine 注册键冲突）；
    共享 ip:port 端点（同机双通道）记 INFO；`_t5_socket_routes` /
    `_t5_visa_routes` 与 instruments 交叉核对（名字不存在 / 地址不一致 → WARN）。
+5. **说明书一致性（S4，t65 P0a）**：适配器 `_PARAMS`/旧 `_SUPPORTED_PARAMS` 声明名
+   均可被 `_resolve_param` 解析、别名唯一无碰撞（防 RB1 别名缺失类）。
 
 输出
 ----
@@ -431,6 +433,84 @@ def check_cross(registry: Dict[str, Any],
 
 
 # ---------------------------------------------------------------------------
+# S4 说明书一致性（t65 P0a）：_PARAMS/_SUPPORTED_PARAMS 声明 ↔ _resolve_param
+# ---------------------------------------------------------------------------
+
+def check_param_specs(rep: "Report") -> List[Tuple[str, str, str]]:
+    """适配器说明书一致性校验（防 RB1 别名缺失类 bug，设计六.3）。
+
+    逐适配器类（经 _AdapterFactory 真实装配路径）：
+      S4.1  每个声明名（_PARAMS 键 / 旧 _SUPPORTED/_BASE/_EXTRA 名）可被
+            _resolve_param 解析回自身（canonical 可解析）
+      S4.2  _PARAMS 的 aliases 均解析到其规范名（无别名漂移）
+      S4.3  同一别名不映射到两个不同规范名（无碰撞）
+
+    依赖项目模块（bridge/adapter），惰性导入；不可导入时 WARN 跳过（保持
+    stdlib-only 的纯 JSON 校验路径不受影响）。
+    """
+    out: List[Tuple[str, str, str]] = []
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from bridge.core import _AdapterFactory, _prepopulate_factory
+        from bridge.ports import DevicePort as _BasePort
+        _prepopulate_factory()
+    except Exception as exc:  # noqa: BLE001
+        out.append((_WARN, "S4.adapter_import",
+                    f"适配器类不可导入，说明书校验跳过: {type(exc).__name__}: {exc}"))
+        return out
+
+    # 显式走基类实现（classmethod.__func__ 取底层函数，显式传 cls）：
+    # eom/rf/rf_extra 有旧"实例方法" _resolve_param/_supported_params 遮蔽新类方法
+    # （P0b 迁移时删除）；S4 校验的是说明书声明级契约（基类逻辑）
+    base_declared = _BasePort.__dict__["_declared_param_names"].__func__
+    base_resolve = _BasePort.__dict__["_resolve_param"].__func__
+
+    classes: Dict[type, list] = {}
+    for key, (cls, _kwargs) in _AdapterFactory._REGISTRY.items():
+        classes.setdefault(cls, []).append(key)
+
+    n_cls = 0
+    for cls, keys in classes.items():
+        n_cls += 1
+        tag = f"S4.{cls.__name__}"
+        try:
+            names = list(base_declared(cls))
+        except Exception as exc:  # noqa: BLE001
+            out.append((_FAIL, tag, f"{cls.__name__} _declared_param_names 异常: {exc}"))
+            continue
+
+        # S4.1：声明名均可 resolve 回自身
+        bad = [n for n in names
+               if base_resolve(cls, n) != n]
+        if bad:
+            out.append((_FAIL, tag, f"声明名不可解析: {sorted(bad)}（防 RB1 别名缺失类）"))
+        # S4.2/S4.3：_PARAMS 别名唯一且映射正确
+        alias_map: Dict[str, str] = {}
+        for canonical, meta in getattr(cls, "_PARAMS", {}).items():
+            for alias in meta.get("aliases", ()):
+                resolved = base_resolve(cls, alias)
+                if resolved != canonical:
+                    out.append((_FAIL, tag,
+                                f"别名 {alias!r} 应解析到 {canonical!r}，实际 {resolved!r}"))
+                prev = alias_map.get(alias)
+                if prev is not None and prev != canonical:
+                    out.append((_FAIL, tag,
+                                f"别名 {alias!r} 碰撞: {prev!r} 与 {canonical!r}"))
+                alias_map[alias] = canonical
+        # 兼容旧别名表
+        for alias, canonical in getattr(cls, "_PARAM_ALIASES", {}).items():
+            if base_resolve(cls, alias) != canonical:
+                out.append((_FAIL, tag, f"旧别名表 {alias!r}→{canonical!r} 解析不一致"))
+        if not any(lvl == _FAIL for lvl, t, _m in out if t == tag):
+            out.append(("PASS", tag,
+                        f"{cls.__name__} 说明书一致（{len(names)} 参数，"
+                        f"keys={sorted(keys)[:4]}{'…' if len(keys) > 4 else ''}）"))
+
+    out.append(("PASS", "S4.summary", f"说明书一致性校验完成（{n_cls} 个适配器类）"))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
 def main(argv: Optional[List[str]] = None) -> int:
@@ -514,6 +594,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         findings.extend(check_device(name, info, cmd_keys))
 
     findings.extend(check_cross(registry, instruments))
+    findings.extend(check_param_specs(rep))
 
     # 统一输出逐条结果（保持插入顺序）
     for level, tag, msg in findings:

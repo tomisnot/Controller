@@ -163,6 +163,91 @@ class DevicePort(ABC):
         """注册 Port 实例到全局注册表（由 ConnectionManager 调用）。"""
         cls._instances[instance.name] = instance
 
+    # ======================================================================
+    # 设备说明书单表（t65 P0a，docs/param_spec_sheet.md）
+    #
+    # 适配器子类声明（写 adapter.py 时一并写，属正常部分）：
+    #   _PARAMS = {
+    #       "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
+    #       "power":     dict(aliases=("pow",), type="float", unit="Vpp", timing=True),
+    #       "modulation":dict(aliases=("mod",), type="enum", options=("ON", "OFF")),
+    #   }
+    #   _COMMANDS = {"frequency": "{ch}:BSWV FRQ,{value}Hz", ...}   # setpoint 命令模板
+    #   COMMAND_PATTERNS = ...                                       # 复杂设备命令模式（P0b）
+    #
+    # 兼容层：无 _PARAMS 的旧适配器（仅 _SUPPORTED_PARAMS/_BASE_PARAMS/_EXTRA_PARAMS/
+    # _PARAM_ALIASES）仍可派生 supported/resolve——渐进迁移不破坏现有功能。
+    # ======================================================================
+
+    # 规范名 → {aliases, type, unit, options, timing}
+    _PARAMS: Dict[str, dict] = {}
+    # setpoint 命令模板：规范名 → 模板字符串或模板元组（P0b 迁移用，本步仅定义约定）
+    _COMMANDS: Dict[str, Any] = {}
+    # 复杂设备显式命令模式（P0b 迁移用，本步仅定义约定）
+    COMMAND_PATTERNS: Any = None
+    # 兼容旧别名表：别名 → 规范名（可选，_PARAMS 的 aliases 优先）
+    _PARAM_ALIASES: Dict[str, str] = {}
+
+    @classmethod
+    def _declared_param_names(cls) -> list:
+        """规范名有序列表（GUI 显示序）。
+
+        有 _PARAMS → 按 dict 键序；否则按旧声明（_SUPPORTED_PARAMS → _BASE+_EXTRA）去重序。
+        """
+        if cls._PARAMS:
+            return list(cls._PARAMS.keys())
+        names: list = []
+        for attr in ("_SUPPORTED_PARAMS", "_BASE_PARAMS", "_EXTRA_PARAMS"):
+            val = getattr(cls, attr, None)
+            if val:
+                names.extend(n for n in val if n not in names)
+        return names
+
+    @classmethod
+    def _supported_params(cls) -> set:
+        """规范名集合（GUI 显示/校验用）。"""
+        return set(cls._declared_param_names())
+
+    @classmethod
+    def _resolve_param(cls, name: str) -> Optional[str]:
+        """别名→规范名（提交/校验用）。
+
+        有 _PARAMS：规范名直接命中；aliases 命中 → canonical；都不在 → None（报"不支持"）。
+        无 _PARAMS（兼容）：_PARAM_ALIASES 别名表 → canonical；否则声明内直接命中。
+        """
+        if cls._PARAMS:
+            if name in cls._PARAMS:
+                return name
+            for canonical, meta in cls._PARAMS.items():
+                if name in meta.get("aliases", ()):
+                    return canonical
+            return None
+        if name in cls._PARAM_ALIASES:
+            return cls._PARAM_ALIASES[name]
+        # 用 _declared_param_names（本类 classmethod，不会被旧实例方法遮蔽）
+        return name if name in cls._declared_param_names() else None
+
+    @classmethod
+    def _timing_params(cls) -> list:
+        """可时序参数（timing=True，P4 时序自动接入用）。"""
+        if not cls._PARAMS:
+            return []
+        return [p for p, m in cls._PARAMS.items() if m.get("timing")]
+
+    @classmethod
+    def _param_meta(cls, name: str) -> Optional[dict]:
+        """规范名 → {type, unit, options, timing}（控件渲染/校验）。
+
+        无 _PARAMS（旧适配器）→ None，GUI 回退本地 _PARAM_META。
+        """
+        # 显式走本基类 _resolve_param（旧适配器实例方法遮蔽时仍取声明级解析）
+        canonical = DevicePort.__dict__["_resolve_param"].__func__(cls, name)
+        if canonical is None:
+            return None
+        if cls._PARAMS and canonical in cls._PARAMS:
+            return dict(cls._PARAMS[canonical])
+        return None
+
 
 # ---------------------------------------------------------------------------
 # SetpointPort — 参数设定型

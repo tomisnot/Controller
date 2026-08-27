@@ -303,9 +303,9 @@ class DeviceUIBase(QtWidgets.QWidget):
     # 模板参数表（build_default 实现）
     # ------------------------------------------------------------------
 
-    # t59：参数只来自适配器声明（_SUPPORTED_PARAMS / _BASE_PARAMS+_EXTRA_PARAMS）。
+    # t59：参数只来自适配器声明；t65 P0a：声明源 = 说明书单表（_PARAMS）派生或旧属性兼容。
     # GUI 不做兜底候选、不按 spec/driver 猜参数——无声明 → 空表 + 占位提示。
-    # 别名映射（声明可能含别名，如 MW 的 "freq"）：归一到 canonical 显示名并去重。
+    # 别名映射（旧声明可能含别名，如 MW 的 "freq"）：归一到 canonical 显示名并去重。
     _ALIAS_TO_CANONICAL = {
         "freq": "frequency",
         "amp": "amplitude",
@@ -315,12 +315,14 @@ class DeviceUIBase(QtWidgets.QWidget):
     def _infer_param_list(self) -> List[Tuple[str, str, str, str]]:
         """参数列表 = 适配器声明（_probe_adapter_params 保序结果）。
 
-        无声明 → 返回空列表（面板显示"适配器未声明参数能力"占位，不猜）。
+        元信息（type/unit/options）优先取说明书单表 `adapter._param_meta`（t65），
+        回退 GUI 本地 _PARAM_META。无声明 → 空列表（面板占位，不猜）。
         """
         declared = self._probe_adapter_params()
         if not declared:
             return []
 
+        adapter = getattr(self, "_last_probed_adapter", None)
         # 按声明顺序，别名归一到 canonical 并去重（如 MW 声明 frequency+freq → 只渲染 frequency）
         seen: set = set()
         ordered: List[str] = []
@@ -333,20 +335,35 @@ class DeviceUIBase(QtWidgets.QWidget):
 
         result = []
         for param_name in ordered:
-            meta = _PARAM_META.get(param_name)
-            if meta is None:
-                display_label = param_name.replace("_", " ").title()
-                unit, type_hint = "", "float"
+            # 单表元信息优先（t65：type/unit/options 来自 _PARAMS）
+            sheet_meta = None
+            if adapter is not None:
+                pm = getattr(adapter, "_param_meta", None)
+                if callable(pm):
+                    try:
+                        sheet_meta = pm(param_name)
+                    except Exception:
+                        sheet_meta = None
+            if sheet_meta:
+                unit = str(sheet_meta.get("unit", ""))
+                type_hint = str(sheet_meta.get("type", "float"))
             else:
-                display_label, unit, type_hint = meta
+                meta = _PARAM_META.get(param_name)
+                if meta is None:
+                    unit, type_hint = "", "float"
+                else:
+                    _label, unit, type_hint = meta
+            meta0 = _PARAM_META.get(param_name)
+            display_label = (meta0[0] if meta0
+                             else param_name.replace("_", " ").title())
             result.append((param_name, display_label, unit, type_hint))
         return result
 
     def _probe_adapter_params(self) -> Optional[List[str]]:
         """经 bridge.adapter() 读适配器声明参数（保序、去重，黑盒纪律）。
 
-        优先级：_SUPPORTED_PARAMS → _BASE_PARAMS → _EXTRA_PARAMS
-        （t58 后全部适配器均有 _SUPPORTED_PARAMS，作为权威声明）。
+        t65：优先 `adapter._declared_param_names()`（说明书单表 _PARAMS dict 序；
+        无单表 → 旧 _SUPPORTED_PARAMS/_BASE_PARAMS/_EXTRA_PARAMS 派生序）。
         无声明 / 无适配器 → None（调用方空表 + 占位，不猜）。
         """
         try:
@@ -355,6 +372,15 @@ class DeviceUIBase(QtWidgets.QWidget):
             return None
         if adapter is None:
             return None
+        self._last_probed_adapter = adapter
+        declared = getattr(adapter, "_declared_param_names", None)
+        if callable(declared):
+            try:
+                names = list(declared())
+            except Exception:
+                names = []
+            return names or None
+        # 兜底：直接读旧属性（理论上 _declared_param_names 已在 DevicePort 基类，不会走到）
         ordered: List[str] = []
         seen: set = set()
         for attr in ("_SUPPORTED_PARAMS", "_BASE_PARAMS", "_EXTRA_PARAMS"):
@@ -465,9 +491,18 @@ class DeviceUIBase(QtWidgets.QWidget):
         else:
             return make_scientific(initial if initial is not None else 0.0)
 
-    @staticmethod
-    def _enum_options(param_name: str) -> List[str]:
-        """枚举参数的候选选项（可按设备扩展）。"""
+    def _enum_options(self, param_name: str) -> List[str]:
+        """枚举参数候选选项：说明书单表 `_PARAMS[].options` 优先（t65），回退静态表。"""
+        adapter = getattr(self, "_last_probed_adapter", None)
+        if adapter is not None:
+            pm = getattr(adapter, "_param_meta", None)
+            if callable(pm):
+                try:
+                    sheet_meta = pm(param_name)
+                except Exception:
+                    sheet_meta = None
+                if sheet_meta and sheet_meta.get("options"):
+                    return list(sheet_meta["options"])
         options = {
             "waveform_type":  ["SINE", "SQUARE", "RAMP", "PULSE", "DC", "ARB"],
             "trigger_source": ["1", "2", "3", "4"],
