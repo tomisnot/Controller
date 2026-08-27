@@ -135,7 +135,7 @@ class _MWBase(SetpointPort):
         "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
     }
 
-    def __init__(self, address: Optional[str] = None) -> None:
+    def __init__(self, address: Optional[str] = None, **kwargs: Any) -> None:
         if not self.device_name:
             raise NotImplementedError("subclass must set device_name")
         self._address = address or self.address

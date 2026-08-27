@@ -348,6 +348,7 @@ class _EOMAdapterBase(SetpointPort):
         timeout: float = 5.0,
         manager: Optional[Any] = None,
         ramp: bool = False,
+        **kwargs: Any,
     ) -> None:
         """初始化 EOM 适配器。
 

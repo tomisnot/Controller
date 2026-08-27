@@ -507,7 +507,7 @@ class DevicePage(QtWidgets.QWidget):
                 kwargs = _AdapterFactory._build_kwargs(spec)
             if adapter_cls is None:
                 return False, f"重装配 {key}: 无适配器类可重建"
-            _AdapterFactory._ADAPTER_PARAM_FILTER.get(adapter_cls, lambda k: False)(kwargs)
+            # t73 F1：_ADAPTER_PARAM_FILTER 已删除——统一构造签名吞掉多余字段
         except Exception as exc:
             return False, f"重装配 {key}: 工厂解析失败 {exc}"
         attach = getattr(self._bridge, "attach_adapter", None)

@@ -323,6 +323,7 @@ class _RFAdapterBase(SetpointPort):
         timeout: float = 5.0,
         manager: Optional[Any] = None,
         channel: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
         if not self.DEVICE_NAME:
             raise TypeError("_RFAdapterBase 不可直接实例化")

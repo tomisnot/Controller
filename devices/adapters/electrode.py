@@ -142,6 +142,7 @@ class ElectrodeAdapter(SetpointPort):
         ip: Optional[str] = None,
         channel: Optional[str] = None,
         port: int = 5025,
+        **kwargs: Any,
     ) -> None:
         """初始化。
 

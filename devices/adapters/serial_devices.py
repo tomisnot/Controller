@@ -58,14 +58,17 @@ class ArduinoSyncAdapter(SerialPort):
         self,
         port: str = "COM3",
         baudrate: int = 115200,
+        serial_port: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
         """初始化 Arduino 适配器。
 
         Args:
             port:     串口设备名（COM3）
             baudrate: 波特率（115200）
+            serial_port: spec 字段别名（t73：统一签名——serial_port 映射到 port）
         """
-        self._port = port
+        self._port = port or serial_port or "COM3"
         self._baudrate = baudrate
         self._device_name = "Arduino"
         self._cm = get_manager()
@@ -209,14 +212,17 @@ class FreezingPulseAdapter(SerialPort):
         self,
         port: str = "COM5",
         baudrate: int = 115200,
+        serial_port: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
         """初始化 FreezingPulse 适配器。
 
         Args:
             port:     串口设备名（COM5）
             baudrate: 波特率（115200）
+            serial_port: spec 字段别名（t73：统一签名——serial_port 映射到 port）
         """
-        self._port = port
+        self._port = port or serial_port or "COM5"
         self._baudrate = baudrate
         self._device_name = "FreezingPulse"
         self._cm = get_manager()

@@ -131,6 +131,7 @@ class PulseStreamerAdapter(PulseSequencePort):
         ip: str = "192.168.1.5",
         port: int = 8050,
         sim: bool = False,
+        **kwargs: Any,
     ) -> None:
         """初始化 PulseStreamer 适配器。
 

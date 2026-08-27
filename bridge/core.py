@@ -127,10 +127,6 @@ class _AdapterFactory:
     # name → (adapter class, init_kwargs)
     _REGISTRY: Dict[str, tuple[type, Dict[str, Any]]] = {}
 
-    # 参数过滤映射：适配器类 → 过滤函数（从 kwargs 删除不接受的键）
-    # C5：解决适配器参数名与 spec 字段名不一致的问题
-    _ADAPTER_PARAM_FILTER: Dict[type, callable] = {}
-
     @classmethod
     def register(
         cls,
@@ -170,9 +166,6 @@ class _AdapterFactory:
         # 合并：spec 地址信息 > 预登记 extra_kwargs（避免硬编码与 registry 漂移）
         spec_kwargs = cls._build_kwargs(spec)
         kwargs: Dict[str, Any] = {**extra_kwargs, **spec_kwargs}
-
-        # 适配器参数名与 spec 字段名不一致时过滤（C5 修正：消除参数漂移）
-        cls._ADAPTER_PARAM_FILTER.get(adapter_cls, lambda k: False)(kwargs)
 
         # name 作为 positional arg 传入（_NullAdapter 显式需要；其他忽略多余参数）
         _name = kwargs.pop("name", spec.engine_name)
@@ -881,28 +874,8 @@ def _prepopulate_factory() -> None:
     if unexpected:
         print(f"[DeviceBridge] WARNING: 数据驱动登记超出显式表: {sorted(unexpected)}")
 
-    # 参数过滤：解决适配器参数名与 spec 字段名不一致（C5 修正）
-    from devices.adapters.awg import (BlueAWGAdapter, BlueAWGAdapter_CH2,
-                                       AddressingAWGAdapter, SPMWAWGAdapter, PDMWAWGAdapter)
-    from devices.adapters.vsg import SM100AAdapter
-    from devices.adapters.serial_devices import FreezingPulseAdapter
-    from devices.adapters.pulse_streamer import PulseStreamerAdapter
-
-    # BlueAWGAdapter (SiglentSDGAdapter) 不接受 address（VISA 地址由 device_name 指定）
-    for _cls in (BlueAWGAdapter, BlueAWGAdapter_CH2, AddressingAWGAdapter,
-                 SPMWAWGAdapter, PDMWAWGAdapter):
-        _AdapterFactory._ADAPTER_PARAM_FILTER[_cls] = lambda k: k.pop("address", None) or False
-
-    # SM100AAdapter 不接受 address
-    _AdapterFactory._ADAPTER_PARAM_FILTER[SM100AAdapter] = lambda k: k.pop("address", None) or False
-
-    # FreezingPulseAdapter 用 port/baudrate 而非 serial_port
-    _AdapterFactory._ADAPTER_PARAM_FILTER[FreezingPulseAdapter] = (
-        lambda k: (k.update(port=k.pop("serial_port", k.get("port"))) or True)
-    )
-
-    # PulseStreamerAdapter 不接受 name
-    _AdapterFactory._ADAPTER_PARAM_FILTER[PulseStreamerAdapter] = lambda k: k.pop("name", None) or False
+    # t73 F1：_ADAPTER_PARAM_FILTER 补丁表已删除——DevicePort 基类统一构造签名
+    # （接受 spec 全字段 + 吞掉多余），适配器覆写 __init__ 均带 **kwargs 兼容。
 
 
 # ---------------------------------------------------------------------------

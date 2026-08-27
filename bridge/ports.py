@@ -123,6 +123,17 @@ class DevicePort(ABC):
     """
     _instances: Dict[str, "DevicePort"] = {}  # class-level registry: name → instance
 
+    # t73 F1 统一构造签名（方案 A）：接受 DeviceSpec 全字段并吞掉多余字段。
+    # 适配器子类覆写 __init__ 时须带 **kwargs 兼容（签名统一 ≠ 逻辑相同）；
+    # 不覆写的子类直接继承本签名（零参数构造也合法）。
+    def __init__(self, name: Optional[str] = None, *,
+                 ip: Optional[str] = None, port: Any = None,
+                 address: Optional[str] = None, serial_port: Optional[str] = None,
+                 baudrate: Any = None, channel: Any = None,
+                 device_name: Optional[str] = None, **kwargs: Any) -> None:
+        super().__init__()
+        self._spec_identity: Optional[str] = name or device_name
+
     @property
     @abstractmethod
     def name(self) -> str:

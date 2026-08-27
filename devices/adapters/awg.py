@@ -258,6 +258,7 @@ class SiglentSDGAdapter(WaveformPort):
         ip: Optional[str] = None,
         port: Optional[int] = None,
         channel: Optional[int] = None,
+        **kwargs: Any,
     ) -> None:
         self._device_name = device_name or self.DEVICE_NAME
         self._ip = ip or self.DEFAULT_IP

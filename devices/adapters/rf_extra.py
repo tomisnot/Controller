@@ -313,6 +313,7 @@ class _RFAdapterBase(SetpointPort):
         timeout: float = 5.0,
         manager: Optional[Any] = None,
         channel: Optional[str] = None,
+        **kwargs: Any,
     ) -> None:
         if not self.DEVICE_NAME:
             raise TypeError("_RFAdapterBase 不可直接实例化")
@@ -779,6 +780,7 @@ class AddressingXYAdapter(SetpointPort):
         port: Optional[int] = None,
         timeout: float = 5.0,
         manager: Optional[Any] = None,
+        **kwargs: Any,
     ) -> None:
         reg_ip, reg_port = self._lookup_registry_address()
         self._ip: str = str(ip or reg_ip or self.DEFAULT_IP)
