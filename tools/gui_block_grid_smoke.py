@@ -347,6 +347,23 @@ def main() -> int:
     check("成功提交清除 last_error", reg.last_error("BlueEOM.frequency") == "")
     blue._bridge_set = _orig_set   # 恢复真实 bridge set（后续刷新用）
 
+    # 11f. t60：回读显示不重新下发设备（refresh_values → load_readback 走 display_fn）
+    _rb_calls = []
+    _orig_rb_set = blue._bridge_set
+    _orig_rb_get = blue._bridge_get
+    blue._bridge_set = lambda p, v: _rb_calls.append((p, v))
+    for _val in ("", None):
+        blue._bridge_get = lambda p, v=_val: v
+        blue.refresh_values()
+        check(f"回读空值({_val!r})不调 bridge.set", len(_rb_calls) == 0)
+    def _boom_get(_p):
+        raise RuntimeError("sim socket 中断")
+    blue._bridge_get = _boom_get
+    blue.refresh_values()
+    check("回读异常不调 bridge.set、不崩", len(_rb_calls) == 0)
+    blue._bridge_get = _orig_rb_get
+    blue._bridge_set = _orig_rb_set
+
     # ── 汇总 ──
     fails = [n for n, ok in PASS if not ok]
     print(f"\n=== {len(PASS) - len(fails)}/{len(PASS)} PASS ===")

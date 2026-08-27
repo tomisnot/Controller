@@ -410,9 +410,9 @@ class DeviceUIBase(QtWidgets.QWidget):
             if param_name in self._initial_read:
                 initial_values[full_name] = self._initial_read[param_name]
 
-        # 初始基准载入：先记 _last_committed 再写控件（old==new，不误报黄）
+        # 初始基准载入（t60：走 display_fn 只写控件，绝不经 bridge.set；空值容错不刷屏）
         if initial_values:
-            self._registry.load(initial_values, suppress_after_write=True)
+            self._registry.load(initial_values, suppress_after_write=True, tolerant=True)
 
         outer.addStretch(1)
         return panel
@@ -436,7 +436,8 @@ class DeviceUIBase(QtWidgets.QWidget):
         self._bridge.set(self._device_name, param_name, value)
 
     def refresh_values(self) -> None:
-        """展开时自动回读全部参数（走 registry.load，无假触摸）。"""
+        """展开时自动回读显示（t60：走 load_readback——bridge.get 结果直接写控件显示，
+        **不重新下发设备**（绝不调 bridge.set）；None/''/异常 → 静默容错不刷屏）。"""
         reg = getattr(self, "_registry", None)
         if reg is None:
             return
@@ -445,9 +446,9 @@ class DeviceUIBase(QtWidgets.QWidget):
             try:
                 data[f"{self._device_name}.{param_name}"] = self._bridge_get(param_name)
             except Exception:
-                pass
+                pass  # t60：get 失败（如 sim socket 中断）→ 跳过该参数，不报错刷屏
         if data:
-            reg.load(data, suppress_after_write=True)
+            reg.load_readback(data)
 
     def _make_param_widget(self, param_name: str, type_hint: str) -> QtWidgets.QWidget:
         """按 type_hint 创建值控件（模板控件工厂）；记录初始值作提交基准。"""
@@ -652,6 +653,24 @@ def _self_test() -> int:
     sp = make_spinbox(42)
     assert sp.value() == 42, "spinbox 初值错误"
     results.append("控件工厂（scientific/combobox/checkbox/spinbox）通过")
+
+    # ── 测试 5（t60）：回读显示不重新下发设备（load_readback 走 display_fn，绝不调 bridge.set）──
+    _set_calls = []
+    _orig_bset = ui._bridge_set
+    ui._bridge_set = lambda p, v: _set_calls.append((p, v))
+    _orig_bget = ui._bridge_get
+    for _val in ("", None):
+        ui._bridge_get = lambda p, v=_val: v
+        ui.refresh_values()
+        assert not _set_calls, f"回读空值/None 不应调 bridge.set: {_set_calls}"
+    def _raise_get(_p):
+        raise RuntimeError("sim socket 中断")
+    ui._bridge_get = _raise_get
+    ui.refresh_values()
+    assert not _set_calls, "get 异常回读也不应调 bridge.set"
+    ui._bridge_get = _orig_bget
+    ui._bridge_set = _orig_bset
+    results.append("回读显示（''/None/异常）→ 不调 bridge.set、不崩不刷屏")
 
     print("=== DeviceUIBase offscreen 自测 ===")
     for r in results:

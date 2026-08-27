@@ -83,7 +83,15 @@ class ParamRegistry:
     # ── 绑定 ──
 
     def bind(self, full_name: str, read_fn: Callable, write_fn: Callable,
-             widget: Any = None):
+             widget: Any = None, display_fn: Callable = None):
+        """绑定参数。
+
+        read_fn    读控件值（触摸/collect 用）
+        write_fn   提交写入（commit_pending/set 走它——Controller 下为 bridge.set）
+        display_fn 只写控件显示（load/回读走它——t60：绝不触发 bridge.set）
+        """
+        if display_fn is None:
+            display_fn = write_fn   # 显式 bind 未给 display 时保持兼容（=write_fn）
         if widget is not None:
             self._widget_map[full_name] = widget
             original_write = write_fn
@@ -98,7 +106,7 @@ class ParamRegistry:
                     print(f"[param_registry] 绿色高亮失败: {exc}")
 
             write_fn = _green_write
-        self._bindings[full_name] = (read_fn, write_fn)
+        self._bindings[full_name] = (read_fn, write_fn, display_fn)
 
     def bind_widget(self, full_name: str, widget: Any, kind: Optional[str] = None,
                     read_fn: Callable = None, write_fn: Callable = None,
@@ -152,8 +160,24 @@ class ParamRegistry:
             else:
                 write_fn = lambda v: widget.setText(str(v))
 
+        # t60：display_fn = 只写控件（回读/载入显示），与 write_fn（提交走 bridge.set）分离
+        if kind == "combobox":
+            display_fn = lambda v: widget.setCurrentText(str(v))
+        elif kind == "checkbox":
+            display_fn = lambda v, w=widget: w.setChecked(
+                bool(v) if not isinstance(v, str)
+                else v.strip().lower() in ("true", "1", "yes", "on"))
+        elif kind == "spinbox":
+            display_fn = lambda v: widget.setValue(int(v))
+        elif kind == "scientific":
+            display_fn = lambda v: widget.setText(self.format_scientific(v))
+        elif kind == "lineedit":
+            display_fn = lambda v: widget.setText(str(v))
+        else:
+            display_fn = lambda v: widget.setText(str(v))
+
         hl = highlight if highlight is not None else widget
-        self.bind(full_name, read_fn, write_fn, widget=hl)
+        self.bind(full_name, read_fn, write_fn, widget=hl, display_fn=display_fn)
 
         # 触摸信号
         touch_sig = None
@@ -205,7 +229,7 @@ class ParamRegistry:
         entry = self._bindings.get(full_name)
         if entry is None:
             return
-        _, read_fn = entry
+        _, read_fn, _ = entry
         if full_name not in self._pending:
             old_value = self._last_committed.get(full_name)
             if old_value is None:
@@ -249,7 +273,7 @@ class ParamRegistry:
             w = info.get("widget")
             if not self._values_differ(old_v, new_v):
                 continue  # 未变：保持无色
-            _, write_fn = entry
+            _, write_fn, _ = entry
             try:
                 write_fn(new_v)
                 self._last_committed[fn] = new_v
@@ -336,7 +360,7 @@ class ParamRegistry:
             raise KeyError(f"[param_registry] 未注册的参数: {full_name}")
         self.discard_pending()
         self._clear_highlights()
-        _, write_fn = entry
+        _, write_fn, _ = entry
         write_fn(value)
         self._last_committed[full_name] = value
         for cb in self._after_write_callbacks:
@@ -346,22 +370,33 @@ class ParamRegistry:
                 print(f"[param_registry] after_write 回调异常: {exc}")
 
     def collect(self) -> Dict[str, Any]:
-        return {fn: read_fn() for fn, (read_fn, _) in self._bindings.items()}
+        return {fn: read_fn() for fn, (read_fn, _, _) in self._bindings.items()}
 
-    def load(self, data: Dict[str, Any], *, suppress_after_write: bool = False):
-        """批量载入：先记 _last_committed 再写控件（回填不误报黄，t1 §5 风险 3）。"""
+    def load(self, data: Dict[str, Any], *, suppress_after_write: bool = False,
+             tolerant: bool = False):
+        """批量载入显示（t60：走 display_fn 只写控件，**绝不经 write_fn/bridge.set**）。
+
+        先记 _last_committed 再写控件（回填不误报黄，t1 §5 风险 3）。
+        tolerant=True（回读场景）：None/'' 值跳过（不显示、不更新基准、不打日志刷屏）；
+        display 异常同样静默跳过。
+        """
         self.discard_pending()
         self._clear_highlights()
         for full_name, value in data.items():
             entry = self._bindings.get(full_name)
             if entry is None:
                 continue
-            _, write_fn = entry
+            _, _, display_fn = entry
+            if tolerant and (value is None
+                             or (isinstance(value, str) and not value.strip())):
+                continue  # t60：空值容错——不显示、不更新基准、不打日志
             try:
                 self._last_committed[full_name] = value  # 先更新基准
-                write_fn(value)                          # 写控件触发 mark_touched（old==new）
+                display_fn(value)                        # 只写控件显示（不触发 bridge.set）
             except Exception as exc:
-                print(f"[param_registry] load {full_name} 失败: {exc}")
+                if not tolerant:
+                    print(f"[param_registry] load {full_name} 失败: {exc}")
+                # tolerant：静默跳过（显示容错，不刷屏）
         self._pending.clear()
         if not suppress_after_write:
             for cb in self._after_write_callbacks:
@@ -369,6 +404,10 @@ class ParamRegistry:
                     cb()
                 except Exception as exc:
                     print(f"[param_registry] after_write 回调异常: {exc}")
+
+    def load_readback(self, data: Dict[str, Any], *, suppress_after_write: bool = True):
+        """回读显示（t60）：tolerant load——bridge.get 结果直接写控件，不重新下发设备。"""
+        self.load(data, suppress_after_write=suppress_after_write, tolerant=True)
 
     # ── 查询（t56：红态错误 / pending 数量） ──
 
