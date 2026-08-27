@@ -469,13 +469,13 @@ class DeviceUIBase(QtWidgets.QWidget):
     # ------------------------------------------------------------------
 
     def _build_footer(self) -> QtWidgets.QWidget:
-        """构建 footer：最近命令（command_log 过滤该设备）+ UI 模块文件名。"""
+        """构建 footer：UI 模块文件名（最近命令不进 UI，改后台 print 供调试）。"""
         footer = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(footer)
         layout.setContentsMargins(0, 2, 0, 0)
         layout.setSpacing(0)
 
-        # 最近命令（只读，最长一条）
+        # 最近命令（UI 不显示，后台 print 供调试/控制台查看）
         last_cmd = "（无命令记录）"
         try:
             if self._bridge is not None:
@@ -486,9 +486,7 @@ class DeviceUIBase(QtWidgets.QWidget):
                     last_cmd = f"SET/GET {entry.param}={entry.value!r} [{ok_str}]"
         except Exception:
             pass
-        lbl_cmd = QtWidgets.QLabel(f"最近命令: {last_cmd}")
-        lbl_cmd.setStyleSheet("color: #888; font-size: 11px;")
-        layout.addWidget(lbl_cmd)
+        print(f"[DeviceUI {self._device_name}] 最近命令: {last_cmd}")
 
         # UI 模块文件名（热加载后自动更新）
         lbl_ui = QtWidgets.QLabel(f"UI: {self.__class__.__module__}")
