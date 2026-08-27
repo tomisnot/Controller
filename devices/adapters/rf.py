@@ -331,7 +331,16 @@ class _RFAdapterBase(SetpointPort):
         self._port: int = int(port if port is not None
                               else (reg_port or self.DEFAULT_PORT))
         # channel override: allows _AdapterFactory to pass channel=N from registry
-        self._ch: str = str(channel) if channel is not None else self.CHANNEL
+        # t72 修复（双 C 前缀）：channel 来源有两种形态——limb_map 传 int/裸数字
+        # （"2"），DEVICE_META.connection.channel / registry 传 "C2" 形。本族命令
+        # 模板自带 "C" 前缀（f"C{ch}:BSWV..."），"C2" 形再拼即成非法 "CC2:"
+        #（sim 表 ^C[12]: 永不命中=频率从未进引擎；对真机同为错误命令——
+        # ground truth=legacy C1:BSWV，见模块头行号对照）。统一归一为裸数字。
+        _ch_raw = str(channel).strip().upper() if channel is not None \
+            else str(self.CHANNEL).strip().upper()
+        if _ch_raw.startswith("C"):
+            _ch_raw = _ch_raw[1:]
+        self._ch: str = _ch_raw
         self._timeout = float(timeout)
         self._cm = manager if manager is not None else get_manager()
         self._registered = False

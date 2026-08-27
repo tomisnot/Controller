@@ -8,8 +8,9 @@
 
 - 🔧 **RB1 别名缺失**：`_SUPPORTED_PARAMS` 声明 fsk_hop/hop_freq/fsk_carrier 但 `_PARAM_ALIASES` 没注册 → GUI 显示却提交"不支持"（自相矛盾）。修：补别名 或 声明别名合并（B 方案）
 - ✅ **同 IP 多通道路由冲突**（t70 已修）：wiring 建立 devices_by_address 全枚举（primary=最先注册者，不再覆盖丢失）+ rf_extra `_RFBackend` 补 "DEVICE <name>" 首行问候（rf.py 同款；引擎认识才发，真机零影响）→ RB2 命令进自己引擎设备，孪生零串档（事实断言 45/45）。registry 未登记设备（PushOP/AddressingRF）维持 primary 兜底路由
-- 🔧 **rf.py 族 channel 双 C 前缀**（t70 复现新发现）：registry channel="C1"/"C2"，rf.py 频率模板又拼 "C" → 实发 `CC1:BSWV FRQ` → sim 表 `^C[12]:` 永不匹配 → Coolmot/Coolpush/Repump/RamanRepump/TrapRF/MT 的**频率从未进引擎状态**（smoke 用类默认纯数字 channel 构造，测不到生产 registry 路径——规范③反面教材）。修：channel 归一（registry→"1"/"2" 或模板去 "C"），需连 rb_fsk/equivalence 断言复核
-- 🔧 **siglent FRQ 带 Hz 后缀 parse 静默丢值**（t70 复现发现）：`C2:BSWV FRQ,1420000000Hz` matched=True 但 parse_freq 抛 "could not convert" → 状态未写（日志有 parse_error 但门禁无人断言）。修：parse_freq 剥单位后缀 + （可选）parse_error 入门禁
+- ✅ **rf.py 族 channel 双 C 前缀**（t72 已修）：`_RFAdapterBase.__init__` 归一 channel（"C1"形→裸数字，模板自带 C 前缀不变）——生产装配（registry/DEVICE_META 传 "C1" 形；limb_map 传 int 形本就安全）实发从 `CC1:BSWV`（sim 永不匹配；对真机同为非法命令，ground truth=legacy C1:BSWV）恢复单 C。**生产路径断言**已入 adapter_smoke_rf 4b 节（bridge 真实装配 6 台：无 CC 前缀 + 命令形制精确 + 频率进引擎状态），GUI 走查 8 台频率首次落地引擎、同机双通道零串扰
+- ✅ **siglent FRQ 带 Hz 后缀 parse 静默丢值**（t72 已修）：`parse_freq` 后缀表补 HZ/UHZ（判定顺序 GHZ>MHZ>KHZ>UHZ>HZ）——旧缺 HZ → float("…Hz") ValueError → matched=True 却 state 空（engine L204 对 dict parser 结果做 state.update，"FRQ pattern 不存状态"系旧误注释，已在 smoke 修正归因）。三形式单测（100MHz/100e6/100000000Hz==1e8）+ 引擎端到端断言入 scpi_engine_self_test（G1）；md 表 HFRQ 同修
+- 🔧 **socket 后端空闲掉线无自动重连**（t72 顺带发现，sim 侧已缓解）：ScpiTCPServer handler 空闲超时原 5s，适配器持久连接设计下长会话下一次写入打在服务端已关 socket → WinError 10053（生产路径冒烟坐实；疑为用户 t62 后仍偶报 10053 的残余通道）。t72 已提 sim 侧空闲超时 600s；**真机侧遗留**：_RFSocketBackend/_RFBackend 建议 write/query 捕获取失效→重连+单次重试（真机 SDG 也可能自断空闲连接）——待队长裁决是否立项
 - 🔧 **RamanEOM modulation 命令表缺口**：适配器发 `:SOUR:AM:STATe ON` 但 `keysight_eom_table` 无 AM pattern → unmatched（adapter_smoke 已知缺口）
 - 🔧 **sim 适配器 get 缓存化**：t51/t35 约定 status/get 只读缓存不触发真机 I/O——GUI 已容错，适配器/引擎侧未完全落地
 - ✅ 参数超量 / 两阶段提交删列 / 回读清绿 / 10053 / 重复 UI 名 / 最近命令后台化 / 块尺寸与 header 文字 —— 已修

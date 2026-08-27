@@ -706,6 +706,39 @@ def test_parse_empty_input_guards():
 
 
 # -----------------------------------------------------------------------------
+# 测试 16（t72）：parse_freq 单位后缀完备性（HZ 缺失=FRQ 静默丢值根因）
+# -----------------------------------------------------------------------------
+def test_parse_freq_unit_suffixes():
+    """t72 fix: parse_freq 旧后缀表缺 "HZ"——siglent FRQ 实发 "FRQ,100000000Hz"
+    （regex 把单位并进 val 组）→ float("…Hz") ValueError → parse_error 静默丢值，
+    matched=True 掩盖。三形式必须同为 1e8；UHZ 一并补全（顺序敏感）。
+    """
+    print("\n=== test_parse_freq_unit_suffixes (t72) ===")
+    assert parse_freq("100MHz") == 1e8, f"MHz: {parse_freq('100MHz')}"
+    assert parse_freq("100e6") == 1e8, f"100e6: {parse_freq('100e6')}"
+    assert parse_freq("100000000Hz") == 1e8, f"HZ: {parse_freq('100000000Hz')}"
+    assert parse_freq("100000000") == 1e8, f"bare: {parse_freq('100000000')}"
+    assert parse_freq("100000000hz") == 1e8, f"小写 hz: {parse_freq('100000000hz')}"
+    assert parse_freq("1GHZ") == 1e9
+    assert parse_freq("1000kHz") == 1e6, f"kHz: {parse_freq('1000kHz')}"
+    assert parse_freq("1000000uHz") == 1.0, f"uHz: {parse_freq('1000000uHz')}"
+    print("  三形式 100MHz/100e6/100000000Hz == 1e8 + GHZ/MHZ/KHZ/UHZ/HZ 全后缀 OK")
+
+    # 引擎端到端：siglent FRQ 命令真正写入状态且无 parse_error
+    from sim.scpi_devices import siglent_sdg_table
+    eng = Engine()
+    eng.register("SDG", siglent_sdg_table(), state={})
+    eng.write("SDG", "C1:BSWV FRQ,1420000000Hz")
+    last = eng.get_command_log("SDG")[-1]
+    assert last.get("matched") is True, f"应 matched: {last}"
+    assert not last.get("parse_error"), f"不应有 parse_error: {last}"
+    assert float(eng.get_state("SDG")["frq_ch1"]) == 1.42e9, \
+        f"frq_ch1 应为 1.42e9: {eng.get_state('SDG')}"
+    print("  引擎集成：C1:BSWV FRQ,1420000000Hz → state.frq_ch1=1.42e9 无 parse_error OK")
+    print("  PASS")
+
+
+# -----------------------------------------------------------------------------
 # main
 # -----------------------------------------------------------------------------
 def main() -> int:
@@ -724,6 +757,7 @@ def main() -> int:
     test_keysight_awg_abbreviation_coverage()  # t13
     test_vsg_bb_commands()  # t23
     test_parse_empty_input_guards()  # t29 R1 fix
+    test_parse_freq_unit_suffixes()  # t72 HZ 后缀缺失修复
     print("\nALL TESTS PASSED [OK]")
     return 0
 

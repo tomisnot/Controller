@@ -318,13 +318,20 @@ class Engine:
 # 解析辅助：常见 SCPI 数值
 # -----------------------------------------------------------------------------
 def parse_freq(s: str) -> float:
-    """FREQ 100e6 / FREQ 100MHz / FREQ 100.0 都接受，返 Hz。"""
+    """FREQ 100e6 / FREQ 100MHz / FREQ 100000000Hz / FREQ 100.0 都接受，返 Hz。
+
+    t72 修复：补 HZ/UHZ 后缀——siglent FRQ 命令实发 "FRQ,1420000000Hz"（regex
+    把单位并进 val 组），旧实现后缀表缺 HZ → float("…Hz") 抛 ValueError →
+    engine 记 parse_error 静默丢值（matched=True 但状态从未写入）。
+    顺序敏感：GHZ/MHZ/KHZ/UHZ 须先于 HZ 判定（"1000UHZ" 也 endswith HZ）。
+    """
     s = s.strip() if isinstance(s, str) else ""
     if not s:
         return 0.0  # R1 fix: 空输入/None 不抛 ValueError
     mul = 1.0
     s_up = s.upper()
-    for suffix, factor in [("GHZ", 1e9), ("MHZ", 1e6), ("KHZ", 1e3)]:
+    for suffix, factor in [("GHZ", 1e9), ("MHZ", 1e6), ("KHZ", 1e3),
+                           ("UHZ", 1e-6), ("HZ", 1.0)]:
         if s_up.endswith(suffix):
             s = s[:-len(suffix)]
             mul = factor
@@ -392,7 +399,11 @@ class _ScpiTCPHandler(socketserver.BaseRequestHandler):
     否则视为 write，回空行。
     """
     engine: Engine = None  # 由 server 注入
-    timeout: float = 5.0  # 连接内空闲超时（秒）
+    # t72：5.0 → 600.0。适配器按"持久连接"设计（ConnectionManager 复用），
+    # 旧 5s 空闲即关连接 → 长会话里下一次 sendall 打在死 socket 上抛
+    # WinError 10053（生产路径冒烟复现坐实；亦为用户"重启后仍偶发 10053"
+    # 的残余风险面）。半开连接的线程回收由 daemon 线程兜底，600s 足够。
+    timeout: float = 600.0  # 连接内空闲超时（秒）
 
     def handle(self) -> None:
         engine: Engine = self.engine
