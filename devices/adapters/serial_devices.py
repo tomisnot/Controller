@@ -47,6 +47,9 @@ class ArduinoSyncAdapter(SerialPort):
         adapter.set("state", "r")   # 等价写法
     """
 
+    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
+    _SUPPORTED_PARAMS: tuple = ("state",)
+
     def __init__(
         self,
         port: str = "COM3",
@@ -64,6 +67,9 @@ class ArduinoSyncAdapter(SerialPort):
         self._cm = get_manager()
         self._registered = False
         self._state = ""  # 当前状态（仅缓存最后一个 'r' 命令）
+
+    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
+    _SUPPORTED_PARAMS: tuple = ("state",)
 
     @property
     def name(self) -> str:
@@ -185,6 +191,9 @@ class FreezingPulseAdapter(SerialPort):
             lambda v: float(v),  # dBm，直接发送
         ),
     }
+
+    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
+    _SUPPORTED_PARAMS: tuple = ("frequency", "power")
 
     def __init__(
         self,

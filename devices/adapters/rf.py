@@ -290,6 +290,8 @@ class _RFAdapterBase(SetpointPort):
     DEFAULT_IP: str = ""
     DEFAULT_PORT: int = 5025
     CHANNEL: str = "1"  # "1" or "2"
+    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
+    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "amplitude")
 
     def __init__(
         self,

@@ -126,8 +126,17 @@ def main() -> int:
         if rows > 0:
             rows_gt0 += 1
     check("展开块 body 渲染不崩（模板有 body widget / launcher 合法）", bodies_ok)
-    # 模板参数行 > 0 的块：28 台非 launcher 中绝大多数应有参数（≥24）
-    check(f"模板参数行 > 0 的块 ≥ 24（实际 {rows_gt0}）", rows_gt0 >= 24)
+    # t59：参数行数 = 适配器声明数（零兜底）——有声明设备行>0，无声明设备空表+占位
+    from gui.base_device_ui import DeviceUIBase as _DUIBase
+    declared_ok = 0
+    for _n in page._registry.keys():
+        _b = page.body(_n)
+        if isinstance(_b, _DUIBase) and _b._probe_adapter_params():
+            declared_ok += 1
+    check(f"参数行 > 0 的块数 = 有声明设备数（{declared_ok}）", rows_gt0 == declared_ok)
+    # t59 事实基线：18 台有声明；10 台无声明（NI_DAQ/DG535×2/PulseStreamer/电极矩阵=特殊自定义
+    # UI 域；RamanModAWG IP TBD、AWG_Vx/y/z VISA、synchroArduino=适配器未装配）→ 空表+占位，不猜
+    check(f"有声明设备数 ≥ 15（实际 {declared_ok}）", declared_ok >= 15)
 
     # ── 5. 加号按钮 + 接线（t49：点击会弹 QFileDialog，offscreen 不可交互；
     #        改为断言 addRequested 已连接到热加载入口，对话框路径由 GUI 承担）──
@@ -287,16 +296,25 @@ def main() -> int:
     # 11a. 参数行数（对照 device_parameter_scale 事实标准）
     blue = page.body("BlueEOM")
     blue_rows = {p for p, *_ in getattr(blue, "_param_rows", [])}
-    check("BlueEOM 参数 ≤2（frequency/power）",
-          len(blue_rows) <= 2 and "frequency" in blue_rows and "power" in blue_rows)
+    check("BlueEOM 参数 =2（frequency/power）",
+          len(blue_rows) == 2 and "frequency" in blue_rows and "power" in blue_rows)
     mw = page.body("MWGenerator_1")
     mw_rows = {p for p, *_ in getattr(mw, "_param_rows", [])}
-    check("MWGenerator_1 参数 =1（frequency）",
-          len(mw_rows) == 1 and "frequency" in mw_rows)
-    v000 = page.body("AWG_electrodes")   # 电极块（registry 1 条，matrix_of=8）
-    v000_rows = {p for p, *_ in getattr(v000, "_param_rows", [])}
-    check("AWG_electrodes 参数 =2（voltage/offset）",
-          len(v000_rows) == 2 and {"voltage", "offset"} <= v000_rows)
+    check("MWGenerator_1 参数 =1（frequency，别名 freq 去重）",
+          len(mw_rows) == 1 and "frequency" in mw_rows and "freq" not in mw_rows)
+    # t59：无声明设备 → 空表 + 占位（不猜参数）
+    no_decl = [n for n in ("AWG_electrodes", "NI_DAQ", "synchroArduino")
+               if n in page._registry]
+    no_decl_rows_ok = all(len(getattr(page.body(n), "_param_rows", [])) == 0
+                          for n in no_decl)
+    check("无声明设备参数行 = 0（AWG_electrodes/NI_DAQ/synchroArduino）", no_decl_rows_ok)
+    no_decl_placeholder_ok = all(
+        page.body(n) is not None and getattr(page.body(n), "_body_widget", None) is not None
+        and "未声明参数能力" in "".join(
+            w.text() for w in page.body(n)._body_widget.findChildren(QtWidgets.QLabel))
+        for n in no_decl
+    )
+    check("无声明设备显示占位（适配器未声明参数能力）", no_decl_placeholder_ok)
     # 11b. 无"设置/回读"按钮（模板行 = 参数名/值/单位 三要素）
     check("模板无「设置/回读」按钮", len(blue.findChildren(QtWidgets.QPushButton)) == 0)
     # 11c. 两阶段提交：触摸→黄 → 提交→绿（mock set 成功，确定性不依赖 sim stub I/O）

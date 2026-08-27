@@ -222,13 +222,7 @@ class DevicePage(QtWidgets.QWidget):
             if ui is not None:
                 return ui
         ui = _TemplateBodyUI(name, spec=spec, bridge=self._bridge)
-        # 模板无参数（适配器参数与候选集无交集，如 AddressingXY）：占位提示不崩
-        if len(getattr(ui, "_param_rows", [])) == 0:
-            body_widget = getattr(ui, "_body_widget", None)
-            if body_widget is not None and body_widget.layout() is not None:
-                lbl = QtWidgets.QLabel("（该设备无模板参数，可用底部加号加载自定义 UI）")
-                lbl.setStyleSheet("color: #999; padding: 4px;")
-                body_widget.layout().addWidget(lbl)
+        # t59：无声明占位由模板面板自身处理（"适配器未声明参数能力"），页面不重复添加
         return ui
 
     def _on_open_window(self, name: str) -> None:

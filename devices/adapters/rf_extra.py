@@ -272,6 +272,8 @@ class _RFAdapterBase(SetpointPort):
     CHANNEL: str = "C1"
     _BASE_PARAMS: Tuple[str, ...] = ("frequency", "power")
     _EXTRA_PARAMS: Tuple[str, ...] = ()
+    # 统一参数名全集（_supported_params() = BASE+EXTRA；t58 能力声明）
+    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "power")
 
     def __init__(
         self,
@@ -641,6 +643,10 @@ class RB1Adapter(_RFAdapterBase):
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
     _EXTRA_PARAMS = ("modulation", "hop_freq", "fsk_carrier", "fsk_hop")
+    # t58 能力声明：RB1 扩展 FSK 参数（BASE+EXTRA 全集）
+    _SUPPORTED_PARAMS: Tuple[str, ...] = (
+        "frequency", "power", "modulation", "hop_freq", "fsk_carrier", "fsk_hop",
+    )
 
 
 class RB2Adapter(_RFAdapterBase):
@@ -691,6 +697,8 @@ class AddressingXYAdapter(SetpointPort):
     DEFAULT_IP = "192.168.1.7"
     DEFAULT_PORT = 5025
     _BASE_PARAMS = ("offset_x", "offset_y")
+    # t58 能力声明：AddressingXY set/get 支持 offset_x/offset_y
+    _SUPPORTED_PARAMS: Tuple[str, ...] = ("offset_x", "offset_y")
 
     def __init__(
         self,

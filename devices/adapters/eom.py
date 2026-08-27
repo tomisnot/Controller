@@ -341,6 +341,8 @@ class _EOMAdapterBase(SetpointPort):
     DEFAULT_PORT: int = 5025
     _BASE_PARAMS: Tuple[str, ...] = ("frequency", "power")
     _EXTRA_PARAMS: Tuple[str, ...] = ()   # 子类扩展（如 modulation）
+    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
+    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "power")
 
     def __init__(
         self,
@@ -680,3 +682,5 @@ class RamanEOMAdapter(_EOMAdapterBase):
     DEFAULT_IP = "192.168.1.16"
     DEFAULT_PORT = 2000
     _EXTRA_PARAMS = ("modulation",)
+    # t58 能力声明：基类 frequency/power + modulation
+    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "power", "modulation")

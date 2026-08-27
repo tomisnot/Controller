@@ -292,65 +292,33 @@ class DeviceUIBase(QtWidgets.QWidget):
     # 模板参数表（build_default 实现）
     # ------------------------------------------------------------------
 
-    # t56：核心候选集（用户反馈"每设备 1-2 参"，不再渲染 18 个）
-    _CORE_SETPOINT = ("frequency", "power", "voltage", "offset", "output_state")
-    _CORE_SERIAL = ("state", "output_state")
-    _CORE_OTHER = ("frequency", "power", "output_state", "state")
+    # t59：参数只来自适配器声明（_SUPPORTED_PARAMS / _BASE_PARAMS+_EXTRA_PARAMS）。
+    # GUI 不做兜底候选、不按 spec/driver 猜参数——无声明 → 空表 + 占位提示。
+    # 别名映射（声明可能含别名，如 MW 的 "freq"）：归一到 canonical 显示名并去重。
+    _ALIAS_TO_CANONICAL = {
+        "freq": "frequency",
+        "amp": "amplitude",
+        "mod": "modulation",
+    }
 
     def _infer_param_list(self) -> List[Tuple[str, str, str, str]]:
-        """推断参数列表 [(param_name, display_label, unit, type_hint), ...]。
+        """参数列表 = 适配器声明（_probe_adapter_params 保序结果）。
 
-        t56 修复（用户反馈参数超量）：
-        - 候选集缩到核心参数（_CORE_SETPOINT 5 个）
-        - 探测成功（_SUPPORTED_PARAMS/_BASE_PARAMS/_EXTRA_PARAMS）按能力过滤
-        - 探测失败按 spec 提示回退核心 1-3 个（对照 device_parameter_scale：
-          MW 1 参 / 电极 2 参 / EOM·RF 2 参），**不渲染 18 个**
+        无声明 → 返回空列表（面板显示"适配器未声明参数能力"占位，不猜）。
         """
-        spec = self._spec
-        if spec is None:
-            return [("status", "设备状态", "", "str")]
+        declared = self._probe_adapter_params()
+        if not declared:
+            return []
 
-        driver = spec.driver or ""
-        cmd_table = spec.cmd_table or ""
-        scpi_family = spec.scpi_family or ""
-
-        # t56：探测优先——适配器暴露能力（_SUPPORTED/_BASE/_EXTRA_PARAMS）时直接作为候选
-        supported = self._probe_adapter_params()
-        if supported:
-            candidates = supported & (set(self._CORE_SETPOINT) | set(self._CORE_SERIAL)
-                                      | set(self._CORE_OTHER))
-            if not candidates:
-                return []   # 能力集与核心集无交集（如 AddressingXY offset_x/y）→ 占位
-        else:
-            # 探测失败：按 spec 提示回退核心子集（不渲染 18 个）
-            # 电极类（设备名含 electrode / driver 缺省但 ip+channel）：voltage/offset
-            if "electrode" in (self._device_name or "").lower() or (
-                    not driver and getattr(spec, "ip", None)
-                    and getattr(spec, "channel", None)):
-                candidates = {"voltage", "offset"}
-            else:
-                is_setpoint = False
-                if driver in ("pyvisa", "socket"):
-                    is_setpoint = True
-                elif "SDG" in scpi_family or "siglent" in scpi_family.lower():
-                    is_setpoint = True
-                elif "AWG" in cmd_table or "eom" in cmd_table.lower():
-                    is_setpoint = True
-
-                if is_setpoint:
-                    candidates = set(self._CORE_SETPOINT)
-                elif driver in ("DummySerial", "Serial"):
-                    candidates = set(self._CORE_SERIAL)
-                else:
-                    candidates = set(self._CORE_OTHER)
-                candidates = self._fallback_core(candidates, driver, cmd_table,
-                                                 scpi_family, is_setpoint)
-
-        # 保序展示：核心顺序优先（去重），其余按名排序
+        # 按声明顺序，别名归一到 canonical 并去重（如 MW 声明 frequency+freq → 只渲染 frequency）
         seen: set = set()
-        ordered = [p for p in self._CORE_SETPOINT + self._CORE_OTHER
-                   if p in candidates and not (p in seen or seen.add(p))]
-        ordered += sorted(candidates - set(ordered))
+        ordered: List[str] = []
+        for param_name in declared:
+            canonical = self._ALIAS_TO_CANONICAL.get(param_name, param_name)
+            if canonical in seen:
+                continue
+            seen.add(canonical)
+            ordered.append(canonical)
 
         result = []
         for param_name in ordered:
@@ -363,28 +331,12 @@ class DeviceUIBase(QtWidgets.QWidget):
             result.append((param_name, display_label, unit, type_hint))
         return result
 
-    @staticmethod
-    def _fallback_core(candidates: set, driver: str, cmd_table: str,
-                       scpi_family: str, is_setpoint: bool) -> set:
-        """探测失败回退核心子集（1-3 个，不渲染 18 个）。"""
-        if not is_setpoint:
-            return {"state"} if "state" in candidates else {"frequency"}
-        ct = (cmd_table or "").lower()
-        sf = (scpi_family or "").lower()
-        # 电极类（无 driver 但有 ip+channel；或 cmd_table 含 electrode）
-        if "electrode" in ct or (not driver and "channel" in sf):
-            return {"voltage", "offset"} & candidates or {"voltage"}
-        # MW：单参 frequency
-        if "mw" in sf or "mw" in ct:
-            return {"frequency"}
-        # EOM/RF/AWG/SDG/KEYSIGHT：frequency+power
-        return {"frequency", "power"} & candidates or {"frequency"}
+    def _probe_adapter_params(self) -> Optional[List[str]]:
+        """经 bridge.adapter() 读适配器声明参数（保序、去重，黑盒纪律）。
 
-    def _probe_adapter_params(self) -> Optional[set]:
-        """经 bridge.adapter() 探测适配器实际支持的参数集（黑盒纪律）。
-
-        探测 _SUPPORTED_PARAMS（electrode 类）或 _BASE_PARAMS+_EXTRA_PARAMS
-        （rf/eom 类）；探测失败返回 None（调用方保持候选集）。
+        优先级：_SUPPORTED_PARAMS → _BASE_PARAMS → _EXTRA_PARAMS
+        （t58 后全部适配器均有 _SUPPORTED_PARAMS，作为权威声明）。
+        无声明 / 无适配器 → None（调用方空表 + 占位，不猜）。
         """
         try:
             adapter = self._bridge.adapter(self._device_name)
@@ -392,16 +344,17 @@ class DeviceUIBase(QtWidgets.QWidget):
             return None
         if adapter is None:
             return None
-        params: set = set()
+        ordered: List[str] = []
+        seen: set = set()
         for attr in ("_SUPPORTED_PARAMS", "_BASE_PARAMS", "_EXTRA_PARAMS"):
             val = getattr(adapter, attr, None)
-            if val:
-                params |= set(val)
-        # 适配器把别名（freq/amp/mod）映射到统一名时，统一名在 set() 内接受；
-        # 若只探测到别名（如 amplitude），补上 _PARAM_META 中的统一名
-        if params:
-            return params
-        return None
+            if not val:
+                continue
+            for p in val:
+                if p not in seen:
+                    seen.add(p)
+                    ordered.append(p)
+        return ordered or None
 
     def _build_template_param_panel(self) -> QtWidgets.QWidget:
         """构建模板参数表（t56：参数名/值输入框/单位 三要素，删"状态/设置/回读"列与按钮）。
@@ -418,6 +371,14 @@ class DeviceUIBase(QtWidgets.QWidget):
         outer.setSpacing(2)
 
         param_list = self._infer_param_list()
+        if not param_list:
+            # t59：无适配器声明 → 空表 + 占位（不猜参数）
+            lbl = QtWidgets.QLabel("（适配器未声明参数能力）")
+            lbl.setStyleSheet("color: #999; padding: 4px;")
+            outer.addWidget(lbl)
+            outer.addStretch(1)
+            return panel
+
         initial_values = {}
         for (param_name, display_label, unit, type_hint) in param_list:
             # 值控件（构造时已回读初始值）

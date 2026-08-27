@@ -39,7 +39,7 @@ import socket
 import struct
 import sys
 import threading
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 # 确保项目根在 sys.path（供 bridge / sim 导入）
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -204,6 +204,10 @@ class VSGAdapter(WaveformPort):
     DEFAULT_IP: str = "192.168.1.27"
     DEFAULT_PORT: int = 5025
     DEFAULT_CHANNEL: int = 1
+    # 统一参数名全集（set 实际接受；t58 能力声明，供 UI/探针使用）
+    _SUPPORTED_PARAMS: Tuple[str, ...] = (
+        "frequency", "power", "arb_state", "iq_state", "output_state",
+    )
 
     def __init__(
         self,
@@ -444,6 +448,10 @@ class SM100AAdapter(VSGAdapter):
     DEVICE_NAME = "VSG_RohdeSchwarz_SMM100A"
     DEFAULT_IP = "192.168.1.28"
     DEFAULT_PORT = 5025
+    # t58 能力声明：SMM100A set 无 iq_state（继承基类 5 参中的 4 个）
+    _SUPPORTED_PARAMS: Tuple[str, ...] = (
+        "frequency", "power", "arb_state", "output_state",
+    )
 
     def set(self, param: str, value: Union[float, int, str], unit: str = "") -> None:
         """R&S SMM100A 参数设定（使用 Keysight AWG 风格命令）。"""

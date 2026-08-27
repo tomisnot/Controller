@@ -227,6 +227,11 @@ class SiglentSDGAdapter(WaveformPort):
     DEFAULT_IP: str = "192.168.1.22"
     DEFAULT_PORT: int = 5025
     DEFAULT_CHANNEL: int = 1
+    # 统一参数名全集（set 实际接受；t58 能力声明，供 UI/探针使用）
+    _SUPPORTED_PARAMS: Tuple[str, ...] = (
+        "frequency", "voltage", "offset", "phase",
+        "output_state", "waveform_type",
+    )
 
     def __init__(
         self,
