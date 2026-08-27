@@ -609,6 +609,15 @@ class DevicePage(QtWidgets.QWidget):
         self._update_count()
 
     def _refresh_expanded_body(self, name: str, block: BlockWidget) -> None:
+        # t56：展开时自动回读参数（registry.load 无假触摸）
+        limb = self._registry.get(name)
+        if limb is not None and limb.body is not None:
+            refresh = getattr(limb.body, "refresh_values", None)
+            if callable(refresh):
+                try:
+                    refresh()
+                except Exception as exc:
+                    print(f"[DevicePage] refresh_values({name}) 失败: {exc}")
         try:
             log = self._bridge.command_log(device=name)
             if log:

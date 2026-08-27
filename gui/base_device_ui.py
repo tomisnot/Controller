@@ -225,11 +225,13 @@ class DeviceUIBase(QtWidgets.QWidget):
         self._parent_block = parent_block
         self.skip_footer = False   # 完全自定义时置 True 跳过 footer
 
-        # 参数行记录（模板参数表用）：[(param, widget, unit, dot, type_hint)]
+        # 参数行记录（模板参数表用）：[(param, widget, unit, row_container, type_hint)]
         self._param_rows: List[Tuple] = []
 
-        # 状态灯（P1 简化：无需 registry，直接行级标色）
-        self._dirty_states: Dict[str, bool] = {}
+        # t56：初始回读值缓存（作两阶段提交 _last_committed 基准，防首次触摸误报）
+        self._initial_read: Dict[str, Any] = {}
+        # t56：两阶段提交注册表（每设备一个实例，隔离失败域）
+        self._registry: Any = None
 
         # 懒初始化 bridge（未注入时经单例取）
         if self._bridge is None:
@@ -290,14 +292,19 @@ class DeviceUIBase(QtWidgets.QWidget):
     # 模板参数表（build_default 实现）
     # ------------------------------------------------------------------
 
+    # t56：核心候选集（用户反馈"每设备 1-2 参"，不再渲染 18 个）
+    _CORE_SETPOINT = ("frequency", "power", "voltage", "offset", "output_state")
+    _CORE_SERIAL = ("state", "output_state")
+    _CORE_OTHER = ("frequency", "power", "output_state", "state")
+
     def _infer_param_list(self) -> List[Tuple[str, str, str, str]]:
         """推断参数列表 [(param_name, display_label, unit, type_hint), ...]。
 
-        与 device_panel._build_param_list/_infer_active_params 同思路：
-        spec 驱动（driver/cmd_table/scpi_family）→ 候选参数集；
-        若 bridge 暴露适配器能力（_SUPPORTED_PARAMS/_BASE_PARAMS/_EXTRA_PARAMS）
-        则按实际支持过滤（黑盒纪律：经 bridge.adapter() 探测，不直接 import）。
-        _PARAM_META 补显示元数据。
+        t56 修复（用户反馈参数超量）：
+        - 候选集缩到核心参数（_CORE_SETPOINT 5 个）
+        - 探测成功（_SUPPORTED_PARAMS/_BASE_PARAMS/_EXTRA_PARAMS）按能力过滤
+        - 探测失败按 spec 提示回退核心 1-3 个（对照 device_parameter_scale：
+          MW 1 参 / 电极 2 参 / EOM·RF 2 参），**不渲染 18 个**
         """
         spec = self._spec
         if spec is None:
@@ -307,36 +314,46 @@ class DeviceUIBase(QtWidgets.QWidget):
         cmd_table = spec.cmd_table or ""
         scpi_family = spec.scpi_family or ""
 
-        # 候选参数集（与 device_panel 一致：setpoint 类设备 → 典型参数）
-        is_setpoint = False
-        if driver in ("pyvisa", "socket"):
-            is_setpoint = True
-        elif "SDG" in scpi_family or "siglent" in scpi_family.lower():
-            is_setpoint = True
-        elif "AWG" in cmd_table or "eom" in cmd_table.lower():
-            is_setpoint = True
-
-        if is_setpoint:
-            candidates = {
-                "frequency", "power", "phase", "offset", "voltage",
-                "output_state", "arb_state", "iq_state",
-                "waveform_name", "waveform_type",
-                "delay", "modulation_type", "modulation_frequency",
-                "clock_frequency", "ramp_time", "burst_count",
-                "trap_x", "trap_y",
-            }
-        elif driver in ("DummySerial", "Serial"):
-            candidates = {"state", "output_state"}
-        else:
-            candidates = {"frequency", "power", "output_state", "state"}
-
-        # 按适配器实际能力过滤（若 bridge 可探测）
+        # t56：探测优先——适配器暴露能力（_SUPPORTED/_BASE/_EXTRA_PARAMS）时直接作为候选
         supported = self._probe_adapter_params()
         if supported:
-            candidates &= supported
+            candidates = supported & (set(self._CORE_SETPOINT) | set(self._CORE_SERIAL)
+                                      | set(self._CORE_OTHER))
+            if not candidates:
+                return []   # 能力集与核心集无交集（如 AddressingXY offset_x/y）→ 占位
+        else:
+            # 探测失败：按 spec 提示回退核心子集（不渲染 18 个）
+            # 电极类（设备名含 electrode / driver 缺省但 ip+channel）：voltage/offset
+            if "electrode" in (self._device_name or "").lower() or (
+                    not driver and getattr(spec, "ip", None)
+                    and getattr(spec, "channel", None)):
+                candidates = {"voltage", "offset"}
+            else:
+                is_setpoint = False
+                if driver in ("pyvisa", "socket"):
+                    is_setpoint = True
+                elif "SDG" in scpi_family or "siglent" in scpi_family.lower():
+                    is_setpoint = True
+                elif "AWG" in cmd_table or "eom" in cmd_table.lower():
+                    is_setpoint = True
+
+                if is_setpoint:
+                    candidates = set(self._CORE_SETPOINT)
+                elif driver in ("DummySerial", "Serial"):
+                    candidates = set(self._CORE_SERIAL)
+                else:
+                    candidates = set(self._CORE_OTHER)
+                candidates = self._fallback_core(candidates, driver, cmd_table,
+                                                 scpi_family, is_setpoint)
+
+        # 保序展示：核心顺序优先（去重），其余按名排序
+        seen: set = set()
+        ordered = [p for p in self._CORE_SETPOINT + self._CORE_OTHER
+                   if p in candidates and not (p in seen or seen.add(p))]
+        ordered += sorted(candidates - set(ordered))
 
         result = []
-        for param_name in sorted(candidates):
+        for param_name in ordered:
             meta = _PARAM_META.get(param_name)
             if meta is None:
                 display_label = param_name.replace("_", " ").title()
@@ -345,6 +362,23 @@ class DeviceUIBase(QtWidgets.QWidget):
                 display_label, unit, type_hint = meta
             result.append((param_name, display_label, unit, type_hint))
         return result
+
+    @staticmethod
+    def _fallback_core(candidates: set, driver: str, cmd_table: str,
+                       scpi_family: str, is_setpoint: bool) -> set:
+        """探测失败回退核心子集（1-3 个，不渲染 18 个）。"""
+        if not is_setpoint:
+            return {"state"} if "state" in candidates else {"frequency"}
+        ct = (cmd_table or "").lower()
+        sf = (scpi_family or "").lower()
+        # 电极类（无 driver 但有 ip+channel；或 cmd_table 含 electrode）
+        if "electrode" in ct or (not driver and "channel" in sf):
+            return {"voltage", "offset"} & candidates or {"voltage"}
+        # MW：单参 frequency
+        if "mw" in sf or "mw" in ct:
+            return {"frequency"}
+        # EOM/RF/AWG/SDG/KEYSIGHT：frequency+power
+        return {"frequency", "power"} & candidates or {"frequency"}
 
     def _probe_adapter_params(self) -> Optional[set]:
         """经 bridge.adapter() 探测适配器实际支持的参数集（黑盒纪律）。
@@ -370,58 +404,92 @@ class DeviceUIBase(QtWidgets.QWidget):
         return None
 
     def _build_template_param_panel(self) -> QtWidgets.QWidget:
-        """构建模板参数表（参数名/值控件/单位/状态灯/设置/回读）。"""
-        panel = QtWidgets.QWidget()
-        grid = QtWidgets.QGridLayout(panel)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(4)
+        """构建模板参数表（t56：参数名/值输入框/单位 三要素，删"状态/设置/回读"列与按钮）。
 
-        header = ["参数", "值", "单位", "状态", "设置", "回读"]
-        for col, text in enumerate(header):
-            lbl = QtWidgets.QLabel(text)
-            lbl.setStyleSheet("font-weight: bold; color: #666;")
-            grid.addWidget(lbl, 0, col)
+        行底色 = 两阶段提交状态：黄=已编辑未提交 / 绿=已提交 / 红=提交失败。
+        回车或失焦提交（lineedit/scientific）、checkbox/combobox 变更即提交。
+        """
+        from gui.param_registry import ParamRegistry
+        self._registry = ParamRegistry()
+
+        panel = QtWidgets.QWidget()
+        outer = QtWidgets.QVBoxLayout(panel)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(2)
 
         param_list = self._infer_param_list()
-        for row, (param_name, display_label, unit, type_hint) in enumerate(param_list, start=1):
-            # 参数名
-            grid.addWidget(QtWidgets.QLabel(display_label), row, 0)
-
-            # 值控件（按 type_hint 选型）
+        initial_values = {}
+        for (param_name, display_label, unit, type_hint) in param_list:
+            # 值控件（构造时已回读初始值）
             widget = self._make_param_widget(param_name, type_hint)
-            grid.addWidget(widget, row, 1)
 
-            # 单位
-            grid.addWidget(QtWidgets.QLabel(unit), row, 2)
+            # 行容器（registry 高亮目标：黄/绿/红底色）
+            row = QtWidgets.QWidget()
+            row.setObjectName("param_row")
+            row.setAutoFillBackground(True)
+            row_layout = QtWidgets.QHBoxLayout(row)
+            row_layout.setContentsMargins(4, 2, 4, 2)
+            row_layout.setSpacing(6)
+            row_layout.addWidget(QtWidgets.QLabel(display_label))
+            row_layout.addWidget(widget, 1)
+            row_layout.addWidget(QtWidgets.QLabel(unit))
+            outer.addWidget(row)
 
-            # 状态灯（黄绿简化版）
-            dot = StatusDot("gray")
-            grid.addWidget(dot, row, 3)
-
-            # 设置 / 回读按钮
-            btn_set = QtWidgets.QPushButton("→")
-            btn_set.setFixedWidth(28)
-            btn_set.setToolTip(f"设定 {display_label}({param_name})")
-            btn_set.clicked.connect(
-                lambda checked=False, p=param_name, w=widget, t=type_hint: self._on_set(p, w, t)
+            # 两阶段提交绑定（SLM 语义：read_fn=读控件值，write_fn=写设备——
+            # read_fn 交给 bind_widget 按 kind 自动生成，勿覆盖为 bridge.get）
+            full_name = f"{self._device_name}.{param_name}"
+            kind = self._widget_kind(type_hint, param_name)
+            self._registry.bind_widget(
+                full_name, widget, kind=kind,
+                write_fn=lambda v, p=param_name: self._bridge_set(p, v),
+                commit_on_change=True if kind in ("checkbox", "combobox") else None,
+                highlight=row,
             )
-            grid.addWidget(btn_set, row, 4)
+            self._param_rows.append((param_name, widget, unit, row, type_hint))
+            if param_name in self._initial_read:
+                initial_values[full_name] = self._initial_read[param_name]
 
-            btn_get = QtWidgets.QPushButton("←")
-            btn_get.setFixedWidth(28)
-            btn_get.setToolTip(f"回读 {display_label}({param_name})")
-            btn_get.clicked.connect(
-                lambda checked=False, p=param_name, w=widget, d=dot: self._on_get(p, w, d)
-            )
-            grid.addWidget(btn_get, row, 5)
+        # 初始基准载入：先记 _last_committed 再写控件（old==new，不误报黄）
+        if initial_values:
+            self._registry.load(initial_values, suppress_after_write=True)
 
-            self._param_rows.append((param_name, widget, unit, dot, type_hint))
-
-        grid.setColumnStretch(1, 1)
+        outer.addStretch(1)
         return panel
 
+    @staticmethod
+    def _widget_kind(type_hint: str, param_name: str) -> str:
+        """type_hint → registry bind_widget kind。"""
+        if type_hint == "bool":
+            return "checkbox"
+        if type_hint == "int":
+            return "spinbox"
+        if type_hint == "enum" or param_name in ("waveform_type", "trigger_source",
+                                                  "delay_reference"):
+            return "combobox"
+        return "scientific"
+
+    def _bridge_get(self, param_name: str) -> Any:
+        return self._bridge.get(self._device_name, param_name)
+
+    def _bridge_set(self, param_name: str, value: Any) -> None:
+        self._bridge.set(self._device_name, param_name, value)
+
+    def refresh_values(self) -> None:
+        """展开时自动回读全部参数（走 registry.load，无假触摸）。"""
+        reg = getattr(self, "_registry", None)
+        if reg is None:
+            return
+        data = {}
+        for (param_name, _w, _u, _row, _t) in getattr(self, "_param_rows", []):
+            try:
+                data[f"{self._device_name}.{param_name}"] = self._bridge_get(param_name)
+            except Exception:
+                pass
+        if data:
+            reg.load(data, suppress_after_write=True)
+
     def _make_param_widget(self, param_name: str, type_hint: str) -> QtWidgets.QWidget:
-        """按 type_hint 创建值控件（模板控件工厂）。"""
+        """按 type_hint 创建值控件（模板控件工厂）；记录初始值作提交基准。"""
         # 尝试回读初始值（失败静默，显示占位）
         initial = None
         try:
@@ -429,6 +497,7 @@ class DeviceUIBase(QtWidgets.QWidget):
                 initial = self._bridge.get(self._device_name, param_name)
         except Exception:
             initial = None
+        self._initial_read[param_name] = initial
 
         if type_hint == "bool":
             return make_checkbox("", checked=bool(initial)) if initial is not None else make_checkbox()
@@ -449,68 +518,6 @@ class DeviceUIBase(QtWidgets.QWidget):
             "delay_reference": ["T0", "T1", "T2", "A", "B"],
         }
         return options.get(param_name, [])
-
-    # ------------------------------------------------------------------
-    # set / get（经 bridge API，黄绿状态简化版）
-    # ------------------------------------------------------------------
-
-    def _on_set(self, param_name: str, widget: QtWidgets.QWidget, type_hint: str):
-        """提交参数：读控件值 → bridge.set → 绿/红。"""
-        bridge = self._bridge
-        if bridge is None:
-            return
-        try:
-            value = self._read_widget_value(widget, type_hint)
-            bridge.set(self._device_name, param_name, value)
-            self._set_row_color(param_name, "green")   # 提交成功 → 绿
-        except Exception as exc:
-            self._set_row_color(param_name, "red")     # 失败 → 红
-            print(f"[DeviceUIBase] set {self._device_name}.{param_name} 失败: {exc}")
-
-    def _on_get(self, param_name: str, widget: QtWidgets.QWidget, dot: StatusDot):
-        """回读参数：bridge.get → 写回控件。"""
-        bridge = self._bridge
-        if bridge is None:
-            return
-        try:
-            val = bridge.get(self._device_name, param_name)
-            self._write_widget_value(widget, val)
-            dot.set_color("green")
-        except Exception as exc:
-            dot.set_color("red")
-            print(f"[DeviceUIBase] get {self._device_name}.{param_name} 失败: {exc}")
-
-    def _read_widget_value(self, widget: QtWidgets.QWidget, type_hint: str) -> Any:
-        """从控件读值（scientific/combobox/checkbox/spinbox）。"""
-        if isinstance(widget, ScientificLineEdit):
-            return parse_scientific(widget.text())
-        if isinstance(widget, QtWidgets.QComboBox):
-            return widget.currentText()
-        if isinstance(widget, QtWidgets.QCheckBox):
-            return widget.isChecked()
-        if isinstance(widget, QtWidgets.QSpinBox):
-            return widget.value()
-        return widget.text()
-
-    def _write_widget_value(self, widget: QtWidgets.QWidget, val: Any):
-        """写值回控件。"""
-        if isinstance(widget, ScientificLineEdit):
-            widget.setText(format_val(val) if val is not None else "0.0")
-        elif isinstance(widget, QtWidgets.QComboBox):
-            idx = widget.findText(str(val))
-            if idx >= 0:
-                widget.setCurrentIndex(idx)
-        elif isinstance(widget, QtWidgets.QCheckBox):
-            widget.setChecked(bool(val))
-        elif isinstance(widget, QtWidgets.QSpinBox):
-            widget.setValue(int(val) if val is not None else 0)
-
-    def _set_row_color(self, param_name: str, color: str):
-        """按参数名定位状态灯并标色（P1 简化：行级）。"""
-        for p, _w, _u, dot, _t in getattr(self, "_param_rows", []):
-            if p == param_name:
-                dot.set_color(color)
-                break
 
     # ------------------------------------------------------------------
     # Footer（§5.3：最近命令 + UI 模块文件名）
@@ -617,30 +624,34 @@ def _self_test() -> int:
     assert "frequency" in param_names and "power" in param_names, "应有 frequency/power"
     assert len(param_names) <= 4, f"适配器过滤未生效（{len(param_names)} 行过多）"
 
-    # 提交实际支持的参数（frequency）→ sim stub 成功 → 绿
+    # ── 测试 1b（t56）：两阶段提交——触摸→黄 / 提交→绿 / 失败→红 ──
     freq_row = next(r for r in ui._param_rows if r[0] == "frequency")
-    freq_widget = freq_row[1]
-    if isinstance(freq_widget, ScientificLineEdit):
-        freq_widget.setText("1e9")
-    ui._on_set("frequency", freq_widget, freq_row[4])
-    freq_dot = freq_row[3]
-    assert "#4CAF50" in freq_dot.styleSheet(), f"提交成功应变绿: {freq_dot.styleSheet()!r}"
-    results.append("set(frequency) → 状态灯绿（提交成功）")
-
-    # 提交失败路径：monkeypatch bridge.set 抛异常 → 红
-    _orig_set = bridge.set
-    def _boom_set(*a, **k):
+    freq_widget, freq_container = freq_row[1], freq_row[3]
+    freq_widget.setText("1e9")
+    assert "fff3cd" in (freq_container.styleSheet() or ""), "触摸应变黄"
+    results.append("触摸(frequency) → 行黄（未提交）")
+    # 成功路径（mock set 成功，不依赖 sim stub I/O）
+    _set_calls = []
+    _orig_set = ui._bridge_set
+    ui._bridge_set = lambda p, v: _set_calls.append((p, v))
+    freq_widget.returnPressed.emit()
+    assert "d4edda" in (freq_container.styleSheet() or ""), f"提交成功应变绿: {freq_container.styleSheet()!r}"
+    results.append("回车提交(frequency) → 行绿（两阶段提交成功）")
+    # 失败路径：mock bridge.set 抛异常 → 红 + last_error
+    def _boom(_p, _v):
         raise RuntimeError("模拟设备写入失败")
-    bridge.set = _boom_set
-    ui._on_set("power", ui._param_rows[1][1], ui._param_rows[1][4])
-    bridge.set = _orig_set
-    power_dot = ui._param_rows[1][3]
-    assert "#F44336" in power_dot.styleSheet(), f"提交失败应变红: {power_dot.styleSheet()!r}"
-    results.append("set 失败（monkeypatch 抛异常）→ 状态灯红")
-
-    # 回读一个参数
-    ui._on_get("frequency", freq_widget, freq_dot)
-    results.append("get(frequency) → 回读完成")
+    ui._bridge_set = _boom
+    freq_widget.setText("2e9")
+    freq_widget.returnPressed.emit()
+    assert "f8d7da" in (freq_container.styleSheet() or ""), "提交失败应变红"
+    assert bool(ui._registry.last_error("BlueEOM.frequency")), "红态应记录 last_error"
+    results.append("提交失败（monkeypatch 抛异常）→ 行红 + last_error")
+    ui._bridge_set = _orig_set
+    freq_widget.setText("3e9")
+    freq_widget.returnPressed.emit()
+    assert "d4edda" in (freq_container.styleSheet() or ""), "恢复后提交应变绿"
+    assert ui._registry.last_error("BlueEOM.frequency") == "", "成功后应清除 last_error"
+    results.append("恢复后提交 → 绿（last_error 清除）")
 
     # footer 存在（skip_footer=False 默认）
     assert not ui.skip_footer, "默认应显示 footer"

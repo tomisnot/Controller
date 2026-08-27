@@ -283,6 +283,52 @@ def main() -> int:
     page.relayout()
     check("窄屏列数恢复（≥1）", page._cols >= 1)
 
+    # ── 11. t56 参数超量修复 + 两阶段提交（删"状态/设置/回读"列） ──
+    # 11a. 参数行数（对照 device_parameter_scale 事实标准）
+    blue = page.body("BlueEOM")
+    blue_rows = {p for p, *_ in getattr(blue, "_param_rows", [])}
+    check("BlueEOM 参数 ≤2（frequency/power）",
+          len(blue_rows) <= 2 and "frequency" in blue_rows and "power" in blue_rows)
+    mw = page.body("MWGenerator_1")
+    mw_rows = {p for p, *_ in getattr(mw, "_param_rows", [])}
+    check("MWGenerator_1 参数 =1（frequency）",
+          len(mw_rows) == 1 and "frequency" in mw_rows)
+    v000 = page.body("AWG_electrodes")   # 电极块（registry 1 条，matrix_of=8）
+    v000_rows = {p for p, *_ in getattr(v000, "_param_rows", [])}
+    check("AWG_electrodes 参数 =2（voltage/offset）",
+          len(v000_rows) == 2 and {"voltage", "offset"} <= v000_rows)
+    # 11b. 无"设置/回读"按钮（模板行 = 参数名/值/单位 三要素）
+    check("模板无「设置/回读」按钮", len(blue.findChildren(QtWidgets.QPushButton)) == 0)
+    # 11c. 两阶段提交：触摸→黄 → 提交→绿（mock set 成功，确定性不依赖 sim stub I/O）
+    freq_row = next(r for r in blue._param_rows if r[0] == "frequency")
+    freq_widget, freq_container = freq_row[1], freq_row[3]
+    reg = blue._registry
+    _set_calls = []
+    _orig_set = blue._bridge_set
+    blue._bridge_set = lambda p, v: _set_calls.append((p, v))   # 成功 no-op（记录调用）
+    freq_widget.setText("429.0")
+    check("触摸→行黄（未提交）", "fff3cd" in (freq_container.styleSheet() or ""))
+    freq_widget.returnPressed.emit()
+    check("回车提交→行绿", "d4edda" in (freq_container.styleSheet() or ""))
+    check("提交值经 bridge.set（frequency=429.0）",
+          ("frequency", 429.0) in _set_calls)
+    # 11d. mock 提交失败 → 红 + last_error
+    def _boom(_p, _v):
+        raise RuntimeError("mock 提交失败")
+    blue._bridge_set = _boom
+    freq_widget.setText("430.0")
+    check("失败前触摸→黄", "fff3cd" in (freq_container.styleSheet() or ""))
+    freq_widget.returnPressed.emit()
+    check("提交失败→行红", "f8d7da" in (freq_container.styleSheet() or ""))
+    check("红态 last_error 记录", bool(reg.last_error("BlueEOM.frequency")))
+    # 11e. 恢复成功后 → 绿 + last_error 清除
+    blue._bridge_set = lambda p, v: _set_calls.append((p, v))
+    freq_widget.setText("431.0")
+    freq_widget.returnPressed.emit()
+    check("恢复后提交→绿", "d4edda" in (freq_container.styleSheet() or ""))
+    check("成功提交清除 last_error", reg.last_error("BlueEOM.frequency") == "")
+    blue._bridge_set = _orig_set   # 恢复真实 bridge set（后续刷新用）
+
     # ── 汇总 ──
     fails = [n for n, ok in PASS if not ok]
     print(f"\n=== {len(PASS) - len(fails)}/{len(PASS)} PASS ===")
