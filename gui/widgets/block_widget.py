@@ -3,7 +3,7 @@
 gui.widgets.block_widget — 可折叠设备块组件（P1，t45）
 
 实现 docs/gui_device_block_design.md v0.2 §1-§2 的 BlockWidget：
-- header 36px 固定：折叠箭头（▶/▼）+ 设备名 + 状态文字 + 指示灯按钮（可点击弹菜单）
+- header 36px 固定：折叠箭头（▶/▼）+ 设备名 + 状态指示灯按钮（P1-1 红线直驱）；t63 收尾去掉"已连接"/"错误"/"未装配"等冗余文字——灯色+Tooltip 已完整表达状态
 - content 容器：setVisible 折叠切换（零动画，gdb2 §1.2 推荐）
 - footer：最近命令 + UI 模块文件名（设计 §5.3 模板内置；随内容区展开显示）
 - 折叠/展开状态机（设计 §2.4）：
@@ -69,10 +69,11 @@ class BlockWidget(QtWidgets.QWidget):
         main_layout.addWidget(self._header)
 
         # ── 内容容器（折叠 = setVisible(False)，零动画） ──
+        # t63：参数规模已收敛到 1-3 行，收紧内部间距/留白以缩小展开高度
         self.content_widget = QtWidgets.QWidget()
         self.content_layout = QtWidgets.QVBoxLayout(self.content_widget)
-        self.content_layout.setContentsMargins(8, 4, 8, 8)
-        self.content_layout.setSpacing(6)
+        self.content_layout.setContentsMargins(6, 3, 6, 3)    # ← 原 (8,4,8,8)
+        self.content_layout.setSpacing(4)                      # ← 原 6
         self.content_widget.setVisible(False)
         main_layout.addWidget(self.content_widget)
 
@@ -108,11 +109,6 @@ class BlockWidget(QtWidgets.QWidget):
         self.title_label.setFont(font)
         layout.addWidget(self.title_label)
 
-        # 状态文字（N2：failed 态常驻截断错误摘要；N3：unknown 显示"未装配"）
-        self.status_label = QtWidgets.QLabel("")
-        self.status_label.setStyleSheet("color: gray;")
-        layout.addWidget(self.status_label)
-
         layout.addStretch()
 
         # 指示灯按钮（可点击弹菜单）
@@ -128,11 +124,8 @@ class BlockWidget(QtWidgets.QWidget):
         footer_layout = QtWidgets.QVBoxLayout(self.footer_widget)
         footer_layout.setContentsMargins(0, 2, 0, 0)
         footer_layout.setSpacing(0)
-        self.recent_command_label = QtWidgets.QLabel("最近命令: —")
-        self.recent_command_label.setStyleSheet("color: gray; font-size: 11px;")
         self.ui_module_label = QtWidgets.QLabel("UI: —")
         self.ui_module_label.setStyleSheet("color: gray; font-size: 11px;")
-        footer_layout.addWidget(self.recent_command_label)
         footer_layout.addWidget(self.ui_module_label)
         self.content_layout.addWidget(self.footer_widget)
 
@@ -151,10 +144,6 @@ class BlockWidget(QtWidgets.QWidget):
         if not hasattr(self, "footer_widget"):
             self._build_footer()
         self.content_layout.insertWidget(self.content_layout.count() - 1, widget)
-
-    def set_recent_command(self, text: str) -> None:
-        if hasattr(self, "recent_command_label"):
-            self.recent_command_label.setText(f"最近命令: {text}")
 
     def set_ui_module(self, text: str) -> None:
         if hasattr(self, "ui_module_label"):
@@ -213,7 +202,8 @@ class BlockWidget(QtWidgets.QWidget):
         self._last_error = last_error or ""
 
         text, editable = self._STATE_META[state]
-        self.status_label.setText(self._status_text(text))
+        # t63 收尾：用户要求精简 header ——去掉"已连接"/"错误"/"未装配"状态文字；
+        # N2（截断错误摘要）也一并去除，灯色+Tooltip 已完整表达状态。
         self.indicator.set_device_state(state, last_error)
         self._apply_enabled(editable)
 
@@ -221,13 +211,6 @@ class BlockWidget(QtWidgets.QWidget):
             self._on_connected()
         elif state in ("failed", "disconnected", "unknown"):
             self._force_collapsed()
-
-    def _status_text(self, base_text: str) -> str:
-        if self._state == "failed" and self._last_error:
-            # N2：header 常驻截断错误摘要（完整错误在 tooltip）
-            snippet = self._last_error[:40]
-            return f"错误: {snippet}…"
-        return base_text
 
     def _apply_enabled(self, editable: bool) -> None:
         # body（内容区 + footer）随状态启用/禁用；header 仅样式区分

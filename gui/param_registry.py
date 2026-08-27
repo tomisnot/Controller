@@ -88,7 +88,7 @@ class ParamRegistry:
 
         read_fn    读控件值（触摸/collect 用）
         write_fn   提交写入（commit_pending/set 走它——Controller 下为 bridge.set）
-        display_fn 只写控件显示（load/回读走它——t60：绝不触发 bridge.set）
+        display_fn 只写控件显示（load 初始填充走它——绝不触发 bridge.set）
         """
         if display_fn is None:
             display_fn = write_fn   # 显式 bind 未给 display 时保持兼容（=write_fn）
@@ -160,7 +160,7 @@ class ParamRegistry:
             else:
                 write_fn = lambda v: widget.setText(str(v))
 
-        # t60：display_fn = 只写控件（回读/载入显示），与 write_fn（提交走 bridge.set）分离
+        # t60：display_fn = 只写控件（初始载入显示；t61 起无轮询回读），与 write_fn（提交走 bridge.set）分离
         if kind == "combobox":
             display_fn = lambda v: widget.setCurrentText(str(v))
         elif kind == "checkbox":
@@ -374,10 +374,10 @@ class ParamRegistry:
 
     def load(self, data: Dict[str, Any], *, suppress_after_write: bool = False,
              tolerant: bool = False):
-        """批量载入显示（t60：走 display_fn 只写控件，**绝不经 write_fn/bridge.set**）。
+        """批量载入显示（走 display_fn 只写控件，**绝不经 write_fn/bridge.set**）。
 
         先记 _last_committed 再写控件（回填不误报黄，t1 §5 风险 3）。
-        tolerant=True（回读场景）：None/'' 值跳过（不显示、不更新基准、不打日志刷屏）；
+        tolerant=True（初始填充场景）：None/'' 值跳过（不显示、不更新基准、不打日志刷屏）；
         display 异常同样静默跳过。
         """
         self.discard_pending()
@@ -404,10 +404,6 @@ class ParamRegistry:
                     cb()
                 except Exception as exc:
                     print(f"[param_registry] after_write 回调异常: {exc}")
-
-    def load_readback(self, data: Dict[str, Any], *, suppress_after_write: bool = True):
-        """回读显示（t60）：tolerant load——bridge.get 结果直接写控件，不重新下发设备。"""
-        self.load(data, suppress_after_write=suppress_after_write, tolerant=True)
 
     # ── 查询（t56：红态错误 / pending 数量） ──
 

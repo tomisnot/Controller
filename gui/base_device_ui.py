@@ -10,7 +10,7 @@ gui/base_device_ui.py — 设备 UI 基类与模板生成器（P1c）
   - build_body()         final 模板方法（组装参数表 + footer；框架调用，子类不覆写）
   - build_entire_widget() + skip_footer  完全自定义入口（绕过模板，P5）
 
-模板参数表行：参数名 / 值控件 / 单位 / 黄绿状态灯 / 设置 / 回读。
+模板参数表行：参数名 / 值控件 / 单位（t56 三要素；黄绿红提交状态 = 行底色）。
 黄绿提交语义（P1 简化版，设计 §3.2 完整两阶段 registry 移植留待 P2）：
   触摸（编辑）→ 黄（可选）；提交成功 → 绿；提交失败 → 红。
 
@@ -228,7 +228,7 @@ class DeviceUIBase(QtWidgets.QWidget):
         # 参数行记录（模板参数表用）：[(param, widget, unit, row_container, type_hint)]
         self._param_rows: List[Tuple] = []
 
-        # t56：初始回读值缓存（作两阶段提交 _last_committed 基准，防首次触摸误报）
+        # t56：初始值缓存（构造时读一次，作两阶段提交 _last_committed 基准，防首次触摸误报）
         self._initial_read: Dict[str, Any] = {}
         # t56：两阶段提交注册表（每设备一个实例，隔离失败域）
         self._registry: Any = None
@@ -381,7 +381,7 @@ class DeviceUIBase(QtWidgets.QWidget):
 
         initial_values = {}
         for (param_name, display_label, unit, type_hint) in param_list:
-            # 值控件（构造时已回读初始值）
+            # 值控件（构造时读一次初值——初始填充，不是轮询回读）
             widget = self._make_param_widget(param_name, type_hint)
 
             # 行容器（registry 高亮目标：黄/绿/红底色）
@@ -429,30 +429,13 @@ class DeviceUIBase(QtWidgets.QWidget):
             return "combobox"
         return "scientific"
 
-    def _bridge_get(self, param_name: str) -> Any:
-        return self._bridge.get(self._device_name, param_name)
-
     def _bridge_set(self, param_name: str, value: Any) -> None:
         self._bridge.set(self._device_name, param_name, value)
 
-    def refresh_values(self) -> None:
-        """展开时自动回读显示（t60：走 load_readback——bridge.get 结果直接写控件显示，
-        **不重新下发设备**（绝不调 bridge.set）；None/''/异常 → 静默容错不刷屏）。"""
-        reg = getattr(self, "_registry", None)
-        if reg is None:
-            return
-        data = {}
-        for (param_name, _w, _u, _row, _t) in getattr(self, "_param_rows", []):
-            try:
-                data[f"{self._device_name}.{param_name}"] = self._bridge_get(param_name)
-            except Exception:
-                pass  # t60：get 失败（如 sim socket 中断）→ 跳过该参数，不报错刷屏
-        if data:
-            reg.load_readback(data)
-
     def _make_param_widget(self, param_name: str, type_hint: str) -> QtWidgets.QWidget:
         """按 type_hint 创建值控件（模板控件工厂）；记录初始值作提交基准。"""
-        # 尝试回读初始值（失败静默，显示占位）
+        # 尝试读一次初始值（构造时一次性 bridge.get，失败静默显示占位——初始填充非回读；
+        # t61：轮询回读机制已删，控件值此后只由用户编辑/提交改变）
         initial = None
         try:
             if self._bridge is not None:
@@ -654,23 +637,17 @@ def _self_test() -> int:
     assert sp.value() == 42, "spinbox 初值错误"
     results.append("控件工厂（scientific/combobox/checkbox/spinbox）通过")
 
-    # ── 测试 5（t60）：回读显示不重新下发设备（load_readback 走 display_fn，绝不调 bridge.set）──
-    _set_calls = []
-    _orig_bset = ui._bridge_set
-    ui._bridge_set = lambda p, v: _set_calls.append((p, v))
-    _orig_bget = ui._bridge_get
-    for _val in ("", None):
-        ui._bridge_get = lambda p, v=_val: v
-        ui.refresh_values()
-        assert not _set_calls, f"回读空值/None 不应调 bridge.set: {_set_calls}"
-    def _raise_get(_p):
-        raise RuntimeError("sim socket 中断")
-    ui._bridge_get = _raise_get
-    ui.refresh_values()
-    assert not _set_calls, "get 异常回读也不应调 bridge.set"
-    ui._bridge_get = _orig_bget
-    ui._bridge_set = _orig_bset
-    results.append("回读显示（''/None/异常）→ 不调 bridge.set、不崩不刷屏")
+    # ── 测试 5（t61）：自动回读机制已删干净——不存在任何回读路径 ──
+    assert not hasattr(ui, "refresh_values"), "refresh_values 回读方法应已删除"
+    assert not hasattr(ui, "_bridge_get"), "_bridge_get 回读口子应已删除"
+    assert not hasattr(ui._registry, "load_readback"), "load_readback 回读入口应已删除"
+    _rb_freq_row = next(r for r in ui._param_rows if r[0] == "frequency")
+    _rb_widget = _rb_freq_row[1]
+    _rb_widget.setText("777.0")   # 手动编辑未提交值
+    _rb_before = _rb_widget.text()
+    app.processEvents()           # 跑一轮事件循环：不应有任何自动改写
+    assert _rb_widget.text() == _rb_before, "参数控件值不应被自动改写"
+    results.append("无回读路径：refresh_values/_bridge_get/load_readback 已删，控件值不被自动改写")
 
     print("=== DeviceUIBase offscreen 自测 ===")
     for r in results:

@@ -283,14 +283,19 @@ def main() -> int:
         not page.block(n).is_collapsed() for n in launcher_names
     ))
 
-    # ── 10. P4b 布局打磨：列数上限封顶（宽屏 >6 列时封顶） ──
-    page.scroll.resize(4000, 800)
-    page.relayout()
-    check("极宽屏列数封顶 ≤ 6", page._cols <= 6)
-    check("极宽屏列数 ≥ 1", page._cols >= 1)
+    # ── 10. P4b 布局打磨：列数上限封顶（宽屏 >MAX_GRID_COLS 时封顶） + t63 收紧凑终值 ──
+    # t63 终值：BLOCK_MIN_WIDTH=80 / MAX_GRID_COLS=9（用户指定紧凑网格）。以下断言读常量不硬编码。
+    from gui.device_page import BLOCK_MIN_WIDTH as _BMW, MAX_GRID_COLS as _MGC
     page.scroll.resize(900, 600)
     page.relayout()
-    check("窄屏列数恢复（≥1）", page._cols >= 1)
+    narrow_cols = page._cols
+    check("窄屏列数恢复（≥1）", narrow_cols >= 1)
+    page.scroll.resize(4000, 800)
+    page.relayout()
+    wide_cols = page._cols
+    check(f"极宽屏列数封顶 ≤ MAX_GRID_COLS={_MGC}", wide_cols <= _MGC)
+    check("极宽屏列数 ≥ 1", wide_cols >= 1)
+    check(f"宽屏列数 ≥ 窄屏（{wide_cols} ≥ {narrow_cols}）", wide_cols >= narrow_cols)
 
     # ── 11. t56 参数超量修复 + 两阶段提交（删"状态/设置/回读"列） ──
     # 11a. 参数行数（对照 device_parameter_scale 事实标准）
@@ -347,22 +352,42 @@ def main() -> int:
     check("成功提交清除 last_error", reg.last_error("BlueEOM.frequency") == "")
     blue._bridge_set = _orig_set   # 恢复真实 bridge set（后续刷新用）
 
-    # 11f. t60：回读显示不重新下发设备（refresh_values → load_readback 走 display_fn）
-    _rb_calls = []
-    _orig_rb_set = blue._bridge_set
-    _orig_rb_get = blue._bridge_get
-    blue._bridge_set = lambda p, v: _rb_calls.append((p, v))
-    for _val in ("", None):
-        blue._bridge_get = lambda p, v=_val: v
-        blue.refresh_values()
-        check(f"回读空值({_val!r})不调 bridge.set", len(_rb_calls) == 0)
-    def _boom_get(_p):
-        raise RuntimeError("sim socket 中断")
-    blue._bridge_get = _boom_get
-    blue.refresh_values()
-    check("回读异常不调 bridge.set、不崩", len(_rb_calls) == 0)
-    blue._bridge_get = _orig_rb_get
-    blue._bridge_set = _orig_rb_set
+    # 11f. t61：自动回读机制已删干净——展开/轮询 tick 仅刷灯色，参数控件值不被自动改写
+    check("回读方法已删（body 无 refresh_values/_bridge_get，registry 无 load_readback）",
+          not hasattr(blue, "refresh_values")
+          and not hasattr(blue, "_bridge_get")
+          and not hasattr(blue._registry, "load_readback"))
+    _rb_get_calls = []
+    _text_before = freq_widget.text()
+
+    def _spy_get(dev, param, *a, **kw):
+        _rb_get_calls.append((dev, param))
+        return 999.0
+
+    bridge.get = _spy_get   # 实例属性遮蔽单例方法：拦截一切潜在回读路径
+    try:
+        page.block("BlueEOM").set_expanded(True)
+        page.refresh_once()  # 轮询 tick：只应刷灯色/计数
+    finally:
+        del bridge.get       # 撤除遮蔽，恢复类方法
+    check("展开+轮询 tick 零参数回读（bridge.get 拦截器未触发）",
+          len(_rb_get_calls) == 0)
+    check("参数控件值不被轮询自动改写", freq_widget.text() == _text_before)
+    check("轮询 tick 灯态仍合法刷新（P1-1 status 缓存只读）",
+          page.block("BlueEOM").indicator.state() in
+          {"connected", "failed", "disconnected", "unknown", "connecting"})
+    blue._bridge_set = _orig_set   # 确保后续用例用真实 set
+
+    # ── 12. t62：enable_all=全量后 sim 下 socket 设备走 stub 不抛 WinError ──
+    # RamanEOM / TrapRF / Repump 为 socket 设备；enable_all（含 wiring）后
+    # socket.create_connection 重定向本地 stub → bridge.set 应成功不抛
+    # （修复 WinError 10053 根因：主程序 enable_all 现在自动含 wiring）。
+    for _sock_dev in ("RamanEOM", "TrapRF", "Repump"):
+        _ok_sock, _msg_sock = bridge.set(
+            _sock_dev, "frequency", 6.8e9, raise_on_error=False,
+        )
+        check(f"sim 下 {_sock_dev} bridge.set 走 stub 不抛（{_msg_sock}）",
+              _ok_sock is True)
 
     # ── 汇总 ──
     fails = [n for n, ok in PASS if not ok]

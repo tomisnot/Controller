@@ -43,11 +43,10 @@ from gui.widgets.block_widget import BlockWidget
 from gui.widgets.context_button import ContextButton
 from gui.widgets.launcher_ui import LauncherUI
 
-# 块最小宽度（设计 §4.2：320px）与列计算用
-BLOCK_MIN_WIDTH = 320
+# 块最小宽度（t63：用户终值 = 80px，紧凑网格；列计算用）与列数上限封顶用
+BLOCK_MIN_WIDTH = 80
 GRID_SPACING = 6
-# P4b 布局打磨：列数上限封顶（宽度极宽时防块过窄；设计 §4.2 自适应列数）
-MAX_GRID_COLS = 6
+MAX_GRID_COLS = 9
 
 
 def is_launcher_device(name: str, spec: Any = None) -> bool:
@@ -596,32 +595,7 @@ class DevicePage(QtWidgets.QWidget):
             else:
                 block.set_device_state("disconnected")
 
-            if block.is_collapsed():
-                continue  # 折叠：仅灯色已更新；body 刷新仅展开块（§4.2 规则 5）
-            self._refresh_expanded_body(key, block)
-
         self._update_count()
-
-    def _refresh_expanded_body(self, name: str, block: BlockWidget) -> None:
-        # t56：展开时自动回读参数（registry.load 无假触摸）
-        limb = self._registry.get(name)
-        if limb is not None and limb.body is not None:
-            refresh = getattr(limb.body, "refresh_values", None)
-            if callable(refresh):
-                try:
-                    refresh()
-                except Exception as exc:
-                    print(f"[DevicePage] refresh_values({name}) 失败: {exc}")
-        try:
-            log = self._bridge.command_log(device=name)
-            if log:
-                entry = log[-1]
-                ok_str = "OK" if getattr(entry, "ok", True) else f"ERR:{getattr(entry, 'error', '')}"
-                block.set_recent_command(
-                    f"{getattr(entry, 'param', '?')}={getattr(entry, 'value', '')!r} [{ok_str}]"
-                )
-        except Exception:
-            pass
 
     # ------------------------------------------------------------------
     # 网格重排（动态列数，数据驱动，不硬编码位置）
