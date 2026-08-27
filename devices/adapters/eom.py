@@ -319,15 +319,8 @@ class _EOMSocketBackend:
 # _EOMAdapterBase — SetpointPort 公共实现
 # ---------------------------------------------------------------------------
 
-# 统一参数名别名表（对外规范名见 docs/bridge_param_names.md）
-_PARAM_ALIASES: Dict[str, str] = {
-    "frequency": "frequency",
-    "freq": "frequency",
-    "power": "power",
-    "pow": "power",
-    "modulation": "modulation",
-    "mod": "modulation",
-}
+# t66 P0b-1：模块级 _PARAM_ALIASES 别名表已并入 _PARAMS 单表 aliases 字段
+# （docs/param_spec_sheet.md：无独立别名表可漂移）
 
 
 class _EOMAdapterBase(SetpointPort):
@@ -339,10 +332,14 @@ class _EOMAdapterBase(SetpointPort):
     DEVICE_NAME: str = ""        # = instrument_registry.json 的 instrument name
     DEFAULT_IP: str = ""         # registry 缺失时的兜底地址
     DEFAULT_PORT: int = 5025
-    _BASE_PARAMS: Tuple[str, ...] = ("frequency", "power")
-    _EXTRA_PARAMS: Tuple[str, ...] = ()   # 子类扩展（如 modulation）
-    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
-    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "power")
+    # t66 P0b-1 设备说明书单表：规范名 → {别名/类型/单位/可时序}
+    # 派生（bridge/ports.py DevicePort）：_declared_param_names/_supported_params/
+    # _resolve_param/_timing_params/_param_meta；RamanEOM 子类扩展 modulation。
+    # 旧 _BASE_PARAMS/_EXTRA_PARAMS/_SUPPORTED_PARAMS/模块级 _PARAM_ALIASES 已删。
+    _PARAMS: Dict[str, dict] = {
+        "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
+        "power":     dict(aliases=("pow",), type="float", unit="dBm", timing=True),
+    }
 
     def __init__(
         self,
@@ -561,15 +558,20 @@ class _EOMAdapterBase(SetpointPort):
 
     # ----- 内部 -----
 
-    def _supported_params(self) -> Tuple[str, ...]:
-        return self._BASE_PARAMS + self._EXTRA_PARAMS
-
     def _resolve_param(self, param: str) -> str:
-        key = _PARAM_ALIASES.get(str(param).strip().lower())
-        if key is None or key not in self._supported_params():
+        """参数名解析（t66：声明入 _PARAMS 单表，派生走 DevicePort 基类）。
+
+        本实例包装保留两个族级行为契约（基类类方法不含，故非冗余覆写）：
+          1. 入参容错：strip().lower() 归一后再解析（真机调用方传
+             "FREQ"/" Pow " 等仍接受——与迁移前行为完全一致）；
+          2. 拒绝契约：解析不出 raise ValueError（基类返回 None，本族
+             对外契约是抛错）。
+        """
+        key = super()._resolve_param(str(param).strip().lower())
+        if key is None:
             raise ValueError(
                 f"{self.DEVICE_NAME}: 不支持的参数 {param!r}；"
-                f"支持：{list(self._supported_params())}"
+                f"支持：{list(self._declared_param_names())}"
             )
         return key
 
@@ -681,6 +683,10 @@ class RamanEOMAdapter(_EOMAdapterBase):
     DEVICE_NAME = "RamanEOM"
     DEFAULT_IP = "192.168.1.16"
     DEFAULT_PORT = 2000
-    _EXTRA_PARAMS = ("modulation",)
-    # t58 能力声明：基类 frequency/power + modulation
-    _SUPPORTED_PARAMS: Tuple[str, ...] = ("frequency", "power", "modulation")
+    # t66：基类 frequency/power + modulation（旧版 paramInstru "Raman modulation"
+    # 即 SL 时序键——timing=True；ON/OFF 枚举，GUI 渲染 combobox）
+    _PARAMS: Dict[str, dict] = {
+        **_EOMAdapterBase._PARAMS,
+        "modulation": dict(aliases=("mod",), type="enum",
+                           options=("ON", "OFF"), timing=True),
+    }

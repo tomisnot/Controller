@@ -120,8 +120,9 @@ class PulseStreamerAdapter(PulseSequencePort):
     # ── 类级别：sim_bootstrap 管理的共享服务器 ──
     _bootstrap_server: Any = None      # 来自 sim_bootstrap 的服务器引用
     _bootstrap_port: int = 0           # 共享服务器的实际端口
-    # t58 能力声明：PulseSequencePort 无 set/get 参数面（序列经 upload_sequence）
-    _SUPPORTED_PARAMS: tuple = ()
+    # t66 P0b-1：无 set/get 参数面（序列经 upload_sequence）——说明书单表为空，
+    # 基类 DevicePort._PARAMS 默认 {} 即"零参数"终态；旧 _SUPPORTED_PARAMS=() 已删
+    # （GUI _declared_param_names()=[] → 设备页占位，与迁移前一致）。
 
     def __init__(
         self,

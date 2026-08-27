@@ -128,7 +128,12 @@ class _MWBase(SetpointPort):
     address: str = ""
     cmd_template: str = ""
 
-    _SUPPORTED_PARAMS = ("frequency", "freq")
+    # t66 P0b-1 设备说明书单表（docs/param_spec_sheet.md）：
+    # 旧 _SUPPORTED_PARAMS=("frequency","freq") 规范名+别名混排元组 → 别名入
+    # aliases 字段；'freq' 仍可提交（_resolve_param 归一），行为与迁移前一致。
+    _PARAMS: Dict[str, dict] = {
+        "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
+    }
 
     def __init__(self, address: Optional[str] = None) -> None:
         if not self.device_name:
@@ -201,7 +206,7 @@ class _MWBase(SetpointPort):
             ValueError:      参数名不合法 / 单位不合法
             ConnectionError: 设备未连接（写失败）
         """
-        if param not in self._SUPPORTED_PARAMS:
+        if self._resolve_param(param) is None:
             raise ValueError(
                 f"{self.device_name}: unknown param {param!r}; "
                 f"supported: ['frequency' (alias 'freq')]"
@@ -214,7 +219,7 @@ class _MWBase(SetpointPort):
 
     def get(self, param: str, unit: str = "") -> Union[float, int, str]:
         """读取频率缓存值（SI Hz 缓存；unit 非空时换算返回）。"""
-        if param not in self._SUPPORTED_PARAMS:
+        if self._resolve_param(param) is None:
             raise KeyError(f"{self.device_name}: unknown param {param!r}")
         hz = self._params.get("frequency", 0.0)
         if not unit:

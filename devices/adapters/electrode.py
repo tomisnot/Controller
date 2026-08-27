@@ -128,7 +128,13 @@ class ElectrodeAdapter(SetpointPort):
     device_name：V000~V111 之一（与 registry labels / config.json 一致）。
     """
 
-    _SUPPORTED_PARAMS = ("voltage", "offset")
+    # t66 P0b-1 设备说明书单表（docs/param_spec_sheet.md）：
+    # voltage=通道 DC 电压（V）/ offset=电极偏移（mV 默认单位）——旧版
+    # paramInstru Vx/Vy/Vz/V1-8offset 时序键的桥接落点，均 timing=True。
+    _PARAMS: Dict[str, dict] = {
+        "voltage": dict(type="float", unit="V", timing=True),
+        "offset":  dict(type="float", unit="mV", timing=True),
+    }
 
     def __init__(
         self,
@@ -272,7 +278,7 @@ class ElectrodeAdapter(SetpointPort):
         映射：'{ch}:BSWV WVTP,DC,OFST,{v_volt}'
         范围：±10V 钳位（legacy MAX_V=10000mV 语义）。
         """
-        if param not in self._SUPPORTED_PARAMS:
+        if self._resolve_param(param) is None:
             raise ValueError(
                 f"{self.device_name}: unknown param {param!r}; "
                 f"supported: ['voltage' (V), 'offset' (mV)]"
@@ -288,7 +294,7 @@ class ElectrodeAdapter(SetpointPort):
 
     def get(self, param: str, unit: str = "") -> Union[float, int, str]:
         """读取参数缓存值（未设置过返回 0.0）。"""
-        if param not in self._SUPPORTED_PARAMS:
+        if self._resolve_param(param) is None:
             raise KeyError(f"{self.device_name}: unknown param {param!r}")
         v = self._params.get(param, 0.0)
         if not unit:

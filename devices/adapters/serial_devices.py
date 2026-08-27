@@ -47,8 +47,10 @@ class ArduinoSyncAdapter(SerialPort):
         adapter.set("state", "r")   # 等价写法
     """
 
-    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
-    _SUPPORTED_PARAMS: tuple = ("state",)
+    # t66 P0b-1 设备说明书单表（state：最后写入的同步触发命令缓存，非时序设定值）
+    _PARAMS: Dict[str, dict] = {
+        "state": dict(type="str", unit=""),
+    }
 
     def __init__(
         self,
@@ -68,8 +70,8 @@ class ArduinoSyncAdapter(SerialPort):
         self._registered = False
         self._state = ""  # 当前状态（仅缓存最后一个 'r' 命令）
 
-    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
-    _SUPPORTED_PARAMS: tuple = ("state",)
+    # （t66：此处原有 _SUPPORTED_PARAMS 重复声明——类体两处同值，已合并至
+    #   类首 _PARAMS 单表单处声明）
 
     @property
     def name(self) -> str:
@@ -192,8 +194,12 @@ class FreezingPulseAdapter(SerialPort):
         ),
     }
 
-    # 统一参数名全集（set/get 实际接受；t58 能力声明，供 UI/探针使用）
-    _SUPPORTED_PARAMS: tuple = ("frequency", "power")
+    # t66 P0b-1 设备说明书单表：旧 _SUPPORTED_PARAMS 声明位；
+    # set 实现仍走 _PARAM_MAP（模板+单位换算 Python 逻辑，Hz→kHz）
+    _PARAMS: Dict[str, dict] = {
+        "frequency": dict(type="float", unit="Hz", timing=True),
+        "power":     dict(type="float", unit="dBm", timing=True),
+    }
 
     def __init__(
         self,
