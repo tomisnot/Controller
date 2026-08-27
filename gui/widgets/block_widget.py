@@ -107,7 +107,10 @@ class BlockWidget(QtWidgets.QWidget):
         font = QtGui.QFont()
         font.setBold(True)
         self.title_label.setFont(font)
-        layout.addWidget(self.title_label)
+        self.title_label.setSizePolicy(QtWidgets.QSizePolicy.Ignored,
+                                      QtWidgets.QSizePolicy.Preferred)  # 不撑宽块
+        self.title_label.setToolTip(self._device_name)                 # 全名悬浮可见
+        layout.addWidget(self.title_label, 1)
 
         layout.addStretch()
 
@@ -126,6 +129,8 @@ class BlockWidget(QtWidgets.QWidget):
         footer_layout.setSpacing(0)
         self.ui_module_label = QtWidgets.QLabel("UI: —")
         self.ui_module_label.setStyleSheet("color: gray; font-size: 11px;")
+        self.ui_module_label.setSizePolicy(QtWidgets.QSizePolicy.Ignored,
+                                          QtWidgets.QSizePolicy.Preferred)  # 不撑宽块
         footer_layout.addWidget(self.ui_module_label)
         self.content_layout.addWidget(self.footer_widget)
 
@@ -148,6 +153,7 @@ class BlockWidget(QtWidgets.QWidget):
     def set_ui_module(self, text: str) -> None:
         if hasattr(self, "ui_module_label"):
             self.ui_module_label.setText(f"UI: {text}")
+            self.ui_module_label.setToolTip(text)  # 模块名过长被裁剪时全名悬浮可见
 
     # ------------------------------------------------------------------
     # 折叠/展开（connected 态可任意开闭；其余强制折叠）
