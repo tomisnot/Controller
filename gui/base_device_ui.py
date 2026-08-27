@@ -256,12 +256,10 @@ class DeviceUIBase(QtWidgets.QWidget):
                 main_layout.addWidget(entire)
             return
 
-        # 模板路径：参数表 + footer
+        # 模板路径：参数表（footer 由外层 BlockWidget 显示 UI 模块名，此处不重复）
         self.build_body()
         if self._body_widget is not None:
             main_layout.addWidget(self._body_widget)
-        if not self.skip_footer:
-            main_layout.addWidget(self._build_footer())
 
     def _use_entire_widget(self) -> bool:
         """是否走完全自定义路径（子类覆写 build_entire_widget 且非默认）。"""
@@ -271,6 +269,19 @@ class DeviceUIBase(QtWidgets.QWidget):
         """模板：决定用 build_custom() or build_default()，组装参数表。"""
         custom = self.build_custom()
         self._body_widget = custom if custom is not None else self.build_default()
+
+        # 最近命令（UI 不显示，后台 print 供调试/控制台查看）
+        last_cmd = "（无命令记录）"
+        try:
+            if self._bridge is not None:
+                log = self._bridge.command_log(device=self._device_name)
+                if log:
+                    entry = log[-1]
+                    ok_str = "OK" if entry.ok else f"ERR:{entry.error}"
+                    last_cmd = f"SET/GET {entry.param}={entry.value!r} [{ok_str}]"
+        except Exception:
+            pass
+        print(f"[DeviceUI {self._device_name}] 最近命令: {last_cmd}")
 
     # ------------------------------------------------------------------
     # 覆写点（子类按需覆写）
@@ -463,37 +474,6 @@ class DeviceUIBase(QtWidgets.QWidget):
             "delay_reference": ["T0", "T1", "T2", "A", "B"],
         }
         return options.get(param_name, [])
-
-    # ------------------------------------------------------------------
-    # Footer（§5.3：最近命令 + UI 模块文件名）
-    # ------------------------------------------------------------------
-
-    def _build_footer(self) -> QtWidgets.QWidget:
-        """构建 footer：UI 模块文件名（最近命令不进 UI，改后台 print 供调试）。"""
-        footer = QtWidgets.QWidget()
-        layout = QtWidgets.QVBoxLayout(footer)
-        layout.setContentsMargins(0, 2, 0, 0)
-        layout.setSpacing(0)
-
-        # 最近命令（UI 不显示，后台 print 供调试/控制台查看）
-        last_cmd = "（无命令记录）"
-        try:
-            if self._bridge is not None:
-                log = self._bridge.command_log(device=self._device_name)
-                if log:
-                    entry = log[-1]
-                    ok_str = "OK" if entry.ok else f"ERR:{entry.error}"
-                    last_cmd = f"SET/GET {entry.param}={entry.value!r} [{ok_str}]"
-        except Exception:
-            pass
-        print(f"[DeviceUI {self._device_name}] 最近命令: {last_cmd}")
-
-        # UI 模块文件名（热加载后自动更新）
-        lbl_ui = QtWidgets.QLabel(f"UI: {self.__class__.__module__}")
-        lbl_ui.setStyleSheet("color: #aaa; font-size: 10px;")
-        layout.addWidget(lbl_ui)
-
-        return footer
 
     # ------------------------------------------------------------------
     # 状态钩子 / 清理（热更新协议，t18 §2.4）
