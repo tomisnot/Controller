@@ -12,3 +12,6 @@ fake_timeline_dump.csv
 
 # AgentTeams 团队运行状态（inbox/team 文件，不进版本库）
 .agent-teams/
+
+# 百度网盘同步残留
+*.baiduyun.uploading.cfg
