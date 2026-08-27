@@ -51,6 +51,8 @@ class ArduinoSyncAdapter(SerialPort):
     _PARAMS: Dict[str, dict] = {
         "state": dict(type="str", unit=""),
     }
+    # t69 P1a：登记名（SCPI 引擎名）——发现器据此装配
+    DEVICE_NAMES = ("Arduino",)
 
     def __init__(
         self,
@@ -200,6 +202,8 @@ class FreezingPulseAdapter(SerialPort):
         "frequency": dict(type="float", unit="Hz", timing=True),
         "power":     dict(type="float", unit="dBm", timing=True),
     }
+    # t69 P1a：登记名（SCPI 引擎名）——发现器据此装配
+    DEVICE_NAMES = ("FreezingPulse",)
 
     def __init__(
         self,

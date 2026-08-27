@@ -533,6 +533,8 @@ class BlueAWGAdapter(SiglentSDGAdapter):
     对应 device_inventory_baseline.md §2：AWG#1 CH1。
     """
     DEVICE_NAME = "AWG_BlueAOM"
+    # t69 P1a：登记名（SCPI 引擎名）——与 limb_map 登记一致，发现器据此装配
+    DEVICE_NAMES = ("AWGGenerator", "AWG_BlueAOM")
     DEFAULT_IP = "192.168.1.22"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
@@ -541,6 +543,8 @@ class BlueAWGAdapter(SiglentSDGAdapter):
 class BlueAWGAdapter_CH2(SiglentSDGAdapter):
     """Blue 激光 AOM AWG（192.168.1.22 CH2）。"""
     DEVICE_NAME = "AWG_BlueAOM_CH2"
+    # t69 P1a：登记名（SCPI 引擎名）
+    DEVICE_NAMES = ("AWG_RedAOM",)
     DEFAULT_IP = "192.168.1.22"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 2
@@ -549,6 +553,8 @@ class BlueAWGAdapter_CH2(SiglentSDGAdapter):
 class AddressingAWGAdapter(SiglentSDGAdapter):
     """寻址 AWG（192.168.1.24 CH2）。"""
     DEVICE_NAME = "AWG_Addressing"
+    # t69 P1a：登记名（SCPI 引擎名）
+    DEVICE_NAMES = ("AddressingAWG",)
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 2
@@ -557,6 +563,8 @@ class AddressingAWGAdapter(SiglentSDGAdapter):
 class SPMWAWGAdapter(SiglentSDGAdapter):
     """SPMW AWG（192.168.1.24 CH1）。"""
     DEVICE_NAME = "AWG_SPMW"
+    # t69 P1a：登记名（SCPI 引擎名）
+    DEVICE_NAMES = ("SPMW_AWG",)
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
@@ -565,6 +573,8 @@ class SPMWAWGAdapter(SiglentSDGAdapter):
 class PDMWAWGAdapter(SiglentSDGAdapter):
     """PDMW AWG（另一台，IP TBD CH1）。"""
     DEVICE_NAME = "AWG_PDMW"
+    # t69 P1a：登记名（SCPI 引擎名）
+    DEVICE_NAMES = ("PDM_AWG",)
     DEFAULT_IP = "192.168.1.25"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1

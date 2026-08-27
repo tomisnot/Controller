@@ -511,6 +511,45 @@ def check_param_specs(rep: "Report") -> List[Tuple[str, str, str]]:
 
 
 # ---------------------------------------------------------------------------
+# S5 扫描发现等价（t69 P1a）：说明书发现 vs 装配基线（limb_map）
+# ---------------------------------------------------------------------------
+
+def check_discovery_equivalence(rep: "Report") -> List[Tuple[str, str, str]]:
+    """S5: 发现器结果（说明书驱动）键集/类映射 == LIMB_ADAPTERS（装配基线）。
+
+    新设备说明书（DEVICE_META/DEVICE_NAMES/_PARAMS）缺失或名字漂移 → FAIL
+    （防"加了适配器却未登记"与"登记名与声明名不一致"两类回归）。
+    kwargs 的行为等价由 G1b 适配器冒烟运行时把关（本校验只管键集+类映射）。
+    """
+    out: List[Tuple[str, str, str]] = []
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from bridge.device_discovery import (discover_device_registrations,
+                                             compare_with_baseline)
+        from bridge.limb_map import LIMB_ADAPTERS
+    except Exception as exc:  # noqa: BLE001
+        out.append((_WARN, "S5.discovery_import",
+                    f"发现器不可导入，扫描等价校验跳过: {type(exc).__name__}: {exc}"))
+        return out
+    try:
+        disc = discover_device_registrations()
+    except Exception as exc:  # noqa: BLE001
+        out.append((_FAIL, "S5.discovery", f"发现器异常: {type(exc).__name__}: {exc}"))
+        return out
+    diffs = compare_with_baseline(disc, LIMB_ADAPTERS)
+    if diffs:
+        for d in diffs[:20]:
+            out.append((_FAIL, "S5.discovery", d))
+        out.append((_FAIL, "S5.summary",
+                    f"发现结果与装配基线不一致（{len(diffs)} 项）——说明书缺失/名字漂移"))
+    else:
+        out.append(("PASS", "S5.discovery",
+                    f"说明书发现 == 装配基线（{len(disc)} 项，类映射一致）"))
+        out.append(("PASS", "S5.summary", "扫描发现 + 自动装配与 limb_map 等价"))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
 def main(argv: Optional[List[str]] = None) -> int:
@@ -595,6 +634,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     findings.extend(check_cross(registry, instruments))
     findings.extend(check_param_specs(rep))
+    findings.extend(check_discovery_equivalence(rep))
 
     # 统一输出逐条结果（保持插入顺序）
     for level, tag, msg in findings:

@@ -898,9 +898,16 @@ def _prepopulate_factory() -> None:
         return  # 已填充
 
     from bridge.limb_map import LIMB_ADAPTERS, build_adapter_registrations
+    from bridge.device_discovery import (discover_device_registrations,
+                                         compare_with_baseline)
 
-    # ① 显式登记（等价保留：数据表驱动，替代原硬编码 register 块）
-    for _key, (_cls, _kwargs) in LIMB_ADAPTERS.items():
+    # ① 说明书驱动登记（t69 P1a：替代 limb_map 显式表——发现器扫描适配器类
+    #    读 DEVICE_NAMES/DEVICE_META/_PARAMS；LIMB_ADAPTERS 仅作等价基线）
+    discovered = discover_device_registrations()
+    _diffs = compare_with_baseline(discovered, LIMB_ADAPTERS)
+    if _diffs:
+        print(f"[DeviceBridge] WARNING: 说明书发现与装配基线不一致: {_diffs}")
+    for _key, (_cls, _kwargs) in discovered.items():
         _AdapterFactory.register(_key, _cls, **_kwargs)
 
     # ② 数据驱动分支：从 registry 遍历登记（新）
