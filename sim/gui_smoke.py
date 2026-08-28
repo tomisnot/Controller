@@ -219,6 +219,25 @@ def main() -> int:
             print("  [t76] 跳过（真机模式不装配 VSG 独立页 = 真机零影响）")
         print()
 
+        # === 3.7) t88 S4: AWG 独立页装配断言（sim 分支 tab_AWG，VSG 同构） ===
+        if mod._SIM_MODE:
+            ap = getattr(ec, "awg_page", None)
+            ok_type = ap is not None and type(ap).__name__ == "AWGPageUI"
+            ok_layout = (ok_type and ap.parent() is getattr(ec, "tab_AWG", None))
+            ok_widgets = (ok_type and hasattr(ap, "plot")
+                          and hasattr(ap, "btn_gen")
+                          and hasattr(ap, "btn_upload")
+                          and hasattr(ap, "btn_open_window"))
+            print(f"  [t88] AWG 独立页装配 = {ok_type} "
+                  f"布局挂载={ok_layout} 控件齐={ok_widgets}")
+            if not (ok_type and ok_layout and ok_widgets):
+                failures.append(("t88-awg-page", RuntimeError(
+                    f"AWG 页装配缺失: type={ok_type} layout={ok_layout} "
+                    f"widgets={ok_widgets}"), True, "AttributeError"))
+        else:
+            print("  [t88] 跳过（真机模式不装配 AWG 独立页 = 真机零影响）")
+        print()
+
         # === 4) 杂项属性/方法链冒烟（直接访问 250 处引用中典型模式）===
         print("[4] 杂项属性/方法链冒烟（直接访问 250 处引用中典型模式）")
         misc = [

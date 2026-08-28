@@ -48,6 +48,7 @@ DEVICE_SMOKES = [
     ("tools/validate_registry.py",      None),                          # t53 registry 结构校验（exit code 即判据）
     ("sim/gui_device_smoke.py",         "C6_SMOKE_RESULT=PASS"),        # t44 C6 设备 GUI（需 PyQt5 → py310）
     ("tools/gui_vsg_page_smoke.py",     "VSG_PAGE_SMOKE_RESULT=PASS"),  # t76 W2 VSG 独立页（需 PyQt5/pyqtgraph → py310）
+    ("tools/gui_awg_page_smoke.py",     "AWG_PAGE_SMOKE_RESULT=PASS"),  # t88 S4 AWG 独立页同构 VSG（需 PyQt5/pyqtgraph → py310）
     ("sim/socket_retry_smoke.py",       "SOCKET_RETRY_RESULT=PASS"),    # t82 R2 socket 重连+单次重试（10053 根治）
     ("sim/adapter_smoke_eom.py",        "C4A_SMOKE_RESULT=PASS"),       # t36 激光/EOM 适配器
     ("sim/adapter_smoke_eom_ramp.py",   "EOM_RAMP_SMOKE_RESULT=PASS"),  # t50 EOM despacito 渐进调频

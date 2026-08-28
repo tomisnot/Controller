@@ -58,6 +58,8 @@ if _SIM_MODE:
     # t76 W2: VSG 独立页完整 UI（老面板布局搬运 + 动作全走 bridge）——sim 分支装配，
     # 真机 tab_VSG 维持现状（旧直连面板路径不实例化，真机零影响）
     from gui.widgets.vsg_page_ui import VSGPageUI
+    # t88 S4: AWG 独立页完整 UI（VSG 同构）——sim 分支装配，真机零影响
+    from gui.widgets.awg_page_ui import AWGPageUI
 import PyDAQmx  # 统一符号：sim 模式 = fake, 硬件模式 = nidaqmx 兼容层
 # import nidaqmx as PyDAQmx  # 保留作 fallback 注释
 
@@ -1298,6 +1300,16 @@ class ExpControl(QtWidgets.QWidget):
             _vlay = QtWidgets.QVBoxLayout(self.tab_VSG)
             _vlay.setContentsMargins(0, 0, 0, 0)
             _vlay.addWidget(self.vsg_page)
+
+            # t88 S4: tab_AWG 装配 AWG 独立页（VSG 同构，sim 分支）——真机零影响
+            self.awg_page = AWGPageUI(
+                device_name="AWGGenerator",
+                bridge=get_bridge(sim_mode=True),
+                parent=self.tab_AWG,
+            )
+            _alay = QtWidgets.QVBoxLayout(self.tab_AWG)
+            _alay.setContentsMargins(0, 0, 0, 0)
+            _alay.addWidget(self.awg_page)
         
         self.layout.addLayout(self.sublayout)        
         self.layout.addWidget(self.tabs)
