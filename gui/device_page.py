@@ -44,6 +44,7 @@ from gui.loader import DynamicModuleLoader, LoadResult
 from gui.widgets.block_widget import BlockWidget
 from gui.widgets.context_button import ContextButton
 from gui.widgets.launcher_ui import LauncherUI
+from gui.widgets.independent_ui import IndependentUI   # t89 S3
 
 # 块最小宽度（t63：用户终值 = 80px，紧凑网格；列计算用）与列数上限封顶用
 BLOCK_MIN_WIDTH = 80
@@ -120,6 +121,9 @@ class DevicePage(QtWidgets.QWidget):
 
         # 统一块表（内置 + 用户热加载）
         self._registry = DeviceUIRegistry()
+        # t89 S3：independent 型设备入口块（外部程序：Detector/trapCamera/SLM）
+        # ——不进 registry/bridge（无适配器无 set/get），独立列表 + 状态探测
+        self._independent_blocks: List[Tuple[str, BlockWidget]] = []
         # P3b：用户主动断连的设备集合（detach 后本地标记，refresh 覆盖灯态为 disconnected）
         self._disconnected: set = set()
         # t71：显示顺序（拖拽自定义序；None=registry 默认序）。只影响网格排列，
@@ -238,6 +242,16 @@ class DevicePage(QtWidgets.QWidget):
         self.refresh_once()
         for _name, block in self._ordered:
             block.set_bulk_mode(False)
+
+        # t89 S3：independent 型设备入口块（外部程序，不进 registry/bridge）
+        from devices.independent import INDEPENDENT_DEVICES
+        for name in INDEPENDENT_DEVICES:
+            block = BlockWidget(name)
+            ui = IndependentUI(name, bridge=self._bridge)
+            self._assemble_block(name, block, ui, spec=None, builtin=True,
+                                 module_name="")
+            ui.openProgramRequested.connect(self._on_open_independent_program)
+            self._independent_blocks.append((name, block))
 
         self.relayout()
         self._update_count()
@@ -484,6 +498,11 @@ class DevicePage(QtWidgets.QWidget):
         'reconnect'  → bridge.reconnect（适配器在位）或重装配（removed 后经工厂重建）
         'retry'      → unknown 态重试 ≈ 重连（UI 重载由 P2 加号流程承担）
         """
+        # t89 S3：independent 型设备无 bridge 适配器——断连/重连/删除无意义，护栏忽略
+        from devices.independent import is_independent
+        if is_independent(key):
+            print(f"[DevicePage][S3] independent 设备 {key} 不支持断连/重连/删除")
+            return
         if self._guard_reject(key, {"delete": "删除", "disconnect": "断连",
                                     "reconnect": "重连", "retry": "重连"}.get(action, action)):
             return
@@ -678,7 +697,42 @@ class DevicePage(QtWidgets.QWidget):
             else:
                 block.set_device_state("disconnected")
 
+        # t89 S3：independent 型设备状态探测（只读：TCP 端口/未配置占位）
+        from devices.independent import status_probe, status_text
+        for name, block in self._independent_blocks:
+            state = status_probe(name)
+            block.set_device_state(
+                "connected" if state == "running"
+                else ("disconnected" if state == "stopped" else "unknown"))
+            body = self._independent_body(name)
+            if body is not None:
+                body.set_status_text(status_text(name, state))
+
         self._update_count()
+
+    def _independent_body(self, name: str) -> Optional[Any]:
+        for n, block in self._independent_blocks:
+            if n == name:
+                return getattr(block, "content_widget", None).layout() is not None and next(
+                    (c for c in block.content_widget.findChildren(IndependentUI)), None)
+        return None
+
+    def _on_open_independent_program(self, name: str) -> None:
+        """「打开程序」：sim 下不真启动（记日志）；真机 subprocess 启动外部程序。"""
+        from devices.independent import launch_command
+        cmd = launch_command(name)
+        if os.environ.get("SIM_MODE", "1") == "1":
+            print(f"[DevicePage][S3] sim：不真启动外部程序 {name}（cmd={cmd}）")
+            return
+        if not cmd:
+            print(f"[DevicePage][S3] {name} 未配置启动命令")
+            return
+        try:
+            import subprocess
+            subprocess.Popen(cmd)
+            print(f"[DevicePage][S3] 已启动 {name}: {' '.join(cmd)}")
+        except Exception as exc:
+            self._show_error(f"启动 {name} 失败: {exc}")
 
     # ------------------------------------------------------------------
     # 网格重排（动态列数，数据驱动，不硬编码位置）
@@ -711,7 +765,10 @@ class DevicePage(QtWidgets.QWidget):
         # P4b 布局打磨：列数上限封顶（防块过窄；宽屏 >6 列时列宽加宽而非缩块）
         cols = min(cols, MAX_GRID_COLS)
         self._cols = cols
-        for idx, (_name, block) in enumerate(self._grid_order()):
+        # t89 S3：independent 入口块追加在 registry 设备之后（不参与拖拽显示序）
+        ordered = list(self._grid_order()) + list(self._independent_blocks)
+        for idx, item in enumerate(ordered):
+            block = item[1]
             row, col = divmod(idx, cols)
             self._grid.addWidget(block, row, col)
         for c in range(cols):

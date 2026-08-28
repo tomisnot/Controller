@@ -149,7 +149,7 @@ def main() -> int:
     page.collapse_all()
     page.relayout()
     grid_count = page._grid.count()
-    check("网格重排后块数 = 32", grid_count == 32)
+    check("网格重排后块数 = 32+independent", grid_count == 32 + len(page._independent_blocks))
     check("折叠后 body 隐藏", all(not b.content_widget.isVisible() for _k, b in page._ordered))
 
     # ── 7. 热加载全流程（P2a）：载入 → 建块 → 替换 → 删除卸载 ──
@@ -160,11 +160,12 @@ def main() -> int:
     with open(demo_py, "w", encoding="utf-8") as f:
         f.write(TEMP_UI_SRC)
 
-    # 7a. 载入 → 建块 → 插网格
+    # 7a. 载入 → 建块 → 插网格（网格总数 = registry 32 + independent 3）
+    _ind_n = len(page._independent_blocks)
     ok_install = page.install_ui_file(demo_py, "DemoDeviceUI")
     check("热加载安装成功", ok_install)
     check("热加载块已注册", "DemoDevice" in page._registry)
-    check("热加载块网格插入（33 块）", page._grid.count() == 33)
+    check("热加载块网格插入（33+independent 块）", page._grid.count() == 33 + _ind_n)
     body0 = page.body("DemoDevice")
     check("热加载 body 为自定义 UI 类",
           body0 is not None and body0.__class__.__name__ == "DemoDeviceUI")
@@ -176,7 +177,7 @@ def main() -> int:
     check("替换安装成功", ok_again)
     check("替换后仅 1 个 DemoDevice 块",
           len([k for k in page._registry.keys() if k == "DemoDevice"]) == 1)
-    check("替换后网格仍 33 块", page._grid.count() == 33)
+    check("替换后网格仍 33+independent 块", page._grid.count() == 33 + _ind_n)
     body1 = page.body("DemoDevice")
     check("替换后 body 为新实例", body1 is not body0)
     check("替换后新模块仍在 sys.modules", mod_name0 in sys.modules)
@@ -189,7 +190,7 @@ def main() -> int:
     # 7d. 删除 → 卸载 → sys.modules 无残留
     check("删除卸载成功", page._remove_block("DemoDevice", confirm=False) is True)
     check("删除后块表移除", "DemoDevice" not in page._registry)
-    check("删除后网格回 32", page._grid.count() == 32)
+    check("删除后网格回 32+independent", page._grid.count() == 32 + _ind_n)
     check("删除后 sys.modules 无残留", mod_name0 not in sys.modules)
 
     # 清理临时目录
@@ -509,6 +510,41 @@ def main() -> int:
     check("14g 载入后触摸→黄", "fff3cd" in (_fc.styleSheet() or ""))
     _fw.returnPressed.emit()
     check("14g 载入后提交→绿", "d4edda" in (_fc.styleSheet() or ""))
+
+    # ── 15. t89 S3 independent 型设备入口块（Detector/trapCamera/SLM） ──
+    from devices.independent import INDEPENDENT_DEVICES as _IND, status_probe
+    from gui.widgets.independent_ui import IndependentUI as _IndUI
+    _ind_names = [n for n, _ in page._independent_blocks]
+    check("15a independent 块 3 个（Detector/trapCamera/SLM）",
+          set(_ind_names) == {"Detector", "trapCamera", "SLM"})
+    check("15b 不进 registry/bridge（非 socket 装配）",
+          not any(n in page._registry for n in _ind_names))
+    def _ind_body(n):
+        _b = dict(page._independent_blocks)[n]
+        return next((c for c in _b.content_widget.findChildren(_IndUI)), None)
+    check("15c body 为 IndependentUI（状态文本+打开按钮）",
+          all(isinstance(_ind_body(n), _IndUI)
+              and _ind_body(n).btn_open_program is not None for n in _ind_names))
+    check("15d kind=independent 声明生效",
+          all(_IND[n].get("kind") == "independent" for n in _ind_names))
+    check("15e Detector TCP 探测合法（running/stopped）",
+          status_probe("Detector") in ("running", "stopped"))
+    check("15e SLM 未配置状态源 → 灰占位",
+          status_probe("SLM") == "unconfigured")
+    page.refresh_once()
+    check("15f SLM 状态文本=未配置状态源",
+          "未配置" in _ind_body("SLM").lbl_status.text())
+    check("15f SLM 灯态 unknown（灰）",
+          dict(page._independent_blocks)["SLM"].indicator.state() == "unknown")
+    import io as _io15, contextlib as _cl15
+    _buf15 = _io15.StringIO()
+    with _cl15.redirect_stdout(_buf15):
+        page._on_open_independent_program("Detector")
+    check("15g sim 打开程序只记日志不真启动", "不真启动" in _buf15.getvalue())
+    _hits15 = []
+    page.actionRequested.connect(lambda k, a: _hits15.append((k, a)))
+    page._on_block_action("Detector", "disconnect")
+    check("15h independent 断连护栏 no-op", len(_hits15) == 0)
 
     # ── 汇总 ──
     fails = [n for n, ok in PASS if not ok]
