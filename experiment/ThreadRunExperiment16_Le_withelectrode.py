@@ -680,8 +680,18 @@ class runExperimentThread(QtCore.QThread):
         self._electrode_update_flag = False          # Vx/Vy/Vz changed → update all 8 AWGs
         self._offset_update_labels = set()     # individual Vxxx_offset changed → update only that AWG
 
+        # t80 P4b：声明驱动路径（_PARAMS[timing=True] → bridge.set；新设备连入时序免手写）。
+        # 已处理项 = 声明驱动下发完成 → 旧 if-elif 跳过（等价：走与旧分支相同的 migrator.config）
+        from experiment.timing_config import config_timing_declared
+        self._declared_handled = config_timing_declared(
+            self.parent.paramInstru, self._migrator)
+
         for j in range(self.nbInstru):
             instru_name = self.parent.paramInstru[j][0]
+
+            # t80 P4b：声明驱动已配置（timing 参数）→ 跳过旧分支
+            if instru_name in self._declared_handled:
+                continue
 
             # 原有仪器配置
             if instru_name == "Red Frequency":
