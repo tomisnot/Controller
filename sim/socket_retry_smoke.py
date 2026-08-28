@@ -199,6 +199,9 @@ def integration_part():
     _w_src = inspect.getsource(SocketBackend.write)
     check("通用后端 write 已接 run_with_reconnect + _write_once（t83 R3）",
           "run_with_reconnect" in _w_src and "_write_once" in _w_src)
+    _q_src = inspect.getsource(SocketBackend.query)
+    check("通用后端 query 已接 run_with_reconnect + _query_once（t83b 半程补壳）",
+          "run_with_reconnect" in _q_src and "_query_once" in _q_src)
     check("通用后端锁为 RLock（重连同线程重入安全，t83 R3）",
           type(gs._lock).__name__ == "RLock")
 

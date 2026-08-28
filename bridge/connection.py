@@ -218,6 +218,13 @@ class SocketBackend:
                 self._sock.settimeout(None)  # type: ignore[union-attr]
 
     def query(self, cmd: str, timeout: float = 2.0) -> str:
+        """发送查询并读应答；连接失效（含 read 阶段）→ 自动重连一次重试（t83b）。"""
+        with self._lock:
+            from devices.adapters._conn_retry import run_with_reconnect
+            return run_with_reconnect(self, self._query_once, cmd, timeout,
+                                      log_tag=f"[SocketBackend:{self.ip}:{self.port}]")
+
+    def _query_once(self, cmd: str, timeout: float = 2.0) -> str:
         self.write(cmd)
         return self.read(timeout=timeout)
 
