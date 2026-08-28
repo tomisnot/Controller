@@ -3,12 +3,14 @@
 gui/widgets/awg_page_ui.py — AWG 独立页完整 UI（t88 S4）
 
 同构于 vsg_page_ui（W2 t76），按旧版 AWG 面板布局搬运：
-  结构   = QSplitter[左 控件滚动面板 | 右 pyqtgraph 波形预览]
-           子面板内双通道标签页（CH1 Blue 420nm / CH2 Red 1013nm，老窗口 layout）
+  结构   = QSplitter[左 控件面板（稳态+开关+波形三组垂直堆叠）| 右 pyqtgraph 波形预览]
+           左面板为单页 Widget（非标签页）；无通道切换标签页，无各通道独立状态灯。
   控件组 = Steady State(freq/volt/offset/phase LE+按钮 L45-60 of OneAWG) /
            波形选择 + Upload/Send Trigger(L350-360) /
            Output ON/OFF + waveform_type 下拉 /
-           两通道各自状态灯
+           设备连接状态灯（单盏，显示当前 device_name 的连接态）
+  注意：docstring 旧版"双通道标签页+各通道状态灯"为历史错误（代码无 QTabWidget），
+        t93 F-2 修正。
 
 v1 范围（bridge 有承载面的动作）：
   ✅ 稳态：frequency/voltage/offset/phase 四参数两阶段提交
@@ -68,18 +70,18 @@ def make_demo_sine_waveform(name: str = "demo_sine", n: int = 256,
 # ---------------------------------------------------------------------------
 
 class AWGPageUI(DeviceUIBase):
-    """AWG 独立页：双通道稳态 + 波形编辑（S4 t88，同构于 VSGPageUI）。
+    """AWG 独立页：单设备稳态 + 波形编辑（S4 t88，同构于 VSGPageUI）。
 
-    设备族成员通过 device_name 区分（SiglentSDGAdapter DEFAULT_CHANNEL 1/2）：
-      - AWGGenerator       : CH1 (blue 420nm)
-      - AWG_BlueAOM_CH2    : CH2 (red 1013nm)
-      - AWG_BlueAOM        : CH1 (AOM addressing blue)
-      - AWG_Addressing     : CH2 (addressing red)
-      - AWG_SPMW           : CH1 (SP MW)
-      - AWG_PDMW           : CH1 (PD MW)
-
-    本页面以第一个注册的设备为准（device_key = AWGGenerator），
-    但所有控件动作经 bridge.set() 路由到正确设备名。
+    本页面固定控制单个 AWG 设备（device_key = "AWGGenerator"），
+    所有控件动作经 bridge.set() 路由到该设备。
+    装配实名（registry/sim instrument_registry.json）当前有：
+      - AWGGenerator（Keysight 33600，USB）
+      - AWG_Vx / AWG_Vy / AWG_Vz（Keysight 33600 另三台）
+      - AWG_electrodes（8 通道电极 SDG2042X）
+    若需切换设备实例，请修改 device_key 或在实例化时传 device_name 参数。
+    注意：旧 docstring 列出的 AWG_BlueAOM_CH2/AWG_BlueAOM/AWG_Addressing/
+          AWG_SPMW/AWG_PDMW 为 SiglentSDGAdapter DEVICE_NAMES 历史声明，
+          实际未在本页面装配；t93 修正此处描述。
     """
 
     device_key = "AWGGenerator"
