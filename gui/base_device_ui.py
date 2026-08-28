@@ -254,12 +254,29 @@ class DeviceUIBase(QtWidgets.QWidget):
             entire = self.build_entire_widget()
             if entire is not None:
                 main_layout.addWidget(entire)
+            self._seed_registry_baseline()
             return
 
         # 模板路径：参数表（footer 由外层 BlockWidget 显示 UI 模块名，此处不重复）
         self.build_body()
         if self._body_widget is not None:
             main_layout.addWidget(self._body_widget)
+        self._seed_registry_baseline()
+
+    def _seed_registry_baseline(self) -> None:
+        """提交基准播种（t80 修复，aly-qwen38flash 交接发现）：完全自定义页
+        （build_entire_widget 形态）不经模板初始 load → `_last_committed` 无基准
+        → 首次编辑提交被 diff 相等**静默跳过**（mark_touched 的 old fallback 读到
+        已变化的当前值）。统一在布局完成后从控件当前值播种基准（display_fn 只写
+        控件、不发设备；模板页幂等，与 _initial_read 基准一致）。"""
+        reg = getattr(self, "_registry", None)
+        if reg is None or not getattr(reg, "_bindings", None):
+            return
+        try:
+            values = reg.collect()
+            reg.load(values, suppress_after_write=True, tolerant=True)
+        except Exception as exc:
+            print(f"[DeviceUIBase] 注册表基准播种失败: {exc}")
 
     def _use_entire_widget(self) -> bool:
         """是否走完全自定义路径（子类覆写 build_entire_widget 且非默认）。"""
@@ -638,6 +655,36 @@ def _self_test() -> int:
 
     ui3 = _EntireUI("MWGenerator_1", spec=get_spec("MWGenerator_1"), bridge=bridge)
     results.append("build_entire_widget + skip_footer 生效")
+
+    # ── 测试 3b（t80）：完全自定义页首次提交不静默跳过（基准播种下沉 DeviceUIBase）──
+    class _EntireBoundUI(DeviceUIBase):
+        skip_footer = True
+        def build_entire_widget(self):
+            w = QtWidgets.QWidget()
+            lay = QtWidgets.QVBoxLayout(w)
+            from gui.param_registry import ParamRegistry
+            self._registry = ParamRegistry()
+            self._row_holder = QtWidgets.QWidget()
+            self._freq_edit = make_scientific(0.0)
+            lay.addWidget(self._freq_edit)
+            lay.addWidget(self._row_holder)
+            self._registry.bind_widget(
+                "MWGenerator_1.frequency", self._freq_edit, kind="scientific",
+                write_fn=lambda v: None,   # 提交写入（mock：不真发设备）
+                highlight=self._row_holder,
+            )
+            return w
+
+    ui3b = _EntireBoundUI("MWGenerator_1", spec=get_spec("MWGenerator_1"), bridge=bridge)
+    reg3b = ui3b._registry
+    assert reg3b._last_committed.get("MWGenerator_1.frequency") is not None, \
+        "自定义页应已有提交基准（_seed_registry_baseline）"
+    ui3b._freq_edit.setText("1.0")
+    ui3b._freq_edit.returnPressed.emit()
+    assert reg3b._last_committed["MWGenerator_1.frequency"] == 1.0, \
+        "首次编辑提交被静默跳过（基准缺失）——t80 修复应已生效"
+    assert "d4edda" in (ui3b._row_holder.styleSheet() or ""), "提交应变绿"
+    results.append("自定义页首次提交不静默跳过（基准播种下沉）")
 
     # ── 测试 4：控件工厂 ──
     sci = make_scientific(1.23e-9)
