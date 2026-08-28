@@ -707,3 +707,26 @@ class RamanEOMAdapter(_EOMAdapterBase):
         "modulation": dict(aliases=("mod",), type="enum",
                            options=("ON", "OFF"), timing=True),
     }
+    # t85 P4e：复合操作声明——旧 "Raman" 行（[freq_MHz, amp_dBm] 双参复合）
+    # 与 "Raman modulation"（值归一化 1/0/on/off → ON/OFF）收编进声明体系。
+    _COMPOSITE_OPS: Dict[str, dict] = {
+        "Raman": dict(method="set_frequency_power",
+                      value_arg="freq_power_pair",
+                      convert=["MHz_Hz", "dBm"]),
+        "Raman modulation": dict(method="set_modulation", value_arg="value"),
+    }
+
+    def set_frequency_power(self, freq_power_pair) -> None:
+        """[t85 复合] 旧 "Raman" 行：pair=[freq_MHz, amp_dBm] → bridge 双参。"""
+        if not freq_power_pair or len(freq_power_pair) < 2:
+            return
+        self.set("frequency", float(freq_power_pair[0]))
+        self.set("power", float(freq_power_pair[1]))
+
+    def set_modulation(self, value) -> None:
+        """[t85 复合] 旧 "Raman modulation"：归一化 1/0/on/off → ON/OFF。"""
+        s = str(value).strip().lower()
+        if s in {"on", "1", "true", "yes"}:
+            self.set("modulation", "ON")
+        elif s in {"off", "0", "false", "no"}:
+            self.set("modulation", "OFF")

@@ -96,6 +96,101 @@ def _registry_labels() -> Dict[str, Dict[str, str]]:
 
 
 # ---------------------------------------------------------------------------
+# t85 P4e：电极批量复合（verbatim 移植自 ThreadRunExperiment16 L2513-2562，
+# 逻辑不重写，仅把计算/写入下沉为模块函数供声明入口复用）
+# ---------------------------------------------------------------------------
+
+def compute_electrode_voltages(Vx: float, Vy: float, Vz: float,
+                               offsets: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+    """Vx/Vy/Vz(mV) + 各电极 offset(mV) → 8 电极电压 dict（原线程方法 verbatim）。"""
+    off = offsets or {}
+    return {
+        "V111": +Vx + Vy + Vz + off.get("V111", 0.0),
+        "V110": +Vx + Vy - Vz + off.get("V110", 0.0),
+        "V101": +Vx - Vy + Vz + off.get("V101", 0.0),
+        "V100": +Vx - Vy - Vz + off.get("V100", 0.0),
+        "V011": -Vx + Vy + Vz + off.get("V011", 0.0),
+        "V010": -Vx + Vy - Vz + off.get("V010", 0.0),
+        "V001": -Vx - Vy + Vz + off.get("V001", 0.0),
+        "V000": -Vx - Vy - Vz + off.get("V000", 0.0),
+    }
+
+
+def write_axis_voltages(Vx: float, Vy: float, Vz: float,
+                        offsets: Optional[Dict[str, float]] = None,
+                        *, dry_run: bool = False) -> None:
+    """三轴(mV) + offsets(mV) → 8 电极批量写 SDG2042X（原线程 _write_electrodes verbatim：
+    每电极 OUTP OFF/LOAD,HZ → BSWV DC,OFST → OUTP ON 三命令，直连 socket）。"""
+    import socket as _socket
+    import time as _time
+
+    voltages = compute_electrode_voltages(Vx, Vy, Vz, offsets)
+    labels = _registry_labels()
+    PORT, MAX_V = 5025, 10000  # ±10V Hi-Z
+    for label, v in voltages.items():
+        info = labels.get(label, {})
+        ip = str(info.get("ip", ""))
+        ch = str(info.get("channel", ""))
+        if abs(v) > MAX_V:
+            print(f"⚠ {label} {v}mV 超范围, 钳位至 ±{MAX_V}mV")
+            v = max(-MAX_V, min(MAX_V, v))
+        v_volt = v / 1000.0
+        if dry_run:
+            print(f"[DRY] {label}({ip}:{ch}): OFF,LOAD,HZ → BSWV DC,OFST,{v_volt} → ON")
+            continue
+        try:
+            _time.sleep(0.1)  # 等前一个连接彻底释放，避免 C1/C2 冲突（原逻辑）
+            s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+            s.settimeout(3)
+            s.connect((ip, PORT))
+            s.sendall(f"{ch}:OUTP OFF,LOAD,HZ\n".encode())           # ① 关输出 + Hi-Z
+            _time.sleep(0.05)
+            s.sendall(f"{ch}:BSWV WVTP,DC,OFST,{v_volt}\n".encode())  # ② 设 DC 电压
+            _time.sleep(0.05)
+            s.sendall(f"{ch}:OUTP ON\n".encode())              # ③ 开输出
+            s.close()
+            print(f"OK {label}({ip}:{ch}) DC {v_volt} V ({v} mV)")
+        except Exception as e:
+            print(f"ERR {label}({ip}:{ch}) 失败: {e}")
+
+
+def write_electrode_voltages(voltages: Dict[str, float],
+                             *, dry_run: bool = False) -> None:
+    """按电压 dict 批量写 SDG2042X（线程 _write_electrodes verbatim 的 dict 版，
+    t85 兼容包装用；与 write_axis_voltages 共用同一写循环语义）。"""
+    import socket as _socket
+    import time as _time
+
+    labels = _registry_labels()
+    PORT, MAX_V = 5025, 10000  # ±10V Hi-Z
+    for label, v in voltages.items():
+        info = labels.get(label, {})
+        ip = str(info.get("ip", ""))
+        ch = str(info.get("channel", ""))
+        if abs(v) > MAX_V:
+            print(f"⚠ {label} {v}mV 超范围, 钳位至 ±{MAX_V}mV")
+            v = max(-MAX_V, min(MAX_V, v))
+        v_volt = v / 1000.0
+        if dry_run:
+            print(f"[DRY] {label}({ip}:{ch}): OFF,LOAD,HZ → BSWV DC,OFST,{v_volt} → ON")
+            continue
+        try:
+            _time.sleep(0.1)
+            s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+            s.settimeout(3)
+            s.connect((ip, PORT))
+            s.sendall(f"{ch}:OUTP OFF,LOAD,HZ\n".encode())
+            _time.sleep(0.05)
+            s.sendall(f"{ch}:BSWV WVTP,DC,OFST,{v_volt}\n".encode())
+            _time.sleep(0.05)
+            s.sendall(f"{ch}:OUTP ON\n".encode())
+            s.close()
+            print(f"OK {label}({ip}:{ch}) DC {v_volt} V ({v} mV)")
+        except Exception as e:
+            print(f"ERR {label}({ip}:{ch}) 失败: {e}")
+
+
+# ---------------------------------------------------------------------------
 # sim wiring 探测（缓存成功结果）
 # ---------------------------------------------------------------------------
 
@@ -135,6 +230,29 @@ class ElectrodeAdapter(SetpointPort):
         "voltage": dict(type="float", unit="V", timing=True),
         "offset":  dict(type="float", unit="mV", timing=True),
     }
+    # t85 P4e：电极批量复合声明——旧 paramInstru 复合名（Vx/Vy/Vz 三轴 +
+    # V1-8offset）聚合为一次批量下发（aggregate 项），bulk 方法统一出口。
+    # 计算/写入逻辑 verbatim 保留在模块函数（不重写），仅声明入口。
+    _COMPOSITE_OPS: Dict[str, dict] = {
+        "Vx": dict(aggregate=dict(slot="axes", index=0)),
+        "Vy": dict(aggregate=dict(slot="axes", index=1)),
+        "Vz": dict(aggregate=dict(slot="axes", index=2)),
+        "V1offset(V001)": dict(aggregate=dict(slot="offsets", label="V001")),
+        "V2offset(V011)": dict(aggregate=dict(slot="offsets", label="V011")),
+        "V3offset(V000)": dict(aggregate=dict(slot="offsets", label="V000")),
+        "V4offset(V010)": dict(aggregate=dict(slot="offsets", label="V010")),
+        "V5offset(V100)": dict(aggregate=dict(slot="offsets", label="V100")),
+        "V6offset(V110)": dict(aggregate=dict(slot="offsets", label="V110")),
+        "V7offset(V101)": dict(aggregate=dict(slot="offsets", label="V101")),
+        "V8offset(V111)": dict(aggregate=dict(slot="offsets", label="V111")),
+    }
+    _COMPOSITE_BULK: Dict[str, str] = {"method": "apply_axis_voltages"}
+
+    @staticmethod
+    def apply_axis_voltages(axes, offsets) -> None:
+        """[t85 复合批量] 三轴(mV)+offsets(mV) → 8 电极批量写（模块函数 verbatim）。"""
+        from devices.adapters.electrode import write_axis_voltages
+        write_axis_voltages(float(axes[0]), float(axes[1]), float(axes[2]), offsets or {})
 
     def __init__(
         self,

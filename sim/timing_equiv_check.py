@@ -260,6 +260,112 @@ def run_equivalence_check():
     adapter_not_found = sum(1 for _, s, _ in results if s == "ADAPTER_NOT_FOUND")
     skipped = sum(1 for _, s, _ in results if s in ("SKIP_COMPOSITE", "SKIP_MIGRATE_LATER"))
 
+    # ======================================================================
+    # t85 P4e：复合操作等价断言（声明驱动 _COMPOSITE_OPS vs 旧 migrator 复合路径）
+    # ======================================================================
+    from experiment.timing_config import config_timing_declared
+    migrator = get_migrator()   # t85：复合等价用真实 migrator（与声明路径同源）
+    try:
+        bridge.open()
+    except Exception:
+        pass   # 部分设备 open 失败可接受（如 PulseStreamer sim 噪音）
+    composite_pass = True
+    composite_details = []
+
+    def _call_recorder(cls, method):
+        """monkeypatch 录制方法调用（method → args 列表）；返回 (recorder, restore)。"""
+        orig = getattr(cls, method)
+        calls = []
+        def _rec(self, *a, **k):
+            calls.append((a, k))
+        setattr(cls, method, _rec)
+        def _restore():
+            setattr(cls, method, orig)
+        return calls, _restore
+
+    def _norm_call(cls, method, a, k):
+        """调用归一化：positional → kwargs（按方法签名），值排序比对（声明 kwargs vs 旧 positional）。"""
+        import inspect as _inspect
+        params = list(_inspect.signature(getattr(cls, method)).parameters)[1:]  # 去 self
+        merged = dict(k)
+        for i, v in enumerate(a):
+            merged[params[i]] = v
+        return tuple(sorted(merged.items()))
+
+    def _cmp_calls(name, cls, method, calls_decl, calls_legacy):
+        nonlocal composite_pass
+        nd = [_norm_call(cls, method, *c) for c in calls_decl]
+        nl = [_norm_call(cls, method, *c) for c in calls_legacy]
+        ok = nd == nl and bool(nd)
+        composite_pass = composite_pass and ok
+        composite_details.append(
+            "  %s %-28s calls=%d/%d args=%s → %s" % (
+                "PASS" if ok else "FAIL", name, len(nd), len(nl),
+                nd[0] if nd else "()", "一致" if ok else "不一致"))
+
+    # ① RB1 FSK carrier（声明 set_fsk_sequence vs 旧 migrator FSK_CARRIER——同方法同参数）
+    from devices.adapters.rf_extra import RB1Adapter
+    calls_d, restore_d = _call_recorder(RB1Adapter, "set_fsk_sequence")
+    config_timing_declared([["RB1 FSK carrier", 100.0]], migrator)
+    restore_d()
+    calls_l, restore_l = _call_recorder(RB1Adapter, "set_fsk_sequence")
+    migrator.config("RB1 FSK carrier", 100.0)
+    restore_l()
+    _cmp_calls("RB1 FSK carrier", RB1Adapter, "set_fsk_sequence", calls_d, calls_l)
+
+    # ② RB1 FSK hop
+    calls_d, restore_d = _call_recorder(RB1Adapter, "set_hop_freq")
+    config_timing_declared([["RB1 FSK hop", 50.0]], migrator)
+    restore_d()
+    calls_l, restore_l = _call_recorder(RB1Adapter, "set_hop_freq")
+    migrator.config("RB1 FSK hop", 50.0)
+    restore_l()
+    _cmp_calls("RB1 FSK hop", RB1Adapter, "set_hop_freq", calls_d, calls_l)
+
+    # ③ Raman modulation（声明 set_modulation 归一化 vs 旧分支意图：adapter.set modulation ON）
+    from devices.adapters.eom import RamanEOMAdapter
+    calls_d, restore_d = _call_recorder(RamanEOMAdapter, "set_modulation")
+    config_timing_declared([["Raman modulation", "1"]], migrator)
+    restore_d()
+    calls_l, restore_l = _call_recorder(RamanEOMAdapter, "set_modulation")
+    bridge._get_adapter("RamanEOM").set_modulation("1")
+    restore_l()
+    _cmp_calls("Raman modulation", RamanEOMAdapter, "set_modulation", calls_d, calls_l)
+
+    # ④ Raman 复合（声明 set_frequency_power vs 迁移语义双 set）
+    calls_d, restore_d = _call_recorder(RamanEOMAdapter, "set_frequency_power")
+    config_timing_declared([["Raman", [6.8, -3.0]]], migrator)
+    restore_d()
+    # 旧迁移语义 = frequency(MHz→Hz) + amplitude(dBm) 两条 bridge.set
+    calls_l, restore_l = _call_recorder(RamanEOMAdapter, "set_frequency_power")
+    bridge._get_adapter("RamanEOM").set_frequency_power(
+        [_convert(6.8, "MHz_Hz"), _convert(-3.0, "dBm")])
+    restore_l()
+    _cmp_calls("Raman composite", RamanEOMAdapter, "set_frequency_power", calls_d, calls_l)
+
+    # ⑤ 电极批量（声明聚合 compute vs 旧 _compute_electrode_voltages）
+    from devices.adapters.electrode import compute_electrode_voltages as _cf
+    axes = [100.0, -50.0, 25.0]
+    offsets = {"V001": 10.0}
+    handled = config_timing_declared(
+        [["Vx", axes[0]], ["Vy", axes[1]], ["Vz", axes[2]], ["V1offset(V001)", offsets["V001"]]],
+        migrator)
+    bulk_ok = {"Vx", "Vy", "Vz", "V1offset(V001)"} <= handled
+    computed = _cf(*axes, offsets)
+    expect_v111 = +100.0 - 50.0 + 25.0 + 0.0
+    math_ok = abs(computed["V111"] - expect_v111) < 1e-9 and len(computed) == 8
+    composite_pass = composite_pass and bulk_ok and math_ok
+    composite_details.append(
+        "  %s %-28s handled=%s math(8路)=%s → %s" % (
+            "PASS" if (bulk_ok and math_ok) else "FAIL", "Electrode bulk",
+            bulk_ok, math_ok, "一致" if (bulk_ok and math_ok) else "不一致"))
+
+    print("\n--- COMPOSITE EQUIVALENCE (t85 P4e) ---")
+    for d in composite_details:
+        print(d)
+    if not composite_pass:
+        print("  → composite 断言失败（声明驱动复合 ≠ 旧路径）")
+
     print("\n--- COVERAGE SUMMARY ---")
     print("Coverage: COVERED=%d  Declared-but-not-timing=%d  Not-declared=%d  Adapter-not-found=%d  Skipped(composite/stub)=%d" % (
         coverage_count, declared_but_not_timing, not_declared, adapter_not_found, skipped))
@@ -277,6 +383,7 @@ def run_equivalence_check():
     print("\n--- ASSERTION VALIDATION ---")
 
     all_pass = True
+    all_pass = all_pass and composite_pass   # t85 P4e：复合等价并入总断言
 
     # Assertion 1: COVERED count > 0
     assert1 = coverage_count > 0

@@ -697,6 +697,14 @@ class RB1Adapter(_RFAdapterBase):
                                C1:MDWV FSK_SRC,EXT
                                C1:MDWV STATE,ON
     """
+    # t85 P4e：复合操作声明——旧 paramInstru 复合名 → 适配器专门方法（逻辑不重写）
+    _COMPOSITE_OPS: Dict[str, dict] = {
+        "RB1 FSK carrier": dict(method="set_fsk_sequence",
+                                value_arg="carrier_hz", convert="MHz_Hz",
+                                fixed_args=dict(hop_hz=100e6)),
+        "RB1 FSK hop": dict(method="set_hop_freq",
+                            value_arg="hop_hz", convert="MHz_Hz"),
+    }
     DEVICE_NAME = "RB1"
     DEFAULT_IP = "192.168.1.23"
     DEFAULT_PORT = 5025

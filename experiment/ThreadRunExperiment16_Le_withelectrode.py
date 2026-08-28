@@ -677,8 +677,8 @@ class runExperimentThread(QtCore.QThread):
         """配置所有仪器，新增Raman双参数支持"""
         self.nbInstru = len(self.parent.paramInstru)
         print(f"仪器总数: {self.nbInstru}")
-        self._electrode_update_flag = False          # Vx/Vy/Vz changed → update all 8 AWGs
-        self._offset_update_labels = set()     # individual Vxxx_offset changed → update only that AWG
+        # t85 P4e：电极批量 flag（_electrode_update_flag/_offset_update_labels）已删
+        # ——电极聚合由 ElectrodeAdapter._COMPOSITE_OPS 声明承载（timing_config 聚合）
 
         # t80 P4b：声明驱动路径（_PARAMS[timing=True] → bridge.set；新设备连入时序免手写）。
         # 已处理项 = 声明驱动下发完成 → 旧 if-elif 跳过（等价：走与旧分支相同的 migrator.config）
@@ -725,63 +725,9 @@ class runExperimentThread(QtCore.QThread):
             elif instru_name == "Raman frequency": # [MIGRATE] → bridge RamanEOM freq
                 # [FIX-BUG] 旧函数 connect 192.168.1.16:5025（预存 bug）；bridge 用 2000（registry 正确）
                 self._migrator.config("Raman frequency", self.parent.paramInstru[j][1])
-            elif instru_name == "Raman modulation":
-                self.configRamanEOMmodulation(j)
-            elif instru_name == "Vx":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V[0] != new_val:
-                    self._V[0] = new_val
-                    self._electrode_update_flag = True
-            elif instru_name == "Vy":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V[1] != new_val:
-                    self._V[1] = new_val
-                    self._electrode_update_flag = True
-            elif instru_name == "Vz":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V[2] != new_val:
-                    self._V[2] = new_val
-                    self._electrode_update_flag = True
-            elif instru_name == "V1offset(V001)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V001"] != new_val:
-                    self._V_offset["V001"] = new_val
-                    self._offset_update_labels.add("V001")
-            elif instru_name == "V2offset(V011)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V011"] != new_val:
-                    self._V_offset["V011"] = new_val
-                    self._offset_update_labels.add("V011")
-            elif instru_name == "V3offset(V000)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V000"] != new_val:
-                    self._V_offset["V000"] = new_val
-                    self._offset_update_labels.add("V000")
-            elif instru_name == "V4offset(V010)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V010"] != new_val:
-                    self._V_offset["V010"] = new_val
-                    self._offset_update_labels.add("V010")
-            elif instru_name == "V5offset(V100)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V100"] != new_val:
-                    self._V_offset["V100"] = new_val
-                    self._offset_update_labels.add("V100")
-            elif instru_name == "V6offset(V110)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V110"] != new_val:
-                    self._V_offset["V110"] = new_val
-                    self._offset_update_labels.add("V110")
-            elif instru_name == "V7offset(V101)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V101"] != new_val:
-                    self._V_offset["V101"] = new_val
-                    self._offset_update_labels.add("V101")
-            elif instru_name == "V8offset(V111)":
-                new_val = self.parent.paramInstru[j][1]
-                if self._V_offset["V111"] != new_val:
-                    self._V_offset["V111"] = new_val
-                    self._offset_update_labels.add("V111")
+            # t85 P4e：旧 "Raman modulation"/Vx/Vy/Vz/V1-8offset 复合分支已删——
+            # 声明体系（RamanEOM._COMPOSITE_OPS / ElectrodeAdapter._COMPOSITE_OPS）承载，
+            # configInstru 不再认识这些设备名（见 timing_config config_timing_declared）
             elif self.parent.paramInstru[j][0]== "Raman amplitude": #we read the key parameter
                 self.configRamanamp(j)
                 
@@ -841,14 +787,8 @@ class runExperimentThread(QtCore.QThread):
             elif self.parent.paramInstru[j][0]== "RB3 amp": # [MIGRATE] → bridge RB3 power
                 self._migrator.config("RB3 amp", self.parent.paramInstru[j][1])
                 
-            elif self.parent.paramInstru[j][0]== "RB1 FSK carrier":
-                # [t54] carrier freq → full FSK sequence via bridge
-                self._migrator.config("RB1 FSK carrier",
-                                     self.parent.paramInstru[j][1])
-            elif self.parent.paramInstru[j][0]== "RB1 FSK hop":
-                # [t54] hop freq → MDWV HFRQ via bridge
-                self._migrator.config("RB1 FSK hop",
-                                     self.parent.paramInstru[j][1])
+            # t85 P4e：旧 "RB1 FSK carrier/hop" 复合分支已删——声明体系
+            # （RB1Adapter._COMPOSITE_OPS → set_fsk_sequence/set_hop_freq）承载
                      
             elif self.parent.paramInstru[j][0]== "Rydberg Blue fre": #we read the key parameter
                 self.configRydbergBluefre1(j)
@@ -873,24 +813,11 @@ class runExperimentThread(QtCore.QThread):
             elif self.parent.paramInstru[j][0]== "freezing pulse freq": # [MIGRATE] → bridge FreezingPulse
                 self._migrator.config("freezing pulse freq", self.parent.paramInstru[j][1])
             elif self.parent.paramInstru[j][0]== "freezing pulse amp": # [MIGRATE] → bridge FreezingPulse
-                self._migrator.config("freezing pulse amp", self.parent.paramInstru[j][1])                
+                self._migrator.config("freezing pulse amp", self.parent.paramInstru[j][1])
 
-                     
-            # 新增：Raman双参数配置
-            elif instru_name == "Raman":
-                self.configRaman(j)
-
-        if self._electrode_update_flag:
-            # Vx/Vy/Vz变化 → 全部8个电极均受影响，批量更新
-            self._write_electrodes(
-                self._compute_electrode_voltages(*self._V))
-            print(f"3D电极已更新: Vx={self._V[0]} Vy={self._V[1]} Vz={self._V[2]} mV")
-        elif self._offset_update_labels:
-            # 仅Voffset变化 → 仅更新受影响的电极
-            all_voltages = self._compute_electrode_voltages(*self._V)
-            update_voltages = {k: all_voltages[k] for k in self._offset_update_labels}
-            self._write_electrodes(update_voltages)
-            print(f"电极偏置已更新: {self._offset_update_labels}")
+            # t85 P4e：旧 "Raman" 复合分支与电极批量块（Vx/Vy/Vz+V1-8offset 聚合）
+            # 已删——声明体系（RamanEOMAdapter._COMPOSITE_OPS / ElectrodeAdapter
+            # ._COMPOSITE_OPS + _COMPOSITE_BULK）承载，configInstru 不再认识这些设备名。
 
 
     # -------------------------- 仪器配置函数 --------------------------
@@ -2514,52 +2441,19 @@ class runExperimentThread(QtCore.QThread):
         """
         Vx, Vy, Vz (mV) + 各电极offset → {"V111": val, ...}
         Vijk = sign(i)*Vx + sign(j)*Vy + sign(k)*Vz + Vijk_offset
+
+        t85 P4e：委托 electrode 模块函数（verbatim 下沉，声明体系共用）。
         """
-        off = self._V_offset
-        return {
-            "V111": +Vx + Vy + Vz + off["V111"],
-            "V110": +Vx + Vy - Vz + off["V110"],
-            "V101": +Vx - Vy + Vz + off["V101"],
-            "V100": +Vx - Vy - Vz + off["V100"],
-            "V011": -Vx + Vy + Vz + off["V011"],
-            "V010": -Vx + Vy - Vz + off["V010"],
-            "V001": -Vx - Vy + Vz + off["V001"],
-            "V000": -Vx - Vy - Vz + off["V000"],
-        }
+        from devices.adapters.electrode import compute_electrode_voltages as _f
+        return _f(Vx, Vy, Vz, self._V_offset)
 
     def _write_electrodes(self, voltages, dry_run=False):
-        """将电压字典写入SDG2042X (TCP:5025 SCPI)，独立异常隔离
-        BSWV OFST 默认单位V，mV值除以1000传输；
-        每次TCP连接前等待0.1s确保前一个连接彻底释放。"""
-        PORT, MAX_V = 5025, 10000  # ±10V Hi-Z
+        """将电压字典写入SDG2042X (TCP:5025 SCPI)，独立异常隔离。
 
-        for label, v in voltages.items():
-            ip, ch = self._get_electrode_config(label)
-
-            if abs(v) > MAX_V:
-                print(f"⚠ {label} {v}mV 超范围, 钳位至 ±{MAX_V}mV")
-                v = max(-MAX_V, min(MAX_V, v))
-
-            v_volt = v / 1000.0  # SDG2042X BSWV OFST 默认单位 V
-
-            if dry_run:
-                print(f"[DRY] {label}({ip}:{ch}): OFF,LOAD,HZ → BSWV DC,OFST,{v_volt} → ON")
-                continue
-
-            try:
-                time.sleep(0.1)  # 等前一个连接彻底释放，避免C1/C2冲突
-                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                s.settimeout(3)
-                s.connect((ip, PORT))
-                s.sendall(f"{ch}:OUTP OFF,LOAD,HZ\n".encode())           # ① 关输出 + 设 Hi-Z
-                time.sleep(0.05)
-                s.sendall(f"{ch}:BSWV WVTP,DC,OFST,{v_volt}\n".encode())  # ② 设 DC 电压
-                time.sleep(0.05)
-                s.sendall(f"{ch}:OUTP ON\n".encode())              # ③ 开输出
-                s.close()
-                print(f"✓ {label}({ip}:{ch}) DC {v_volt} V ({v} mV)")
-            except Exception as e:
-                print(f"✗ {label}({ip}:{ch}) 失败: {e}")
+        t85 P4e：委托 electrode 模块函数（verbatim 下沉——声明体系与旧路径同源）。
+        """
+        from devices.adapters.electrode import write_electrode_voltages as _f
+        _f(voltages, dry_run=dry_run)
 
     def set_V(self, Vx, Vy=None, Vz=None):
         """
