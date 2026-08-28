@@ -458,6 +458,58 @@ def main() -> int:
     check("header 拖动（超阈值）不触发折叠", not _b2.is_collapsed())
     _dp_mod._SETTINGS_FACTORY = _orig_factory  # 恢复生产工厂
 
+    # ── 14. t86 S1 参数快照 保存/加载（说明书驱动 + 旧格式兼容） ──
+    import json as _json2
+    import tempfile as _tmp2
+    from gui.param_persistence import (convert_legacy_rows, save_snapshot,
+                                       load_snapshot)
+    # 14a. 保存→载入往返（设备级 + 页面级）
+    _blue = page.body("BlueEOM")
+    _snap = _blue.save_snapshot()
+    check("14a save_snapshot 含 BlueEOM.frequency",
+          "BlueEOM" in _snap and "frequency" in _snap["BlueEOM"])
+    _blue.load_snapshot(_snap)
+    _tmp2_dir = _tmp2.mkdtemp(prefix="dp_snap_")
+    _snap_path = os.path.join(_tmp2_dir, "snap.json")
+    page.save_parameters(_snap_path)
+    check("14b save_parameters 文件存在", os.path.exists(_snap_path))
+    check("14b load_parameters 无未识别", len(page.load_parameters(_snap_path)) == 0)
+    _raw = _json2.load(open(_snap_path, encoding="utf-8"))
+    check("14c schema_version=2", _raw.get("schema_version") == 2)
+    # 14d. 旧 paramInstru 行 → v2（MHz→Hz / dBm 转换）
+    _dev, _unrec = convert_legacy_rows(
+        [("Blue Frequency", 100.0), ("Blue amplitude", -3.0), ("MW Generator 1", 300.0)])
+    check("14d 旧格式转换 BlueEOM.frequency=1e8",
+          _dev.get("BlueEOM", {}).get("frequency") == 1e8)
+    check("14d 旧格式转换 BlueEOM.power=-3.0",
+          _dev.get("BlueEOM", {}).get("power") == -3.0)
+    check("14d 旧格式转换无未识别", len(_unrec) == 0)
+    # 14e. 自定义页钩子可覆写（save_snapshot/load_snapshot）
+    from gui.base_device_ui import DeviceUIBase as _DUI2
+    class _CustomSnap(_DUI2):
+        skip_footer = True
+        def save_snapshot(self):
+            return {"CustomDev": {"custom_param": 42}}
+        def load_snapshot(self, snap):
+            return ["custom_param"] if snap.get("CustomDev", {}).get("custom_param") == 42 else []
+    _cs = _CustomSnap("CustomDev", spec=specs.get("BlueEOM"), bridge=bridge)
+    check("14e 自定义页 save_snapshot 覆写生效",
+          _cs.save_snapshot().get("CustomDev", {}).get("custom_param") == 42)
+    check("14e 自定义页 load_snapshot 覆写生效",
+          _cs.load_snapshot(_cs.save_snapshot()) == ["custom_param"])
+    # 14f. 工具条入口
+    check("14f 保存配置按钮存在",
+          page.btn_save_params is not None and "保存" in page.btn_save_params.text())
+    check("14f 载入配置按钮存在",
+          page.btn_load_params is not None and "载入" in page.btn_load_params.text())
+    # 14g. 载入后两阶段提交正常
+    _fw = _blue._param_rows[0][1]
+    _fc = _blue._param_rows[0][3]
+    _fw.setText("1.5e9")
+    check("14g 载入后触摸→黄", "fff3cd" in (_fc.styleSheet() or ""))
+    _fw.returnPressed.emit()
+    check("14g 载入后提交→绿", "d4edda" in (_fc.styleSheet() or ""))
+
     # ── 汇总 ──
     fails = [n for n, ok in PASS if not ok]
     print(f"\n=== {len(PASS) - len(fails)}/{len(PASS)} PASS ===")

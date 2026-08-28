@@ -278,6 +278,61 @@ class DeviceUIBase(QtWidgets.QWidget):
         except Exception as exc:
             print(f"[DeviceUIBase] 注册表基准播种失败: {exc}")
 
+    # ------------------------------------------------------------------
+    # 参数快照 保存/加载（t86 S1："怎么创建 UI 就怎么保存"）
+    # ------------------------------------------------------------------
+    def save_snapshot(self) -> Dict[str, Dict[str, Any]]:
+        """默认实现：registry.collect()（读控件当前值）→ {device: {param: value}}。
+
+        完全自定义页（build_entire_widget）可覆写本钩子自存（协议默认=说明书记录
+        驱动；覆写=自己存）。保存本身不触发 bridge.set（只读控件）。
+        """
+        reg = getattr(self, "_registry", None)
+        if reg is None or not getattr(reg, "_bindings", None):
+            return {}
+        values = reg.collect()
+        devices: Dict[str, Dict[str, Any]] = {}
+        for full_name, v in values.items():
+            dev, _, param = full_name.partition(".")
+            devices.setdefault(dev, {})[param] = v
+        return devices
+
+    def load_snapshot(self, snapshot: Dict[str, Any]) -> List[str]:
+        """默认实现：snapshot[device][param] → registry.load（display 通道，不触发 set）。
+
+        与基准种子/两阶段提交兼容：load 更新 _last_committed → 后续编辑 diff 以
+        载入值为基准。返回未识别参数名列表（不丢）。
+        """
+        reg = getattr(self, "_registry", None)
+        if reg is None or not getattr(reg, "_bindings", None):
+            return []
+        dev_data = (snapshot.get("devices") or snapshot).get(self._device_name) or {}
+        if not isinstance(dev_data, dict):
+            return []
+        unrecognized: List[str] = []
+        data: Dict[str, Any] = {}
+        for param, value in dev_data.items():
+            fn = f"{self._device_name}.{param}"
+            if fn in getattr(reg, "_bindings", {}):
+                data[fn] = value
+            else:
+                unrecognized.append(fn)
+        if data:
+            reg.load(data, suppress_after_write=True, tolerant=True)
+        return unrecognized
+
+    def save_parameters(self, path: Any = None) -> Path:
+        """保存本设备参数快照文件（默认 params/device_snapshots/<device>.json）。"""
+        from gui.param_persistence import save_snapshot, default_snapshot_dir
+        path = path or (default_snapshot_dir() / f"{self._device_name}.json")
+        return save_snapshot(self.save_snapshot(), path)
+
+    def load_parameters(self, path: Any) -> List[str]:
+        """从快照文件载入本设备参数（display 通道）。返回未识别参数名。"""
+        from gui.param_persistence import load_snapshot
+        devices, _unused = load_snapshot(path)
+        return self.load_snapshot(devices)
+
     def _use_entire_widget(self) -> bool:
         """是否走完全自定义路径（子类覆写 build_entire_widget 且非默认）。"""
         return type(self).build_entire_widget is not DeviceUIBase.build_entire_widget

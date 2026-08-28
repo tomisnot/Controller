@@ -168,6 +168,12 @@ class DevicePage(QtWidgets.QWidget):
         self.btn_restore_order = QtWidgets.QPushButton("恢复默认顺序")  # t71
         self.btn_restore_order.setToolTip("恢复 registry 默认显示顺序（清除拖拽自定义排序）")
         self.btn_restore_order.clicked.connect(self.restore_default_order)
+        self.btn_save_params = QtWidgets.QPushButton("保存配置")      # t86 S1
+        self.btn_save_params.setToolTip("保存全部设备参数快照（说明书驱动，不触发设备写入）")
+        self.btn_save_params.clicked.connect(self._on_save_params_clicked)
+        self.btn_load_params = QtWidgets.QPushButton("载入配置")       # t86 S1
+        self.btn_load_params.setToolTip("从快照载入设备参数（display 通道回填）")
+        self.btn_load_params.clicked.connect(self._on_load_params_clicked)
         self.lbl_count = QtWidgets.QLabel("")
         self.btn_collapse_all.clicked.connect(self.collapse_all)
         self.btn_expand_all.clicked.connect(self.expand_all)
@@ -176,6 +182,8 @@ class DevicePage(QtWidgets.QWidget):
         toolbar.addWidget(self.btn_expand_all)
         toolbar.addWidget(self.btn_refresh)
         toolbar.addWidget(self.btn_restore_order)
+        toolbar.addWidget(self.btn_save_params)
+        toolbar.addWidget(self.btn_load_params)
         toolbar.addStretch()
         toolbar.addWidget(self.lbl_count)
         main_layout.addLayout(toolbar)
@@ -834,6 +842,67 @@ class DevicePage(QtWidgets.QWidget):
             QtWidgets.QMessageBox.warning(self, "设备页", message)
         except Exception:
             pass  # 无显示环境不弹框
+
+    # ------------------------------------------------------------------
+    # t86 S1：设备参数快照 保存/载入（页面级入口）
+    # ------------------------------------------------------------------
+    def save_parameters(self, path: Any = None) -> Path:
+        """保存全部设备参数快照（各 body save_snapshot 聚合 → JSON v2）。"""
+        from gui.param_persistence import save_snapshot, default_snapshot_dir
+        devices: Dict[str, Dict[str, Any]] = {}
+        for name in self._registry.keys():
+            body = self.body(name)
+            snap = getattr(body, "save_snapshot", None)
+            if not callable(snap):
+                continue
+            try:
+                dev_snap = snap()
+            except Exception as exc:
+                print(f"[DevicePage] save_snapshot({name}) 失败: {exc}")
+                continue
+            for dev, params in (dev_snap or {}).items():
+                devices.setdefault(dev, {}).update(params)
+        path = path or (default_snapshot_dir() / "device_page_snapshots.json")
+        return save_snapshot(devices, path)
+
+    def load_parameters(self, path: Any) -> List[str]:
+        """从快照文件载入设备参数（各 body load_snapshot，display 通道不触发 set）。"""
+        from gui.param_persistence import load_snapshot
+        devices, _unused = load_snapshot(path)
+        unrecognized: List[str] = []
+        for name in self._registry.keys():
+            body = self.body(name)
+            load = getattr(body, "load_snapshot", None)
+            if not callable(load):
+                continue
+            try:
+                unrecognized.extend(load(devices))
+            except Exception as exc:
+                print(f"[DevicePage] load_snapshot({name}) 失败: {exc}")
+        self._update_count()
+        return unrecognized
+
+    def _on_save_params_clicked(self) -> None:
+        from gui.param_persistence import default_snapshot_dir
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            self.save_parameters()   # 脚本模式：默认路径直接存
+            return
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "保存设备配置", str(default_snapshot_dir()), "JSON (*.json)")
+        if path:
+            self.save_parameters(path)
+
+    def _on_load_params_clicked(self) -> None:
+        from gui.param_persistence import default_snapshot_dir
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            self._show_error("载入配置需指定文件（offscreen 下请用 load_parameters(path)）")
+            return
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "载入设备配置", str(default_snapshot_dir()), "JSON (*.json);;所有文件 (*)")
+        if path:
+            unrecognized = self.load_parameters(path)
+            if unrecognized:
+                self._show_error(f"未识别参数（已跳过）: {unrecognized[:5]}{'…' if len(unrecognized) > 5 else ''}")
 
     def closeEvent(self, event):  # noqa: N802
         if hasattr(self, "_timer"):
