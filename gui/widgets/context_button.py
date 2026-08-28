@@ -1,23 +1,29 @@
 # -*- coding: utf-8 -*-
 """
-gui.widgets.context_button — 底部加号按钮（P1，t45）
+gui.widgets.context_button — 底部加号按钮（P1 t45；t87 扩展为双入口菜单）
 
-设备页底部"＋ 添加设备"入口。P1 阶段为占位按钮（仅发 click 信号）；
-P2 阶段由页面接线到热加载流程（QFileDialog → 校验 → importlib → 建块）。
+设备页底部"＋"入口。点击弹出菜单（t87 S2）：
+  ① ＋ 加载设备 UI…      → addRequested（P2 热加载 UI 类，行为不变）
+  ② ↻ 重新加载设备包…    → 文件选择(devices/adapters/*.py) → packageReloadRequested(path)
+                                                   （t87 设备整包热加载：adapter+说明书）
 
 信号：
-  addRequested() — 点击发出（P2 接线热加载）
+  addRequested()            — ①（兼容保留：无菜单环境直接点击也发）
+  packageReloadRequested(str) — ②（携带选定的设备包 py 文件路径）
 """
 
 from __future__ import annotations
+
+import os
 
 from PyQt5 import QtCore, QtWidgets
 
 
 class ContextButton(QtWidgets.QPushButton):
-    """底部加号按钮（+ 添加设备）。"""
+    """底部加号按钮（＋ 添加设备 / ↻ 重新加载设备包）。"""
 
     addRequested = QtCore.pyqtSignal()
+    packageReloadRequested = QtCore.pyqtSignal(str)
 
     def __init__(self, text: str = "＋ 添加设备", parent=None):
         super().__init__(text, parent)
@@ -41,6 +47,28 @@ class ContextButton(QtWidgets.QPushButton):
         )
         self.clicked.connect(self._on_clicked)
 
+    # ------------------------------------------------------------------
+    # 点击 → 双入口菜单（t87）
+    # ------------------------------------------------------------------
     def _on_clicked(self) -> None:
-        # P1：仅发信号占位；P2 在此接线热加载流程（设计 §3.1）
-        self.addRequested.emit()
+        menu = QtWidgets.QMenu(self)
+        act_ui = menu.addAction("＋ 加载设备 UI…")
+        act_pkg = menu.addAction("↻ 重新加载设备包…")
+        act_ui.triggered.connect(self.addRequested.emit)
+        act_pkg.triggered.connect(self._pick_package_file)
+        menu.exec_(self.mapToGlobal(self.rect().bottomLeft()))
+
+    def _pick_package_file(self) -> None:
+        """选择 devices/adapters/*.py 设备包文件 → 发 packageReloadRequested。"""
+        default_dir = ""
+        try:
+            root = os.path.dirname(os.path.dirname(os.path.dirname(
+                os.path.abspath(__file__))))
+            default_dir = os.path.join(root, "devices", "adapters")
+        except Exception:
+            pass
+        path, _flt = QtWidgets.QFileDialog.getOpenFileName(
+            self, "重新加载设备包（adapter + 说明书）",
+            default_dir, "Python 模块 (*.py)")
+        if path:
+            self.packageReloadRequested.emit(path)

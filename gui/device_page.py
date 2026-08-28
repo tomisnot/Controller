@@ -90,6 +90,8 @@ class DevicePage(QtWidgets.QWidget):
     hotLoadRequested = QtCore.pyqtSignal()
     limbInstalled = QtCore.pyqtSignal(str)
     limbRemoved = QtCore.pyqtSignal(str)
+    # t87 S2：设备包热重载完成（携带新代生效的设备名列表）
+    packageReloaded = QtCore.pyqtSignal(list)
 
     def __init__(
         self,
@@ -209,6 +211,8 @@ class DevicePage(QtWidgets.QWidget):
         # ── 底部加号（P2 已接热加载流程） ──
         self.context_button = ContextButton()
         self.context_button.addRequested.connect(self._on_hot_load_requested)
+        # t87 S2：设备包热重载入口（加号菜单②→文件选择→此处）
+        self.context_button.packageReloadRequested.connect(self.hot_reload_package)
         main_layout.addWidget(self.context_button)
 
     # ------------------------------------------------------------------
@@ -419,6 +423,55 @@ class DevicePage(QtWidgets.QWidget):
                 stem = tail[0]
             return stem
         return ""
+
+    # ------------------------------------------------------------------
+    # t87 S2：设备整包热加载（adapter + 说明书 → 不重启生效）
+    # ------------------------------------------------------------------
+    def hot_reload_package(self, file_path: str) -> bool:
+        """热重载设备包（devices/adapters/<stem>.py）并刷新受影响块。
+
+        守卫双保险：UI 实验锁 + bridge.set_locked（manager 内查）。
+        失败（AST/约束/替换）由 manager 回滚旧代，本方法仅提示。
+        """
+        if self._experiment_running():
+            self._show_error("实验运行中，禁止重新加载设备包（请先停止实验）")
+            return False
+        from bridge.device_hotload import reload_adapter_package
+        res = reload_adapter_package(file_path, bridge=self._bridge)
+        if not res.ok:
+            self._show_error(f"设备包重载失败（已保持旧代）：{res.detail}")
+            return False
+        for name in list(res.swapped) + list(res.detached):
+            self.refresh_block_body(name)
+        self.refresh_once()
+        print(f"[DevicePage] {res.detail}")
+        self.packageReloaded.emit(list(res.swapped))
+        return True
+
+    def refresh_block_body(self, name: str) -> bool:
+        """按当前桥接适配器重建块 body（参数行/说明书即时更新）。
+
+        块容器/指示灯/拖拽/菜单接线保持不变——仅换内容区 body：
+        旧 body 走热更新协议拆除（disconnect_signals→shutdown），新 body 经
+        _make_body 重建（模板页从新代 _PARAMS 派生；launcher 保持 launcher）。
+        """
+        entry = self._registry.get(name)
+        if entry is None:
+            return False
+        old_body = entry.body
+        new_body = self._make_body(name, entry.spec)
+        entry.block.remove_content_widget(old_body)
+        for method in ("disconnect_signals", "shutdown"):
+            fn = getattr(old_body, method, None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception as exc:
+                    print(f"[DevicePage] {name}.{method}() 失败: {exc}")
+        entry.block.add_content_widget(new_body)
+        entry.block.set_ui_module(getattr(new_body, "__class__", object).__module__)
+        entry.body = new_body
+        return True
 
     # ------------------------------------------------------------------
     # 指示灯操作接线（P3b）：断连/重连/删除

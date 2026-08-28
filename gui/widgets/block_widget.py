@@ -156,6 +156,15 @@ class BlockWidget(QtWidgets.QWidget):
             self._build_footer()
         self.content_layout.insertWidget(self.content_layout.count() - 1, widget)
 
+    def remove_content_widget(self, widget: QtWidgets.QWidget) -> None:
+        """移除一个内容控件（t87：设备包热重载后重建 body 用；footer 不动）。"""
+        idx = self.content_layout.indexOf(widget)
+        if idx < 0:
+            return
+        self.content_layout.takeAt(idx)
+        widget.setParent(None)
+        widget.deleteLater()
+
     def set_ui_module(self, text: str) -> None:
         if hasattr(self, "ui_module_label"):
             self.ui_module_label.setText(f"UI: {text}")
