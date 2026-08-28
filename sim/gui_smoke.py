@@ -197,6 +197,28 @@ def main() -> int:
             print("  [t53] 跳过（非 sim 模式或无 device_page）")
         print()
 
+        # === 3.6) t76 W2: VSG 独立页装配断言（sim 分支 tab_VSG） ===
+        # 主程序启动链（enable_all → ControlExp_v20）在 sim 下应为 tab_VSG 装配
+        # VSGPageUI（动作全经 bridge）；真机分支不装配（真机零影响）。
+        if mod._SIM_MODE:
+            vp = getattr(ec, "vsg_page", None)
+            ok_type = vp is not None and type(vp).__name__ == "VSGPageUI"
+            # 页面已挂进 tab_VSG 布局
+            ok_layout = (ok_type and vp.parent() is getattr(ec, "tab_VSG", None))
+            # 核心控件存在
+            ok_widgets = (ok_type and hasattr(vp, "plot")
+                          and hasattr(vp, "btn_gen")
+                          and hasattr(vp, "btn_open_window"))
+            print(f"  [t76] VSG 独立页装配 = {ok_type} "
+                  f"布局挂载={ok_layout} 控件齐={ok_widgets}")
+            if not (ok_type and ok_layout and ok_widgets):
+                failures.append(("t76-vsg-page", RuntimeError(
+                    f"VSG 页装配缺失: type={ok_type} layout={ok_layout} "
+                    f"widgets={ok_widgets}"), True, "AttributeError"))
+        else:
+            print("  [t76] 跳过（真机模式不装配 VSG 独立页 = 真机零影响）")
+        print()
+
         # === 4) 杂项属性/方法链冒烟（直接访问 250 处引用中典型模式）===
         print("[4] 杂项属性/方法链冒烟（直接访问 250 处引用中典型模式）")
         misc = [

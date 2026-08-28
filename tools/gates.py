@@ -47,6 +47,7 @@ DEVICE_SMOKES = [
     ("sim/feedback_smoke.py",           "D3_FEEDBACK_SMOKE_RESULT=PASS"),  # D3 photoDiode 反馈闭环
     ("tools/validate_registry.py",      None),                          # t53 registry 结构校验（exit code 即判据）
     ("sim/gui_device_smoke.py",         "C6_SMOKE_RESULT=PASS"),        # t44 C6 设备 GUI（需 PyQt5 → py310）
+    ("tools/gui_vsg_page_smoke.py",     "VSG_PAGE_SMOKE_RESULT=PASS"),  # t76 W2 VSG 独立页（需 PyQt5/pyqtgraph → py310）
     ("sim/adapter_smoke_eom.py",        "C4A_SMOKE_RESULT=PASS"),       # t36 激光/EOM 适配器
     ("sim/adapter_smoke_eom_ramp.py",   "EOM_RAMP_SMOKE_RESULT=PASS"),  # t50 EOM despacito 渐进调频
     ("sim/adapter_smoke_mw.py",         "C4B_SMOKE_RESULT=PASS"),       # t37 微波适配器 ×3

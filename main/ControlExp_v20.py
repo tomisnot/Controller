@@ -55,6 +55,9 @@ if _SIM_MODE:
     from gui.device_window import DeviceOverviewWindow
     # t53 P4a: DevicePage 设备块页（P1-P3 肢体块体系）——sim 加载，与表格视图可切换
     from gui.device_page import DevicePage
+    # t76 W2: VSG 独立页完整 UI（老面板布局搬运 + 动作全走 bridge）——sim 分支装配，
+    # 真机 tab_VSG 维持现状（旧直连面板路径不实例化，真机零影响）
+    from gui.widgets.vsg_page_ui import VSGPageUI
 import PyDAQmx  # 统一符号：sim 模式 = fake, 硬件模式 = nidaqmx 兼容层
 # import nidaqmx as PyDAQmx  # 保留作 fallback 注释
 
@@ -1284,6 +1287,17 @@ class ExpControl(QtWidgets.QWidget):
             self.tab_DeviceOverview = QtWidgets.QWidget()
             self.tabs.addTab(self.tab_DeviceOverview, "Devices")
             self.initTab_DeviceOverview()
+            # t76 W2: tab_VSG 装配 VSG 独立页（当前为空 tab——老 initTab_VSG 直连面板
+            # 已停用，见 L1278 注释；本页动作全经 bridge，独立窗口退出路径保留）
+            from bridge.core import get_bridge   # 函数域导入：不扰动模块启动序
+            self.vsg_page = VSGPageUI(
+                device_name="VSG_SinolinkSLVS44A",
+                bridge=get_bridge(sim_mode=True),
+                parent=self.tab_VSG,
+            )
+            _vlay = QtWidgets.QVBoxLayout(self.tab_VSG)
+            _vlay.setContentsMargins(0, 0, 0, 0)
+            _vlay.addWidget(self.vsg_page)
         
         self.layout.addLayout(self.sublayout)        
         self.layout.addWidget(self.tabs)
