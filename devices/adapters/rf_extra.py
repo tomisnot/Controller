@@ -765,9 +765,10 @@ class AddressingXYAdapter(SetpointPort):
     DEFAULT_IP = "192.168.1.7"
     DEFAULT_PORT = 5025
     # t67 P0b-2 设备说明书单表（旧 _BASE_PARAMS/_SUPPORTED_PARAMS 已删）
+    # t80 P4b：offset_x/y 旧 configInstru 活跃使用（L858-860）→ 补 timing=True（时序可调）
     _PARAMS: Dict[str, dict] = {
-        "offset_x": dict(aliases=("x",), type="float", unit=""),
-        "offset_y": dict(aliases=("y",), type="float", unit=""),
+        "offset_x": dict(aliases=("x",), type="float", unit="", timing=True),
+        "offset_y": dict(aliases=("y",), type="float", unit="", timing=True),
     }
     # t67：连接三元信息（非 SCPI，channel=None）
     DEVICE_META = dict(
