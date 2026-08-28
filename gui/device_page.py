@@ -93,6 +93,8 @@ class DevicePage(QtWidgets.QWidget):
     limbRemoved = QtCore.pyqtSignal(str)
     # t87 S2：设备包热重载完成（携带新代生效的设备名列表）
     packageReloaded = QtCore.pyqtSignal(list)
+    # t90 U-FIX：launcher 块请求切换到本设备独立页 tab（主程序接 → setCurrentIndex）
+    tabSwitchRequested = QtCore.pyqtSignal(str)
 
     def __init__(
         self,
@@ -257,10 +259,11 @@ class DevicePage(QtWidgets.QWidget):
         self._update_count()
 
     def _make_body(self, name: str, spec: Any) -> DeviceUIBase:
-        # P4b：AWG/VSG 特殊启动器块（设计 §6）——不建模板参数表
+        # P4b：AWG/VSG 特殊启动器块（设计 §6）——不建模板参数表；
+        # t90 U-FIX：按钮=导向独立页 tab（页面发 tabSwitchRequested，主程序切 tab）
         if is_launcher_device(name, spec):
             ui = LauncherUI(name, spec=spec, bridge=self._bridge)
-            ui.openWindowRequested.connect(self._on_open_window)
+            ui.openTabRequested.connect(self._on_launcher_tab_requested)
             return ui
         if self._device_ui_factory is not None:
             ui = self._device_ui_factory(name, spec, self._bridge)
@@ -270,41 +273,13 @@ class DevicePage(QtWidgets.QWidget):
         # t59：无声明占位由模板面板自身处理（"适配器未声明参数能力"），页面不重复添加
         return ui
 
-    def _on_open_window(self, name: str) -> None:
-        """打开旧版独立窗口（AWG/VSG 启动器块动作，设计 §6）。
+    def _on_launcher_tab_requested(self, name: str) -> None:
+        """launcher 块按钮 → 请求切换到本设备独立页 tab（t90 U-FIX 导向化）。
 
-        sim 模式：不实例化独立窗口（Null 兜底，打印提示）；真机走
-        gui.registry.get_window 工厂取窗口类并实例化。
+        主程序（sim 分支）接 tabSwitchRequested → tabs.setCurrentIndex(tab_AWG/tab_VSG)——
+        新页即完整页，sim 下切换真实生效（不再"sim 跳过"）。
         """
-        from gui.registry import get_window, WINDOWS
-        # 设备名 → WINDOWS 逻辑名映射（内置启动器块）
-        window_key = self._launcher_window_key(name)
-        if window_key is None:
-            print(f"[DevicePage] {name}: 无对应独立窗口条目（WINDOWS）")
-            return
-        if os.environ.get("SIM_MODE", "1") == "1":
-            print(f"[DevicePage] sim 模式：不实例化独立窗口 {window_key}（{name}）")
-            return
-        try:
-            window_cls = get_window(window_key)
-            win = window_cls(parent=self)
-            win.show()
-        except Exception as exc:
-            print(f"[DevicePage] 打开窗口 {window_key} 失败: {exc}")
-
-    @staticmethod
-    def _launcher_window_key(name: str) -> Optional[str]:
-        """设备名 → gui.registry.WINDOWS 逻辑名（launcher 打开窗口用）。
-
-        VSG 三型号、AWGGenerator 均有对应窗口条目；无则 None。
-        """
-        mapping = {
-            "AWGGenerator": "AWG_with_Siglent",
-            "VSG_SinolinkSLVS44A": "VSG_SinolinkSLVS44A",
-            "VSG_RohdeSchwarz_SMM100A": "VSG_SMM100A",
-            "VSG_KSWVSG02": "VSG_KSWVSG02",
-        }
-        return mapping.get(name)
+        self.tabSwitchRequested.emit(name)
 
     def _assemble_block(self, name: str, block: BlockWidget, ui: Any,
                         spec: Any, builtin: bool, module_name: str) -> None:

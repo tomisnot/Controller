@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-gui/widgets/launcher_ui.py — AWG/VSG 特殊启动器块 UI（W3 · t75 简化）
+gui/widgets/launcher_ui.py — AWG/VSG 启动器块 UI（W3 · t75 简化 + U-FIX · t90 导向化）
 
 设计 docs/gui_device_block_design.md v0.2 §6（用户蓝图 #7 AWG/VSG 例外）：
   - AWG 系（AWGGenerator / AWG_* 缺口）+ VSG 系设备 = launcher 块
-  - **W3（t75）简化：去掉快捷参数行，纯"状态灯 + 设备名 + 打开按钮"**
-    （复杂设备在设备页不暴露任何参数，所有编辑在独立窗口进行；
-     P3 保留旧习惯——多窗口并发操作不能动）
-  - 真正编辑仍在独立窗口（sim 模式跳过窗口实例化，Null 兜底）
+  - **W3（t75）简化：纯"状态灯 + 设备名 + 打开按钮"（零参数）**
+  - **U-FIX（t90）导向化：按钮 = 请求切换到本设备对应的独立页 tab（AWG/VSG），
+    不再打开旧版独立窗口——新页即完整页（sim 下 tab 已装配，切换真实生效）**
 
 与 BlockWidget 的关系：LauncherUI 是 body（内容区），由 DevicePage 装配；
-「打开窗口」动作由页面统一接 gui.registry.get_window（sim 下不实例化）。
+「前往独立页」由页面接 openTabRequested → 发页面级 tabSwitchRequested → 主程序
+切 tab_AWG/tab_VSG。
 """
 
 from __future__ import annotations
@@ -22,15 +22,14 @@ class LauncherUI(QtWidgets.QWidget):
     """AWG/VSG 启动器块 body：纯入口按钮（零参数）。
 
     信号：
-      openWindowRequested(str) — 点击「打开窗口」（页面接 get_window，sim 跳过）
+      openTabRequested(str) — 点击「前往独立页」（页面接 → tabSwitchRequested → 主程序切 tab）
     """
 
-    openWindowRequested = QtCore.pyqtSignal(str)
+    openTabRequested = QtCore.pyqtSignal(str)
 
     def __init__(self, device_name: str, spec=None, bridge=None, parent=None):
         super().__init__(parent)
         self._device_name = device_name
-        # W3 简化：不再需要 spec/bridge（无参数回读/设置逻辑）
         self._build_ui()
 
     # ------------------------------------------------------------------
@@ -41,15 +40,15 @@ class LauncherUI(QtWidgets.QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        # ── 打开窗口按钮（唯一主动作） ──
-        self.btn_open_window = QtWidgets.QPushButton("🪟 打开独立窗口")
-        self.btn_open_window.setToolTip(
-            "打开旧版独立控制窗口（AWG/VSG 完整编辑仍在此窗口，多窗口并发习惯保留）"
+        # ── 前往独立页按钮（唯一主动作；t90 导向化） ──
+        self.btn_open_tab = QtWidgets.QPushButton("🪟 前往独立页")
+        self.btn_open_tab.setToolTip(
+            "切换到本设备对应的完整独立页（AWG/VSG tab）；新页即完整页"
         )
-        self.btn_open_window.clicked.connect(
-            lambda: self.openWindowRequested.emit(self._device_name)
+        self.btn_open_tab.clicked.connect(
+            lambda: self.openTabRequested.emit(self._device_name)
         )
-        layout.addWidget(self.btn_open_window)
+        layout.addWidget(self.btn_open_tab)
 
         layout.addStretch(1)
 

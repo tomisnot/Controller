@@ -189,12 +189,10 @@ def main() -> int:
               "self._bridge.preview_waveform", "self._bridge.trigger",
               "self._bridge.set")), )
 
-    # ── 独立窗口退出路径（P3-5） ──
-    check("独立窗口退出按钮存在",
-          "独立窗口" in page.btn_open_window.text())
-    page.btn_open_window.click()
-    app.processEvents()
-    check("sim 下点击退出按钮不崩（不实例化老直连面板）", True)
+    # ── t90 U-FIX：独立页去退出按钮（新页即完整页；launcher 块导向本 tab） ──
+    check("独立页无「打开独立窗口」按钮（退出路径已删）",
+          not hasattr(page, "btn_open_window")
+          and not hasattr(page, "_on_open_window"))
 
     # ── 布局几何（老面板 QSplitter 左右双栏的搬运证据） ──
     page.resize(1020, 660)

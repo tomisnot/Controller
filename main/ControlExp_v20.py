@@ -1463,6 +1463,9 @@ class ExpControl(QtWidgets.QWidget):
             tab=self.tab_DeviceOverview
         )
         self.device_page = DevicePage(parent=self)
+        # t90 U-FIX：launcher 块「前往独立页」→ 切到本设备独立页 tab（sim 真实生效）
+        self.device_page.tabSwitchRequested.connect(
+            self._on_device_tab_switch_requested)
 
         # 网格（块）/ 表格双视图堆叠（设计 §4.1 视图切换；保留旧表格 = P3 退出路径）
         self._device_view_stack = QtWidgets.QStackedWidget(self.tab_DeviceOverview)
@@ -1487,6 +1490,22 @@ class ExpControl(QtWidgets.QWidget):
         idx = 1 - self._device_view_stack.currentIndex()
         self._device_view_stack.setCurrentIndex(idx)
         self.btn_device_view_toggle.setText("块视图" if idx == 1 else "表格视图")
+
+    def _on_device_tab_switch_requested(self, device: str) -> None:
+        """t90 U-FIX：launcher 块按钮 → 切到本设备独立页 tab（AWG/VSG）。
+
+        VSG_* → tab_VSG；其余（AWGGenerator/AWG_*/AddressingAWG/SPMW/PDM）→ tab_AWG。
+        sim 下两 tab 均已装配（t76/t88），切换真实生效（不再"sim 跳过"）。
+        """
+        tab_name = "VSG" if str(device).startswith("VSG_") else "AWG"
+        tab = getattr(self, f"tab_{tab_name}", None)
+        if tab is None:
+            print(f"[ExpControl] 设备 {device}: 无 {tab_name} tab（sim 分支未装配）")
+            return
+        idx = self.tabs.indexOf(tab)
+        if idx >= 0:
+            self.tabs.setCurrentIndex(idx)
+            print(f"[ExpControl] 已切换到 {tab_name} tab（设备 {device} 独立页）")
 
     def _sync_device_page_experiment_lock(self):
         """P4a: performMeasurement → DevicePage 实验守卫/菜单锁同步。"""

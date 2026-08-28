@@ -145,7 +145,6 @@ class VSGPageUI(DeviceUIBase):
         outer.addWidget(self._build_steady_group())
         outer.addWidget(self._build_switch_group())
         outer.addWidget(self._build_waveform_group())
-        outer.addWidget(self._build_exit_group())
         outer.addStretch(1)
         return panel
 
@@ -240,25 +239,8 @@ class VSGPageUI(DeviceUIBase):
         grid.addWidget(self.btn_trigger, 4, 2)
         return box
 
-    # ── 退出路径组（P3-5：独立窗口习惯保留；sim 不实例化老直连面板） ──
-    def _build_exit_group(self) -> QtWidgets.QGroupBox:
-        box = QtWidgets.QGroupBox("退出路径 / 旧习惯")
-        lay = QtWidgets.QVBoxLayout(box)
-        lay.setContentsMargins(8, 4, 8, 4)
-        self.btn_open_window = QtWidgets.QPushButton("🪟 打开独立窗口（完整编辑器/Lock from Dummy）")
-        self.btn_open_window.setToolTip(
-            "旧版直连面板（波形模块编辑器、Lock from Dummy 物理通路）。"
-            "sim 模式不实例化（老代码直连 VISA/TCP，属真机路径）。"
-        )
-        self.btn_open_window.clicked.connect(self._on_open_window)
-        lay.addWidget(self.btn_open_window)
-        note = QtWidgets.QLabel(
-            "⏸ Lock-from-Dummy / 参数存取文件 / 波形模块编辑：bridge 无承载面，"
-            "走独立窗口旧路径（后续任务评估迁移）。")
-        note.setWordWrap(True)
-        note.setStyleSheet("color: #999; font-size: 10px;")
-        lay.addWidget(note)
-        return box
+    # t90 U-FIX：退出路径组已删（新页即完整页；launcher 块按钮导向本 tab，
+    # 不再从新页进入旧直连面板——gui.registry.get_window 零引用）
 
     # ------------------------------------------------------------------
     # 右：pyqtgraph 预览面板（旧 matplotlib update_waveform_plot 等价物）
@@ -355,21 +337,6 @@ class VSGPageUI(DeviceUIBase):
             self._log_action("trigger(*TRG) ✓ 播放触发已发送", ok=True)
         except Exception as exc:
             self._log_action(f"trigger 失败: {exc}", ok=False)
-
-    def _on_open_window(self):
-        import os
-        from gui.registry import get_window
-        if os.environ.get("SIM_MODE", "1") == "1":
-            print(f"[VSGPageUI] sim 模式：不实例化独立窗口 {self._device_name}"
-                  "（老面板直连 VISA/TCP，真机路径）")
-            self._log_action("sim 下独立窗口不实例化（真机路径保留）", ok=True)
-            return
-        try:
-            win_cls = get_window(self._device_name)
-            win = win_cls(parent=self.parent(), tab=None)
-            win.show()
-        except Exception as exc:
-            self._log_action(f"打开独立窗口失败: {exc}", ok=False)
 
     def _refresh_conn_label(self):
         try:

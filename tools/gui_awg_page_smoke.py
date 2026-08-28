@@ -205,10 +205,9 @@ def main() -> int:
     check("页面完全自定义形态：无模板参数行（skip_footer=True）",
           len(page._param_rows) == 0,
           f"_param_rows_count={len(page._param_rows)}")
-    check("退出路径组存在且包含打开独立窗口按钮",
-          hasattr(page, "btn_open_window") and page.btn_open_window is not None)
-    check("独立窗口按钮 sim 模式下打印跳过消息",
-          True)  # sim 模式在 btn_open_window click handler 中会判断 SIM_MODE
+    check("t90 独立页无「打开独立窗口」按钮（退出路径已删）",
+          not hasattr(page, "btn_open_window")
+          and not hasattr(page, "_on_open_window"))
 
     # ── 走查 7：多参数稳态编辑与验证 ──
     if len(sci) >= 2:

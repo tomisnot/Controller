@@ -259,13 +259,13 @@ def main() -> int:
     )
     check("非 launcher 块 body 非 LauncherUI（模板/自定义）", templ_ok)
 
-    # 「打开窗口」按钮存在（launcher 主动作）
+    # t90 U-FIX：「前往独立页」按钮存在（launcher 主动作——导向 AWG/VSG tab）
     win_btn_ok = all(
-        hasattr(page.body(n), "btn_open_window")
-        and page.body(n).btn_open_window is not None
+        hasattr(page.body(n), "btn_open_tab")
+        and page.body(n).btn_open_tab is not None
         for n in launcher_names
     )
-    check("launcher 块含「打开窗口」按钮", win_btn_ok)
+    check("launcher 块含「前往独立页」按钮", win_btn_ok)
 
     # W3（t75）：launcher 块参数行数 = 0（纯入口按钮，不暴露任何参数）
     zero_param_ok = all(
@@ -274,8 +274,13 @@ def main() -> int:
     )
     check("launcher 参数行数 = 0（零参数纯入口）", zero_param_ok)
 
-    # sim 模式打开窗口 → 不实例化（Null 兜底，仅打印）
-    page._on_open_window("VSG_SinolinkSLVS44A")   # sim：打印跳过，不崩
+    # t90 U-FIX：点「前往独立页」→ 页面发 tabSwitchRequested（主程序切 tab，sim 真实生效）
+    _tab_reqs = []
+    page.tabSwitchRequested.connect(lambda d: _tab_reqs.append(d))
+    page._on_launcher_tab_requested("VSG_SinolinkSLVS44A")
+    page._on_launcher_tab_requested("AWGGenerator")
+    check("launcher 导向 → tabSwitchRequested 携带正确设备",
+          _tab_reqs == ["VSG_SinolinkSLVS44A", "AWGGenerator"])
 
     # 展开 launcher 块不崩（body 渲染）
     for n in launcher_names:

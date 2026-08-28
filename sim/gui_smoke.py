@@ -205,10 +205,10 @@ def main() -> int:
             ok_type = vp is not None and type(vp).__name__ == "VSGPageUI"
             # 页面已挂进 tab_VSG 布局
             ok_layout = (ok_type and vp.parent() is getattr(ec, "tab_VSG", None))
-            # 核心控件存在
+            # 核心控件存在（t90 U-FIX：无 btn_open_window——独立页去退出按钮）
             ok_widgets = (ok_type and hasattr(vp, "plot")
                           and hasattr(vp, "btn_gen")
-                          and hasattr(vp, "btn_open_window"))
+                          and not hasattr(vp, "btn_open_window"))
             print(f"  [t76] VSG 独立页装配 = {ok_type} "
                   f"布局挂载={ok_layout} 控件齐={ok_widgets}")
             if not (ok_type and ok_layout and ok_widgets):
@@ -227,7 +227,7 @@ def main() -> int:
             ok_widgets = (ok_type and hasattr(ap, "plot")
                           and hasattr(ap, "btn_gen")
                           and hasattr(ap, "btn_upload")
-                          and hasattr(ap, "btn_open_window"))
+                          and not hasattr(ap, "btn_open_window"))
             print(f"  [t88] AWG 独立页装配 = {ok_type} "
                   f"布局挂载={ok_layout} 控件齐={ok_widgets}")
             if not (ok_type and ok_layout and ok_widgets):
@@ -236,6 +236,29 @@ def main() -> int:
                     f"widgets={ok_widgets}"), True, "AttributeError"))
         else:
             print("  [t88] 跳过（真机模式不装配 AWG 独立页 = 真机零影响）")
+        print()
+
+        # === 3.8) t90 U-FIX: launcher 导向 → 主程序切 tab（sim 真实生效） ===
+        if mod._SIM_MODE:
+            dp = getattr(ec, "device_page", None)
+            tabs = getattr(ec, "tabs", None)
+            _sw = []
+            ok_dp = dp is not None and tabs is not None
+            if ok_dp:
+                ec._on_device_tab_switch_requested("VSG_SinolinkSLVS44A")
+                _sw.append(("VSG", tabs.indexOf(getattr(ec, "tab_VSG", None)),
+                            tabs.currentIndex()))
+                ec._on_device_tab_switch_requested("AWGGenerator")
+                _sw.append(("AWG", tabs.indexOf(getattr(ec, "tab_AWG", None)),
+                            tabs.currentIndex()))
+            ok_switch = ok_dp and all(tab_idx >= 0 and cur == tab_idx
+                                      for _n, tab_idx, cur in _sw)
+            print(f"  [t90] launcher 导向切 tab = {ok_switch} {_sw}")
+            if not ok_switch:
+                failures.append(("t90-tab-switch", RuntimeError(
+                    f"launcher 导向切 tab 失败: {_sw}"), True, "AttributeError"))
+        else:
+            print("  [t90] 跳过（真机模式 device_page 不装配）")
         print()
 
         # === 4) 杂项属性/方法链冒烟（直接访问 250 处引用中典型模式）===
