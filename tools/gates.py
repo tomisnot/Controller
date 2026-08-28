@@ -58,6 +58,7 @@ DEVICE_SMOKES = [
     ("sim/adapter_smoke_rf.py",         "C4E1_SMOKE_RESULT=PASS"),      # t41 RF 前批 ×6
     ("sim/adapter_smoke_rb_fsk.py",     "RB_FSK_EQUIVALENCE=PASS"),     # t51 RB1 FSK 桥迁移等价
     ("sim/adapter_smoke_rf_extra.py",   "C4E2_SMOKE_RESULT=PASS"),      # t42 RF 后批 ×7
+    ("sim/timing_equiv_check.py",       "TIMING_EQUIV_RESULT=PASS"),   # P4 时序接入等价（声明驱动 vs 旧分支）
 ]
 
 
