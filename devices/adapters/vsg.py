@@ -49,6 +49,8 @@ if _ROOT not in sys.path:
 
 from bridge.ports import DevicePort, DeviceStatus, WaveformPort, Waveform
 from bridge.connection import get_manager
+# t82 R2：socket 后端连接失效自动重连+单次重试
+from devices.adapters._conn_retry import run_with_reconnect
 
 
 # ---------------------------------------------------------------------------
@@ -122,48 +124,61 @@ class _VSGSocketBackend:
                 self._sock = None
 
     def write(self, data: str) -> None:
-        """发送命令字符串，后跟 "\n"（ASCII 编码）。"""
+        """发送命令字符串，后跟 "\n"（ASCII 编码）。
+
+        t82 R2：连接失效（真机 10053/10054/peer closed）→ 自动重连一次+
+        重试该命令一次。
+        """
         with self._lock:
             if not self.is_open():
                 raise ConnectionError(f"VSG[{self.ip}:{self.port}]: not open")
-            self._sock.sendall(data.encode("ascii") + b"\n")  # type: ignore[union-attr]
-            # 短暂排空真机可能的 echo（200ms 超时）
-            try:
-                self._sock.settimeout(0.2)  # type: ignore[union-attr]
-                while True:
-                    try:
-                        chunk = self._sock.recv(64)  # type: ignore[union-attr]
-                        if not chunk:
-                            break
-                    except socket.timeout:
+            run_with_reconnect(self, self._write_once, data,
+                               log_tag=f" VSG[{self.ip}:{self.port}]")
+
+    def _write_once(self, data: str) -> None:
+        self._sock.sendall(data.encode("ascii") + b"\n")  # type: ignore[union-attr]
+        # 短暂排空真机可能的 echo（200ms 超时）
+        try:
+            self._sock.settimeout(0.2)  # type: ignore[union-attr]
+            while True:
+                try:
+                    chunk = self._sock.recv(64)  # type: ignore[union-attr]
+                    if not chunk:
                         break
+                except socket.timeout:
+                    break
+        except Exception:
+            pass
+        finally:
+            try:
+                self._sock.settimeout(5.0)  # type: ignore[union-attr]
             except Exception:
                 pass
-            finally:
-                try:
-                    self._sock.settimeout(5.0)  # type: ignore[union-attr]
-                except Exception:
-                    pass
 
     def query(self, cmd: str, timeout: float = 2.0) -> str:
+        """t82 R2：连接失效自动重连一次+重试一次（同 write）。"""
         with self._lock:
             if not self.is_open():
                 raise ConnectionError(f"VSG[{self.ip}:{self.port}]: not open")
-            self._sock.sendall(cmd.encode("ascii") + b"\n")  # type: ignore[union-attr]
-            self._sock.settimeout(timeout)  # type: ignore[union-attr]
-            chunks: List[bytes] = []
-            try:
-                while True:
-                    try:
-                        chunk = self._sock.recv(4096)  # type: ignore[union-attr]
-                        if not chunk:
-                            break
-                        chunks.append(chunk)
-                    except socket.timeout:
+            return run_with_reconnect(self, self._query_once, cmd, timeout,
+                                      log_tag=f" VSG[{self.ip}:{self.port}]")
+
+    def _query_once(self, cmd: str, timeout: float = 2.0) -> str:
+        self._sock.sendall(cmd.encode("ascii") + b"\n")  # type: ignore[union-attr]
+        self._sock.settimeout(timeout)  # type: ignore[union-attr]
+        chunks: List[bytes] = []
+        try:
+            while True:
+                try:
+                    chunk = self._sock.recv(4096)  # type: ignore[union-attr]
+                    if not chunk:
                         break
-            finally:
-                self._sock.settimeout(5.0)  # type: ignore[union-attr]
-            return b"".join(chunks).decode("ascii", errors="replace").strip()
+                    chunks.append(chunk)
+                except socket.timeout:
+                    break
+        finally:
+            self._sock.settimeout(5.0)  # type: ignore[union-attr]
+        return b"".join(chunks).decode("ascii", errors="replace").strip()
 
 
 # ---------------------------------------------------------------------------

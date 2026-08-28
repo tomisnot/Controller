@@ -57,6 +57,8 @@ if _ROOT not in sys.path:
 
 from bridge.ports import DevicePort, DeviceStatus, SetpointPort
 from bridge.connection import get_manager
+# t82 R2：socket 后端连接失效自动重连+单次重试
+from devices.adapters._conn_retry import run_with_reconnect
 
 
 # ---------------------------------------------------------------------------
@@ -236,36 +238,50 @@ class _EOMSocketBackend:
     # ----- I/O -----
 
     def write(self, data: str) -> None:
-        """发一条写命令（自动补 \\n），随后短超时排空服务端 'OK' 应答。"""
+        """发一条写命令（自动补 \\n），随后短超时排空服务端 'OK' 应答。
+
+        t82 R2：连接失效（10053/10054/peer closed）→ 自动重连一次+重试一次。
+        """
         with self._lock:
             if not self.is_open():
                 raise ConnectionError(
                     f"EOMSocketBackend[{self.ip}:{self.port}]: not open"
                 )
-            cmd = str(data).rstrip("\r\n")
-            self._sock.sendall(cmd.encode("ascii") + b"\n")  # type: ignore[union-attr]
-            # 排空 ack（sim ScpiTCPServer 每写回 'OK'；首条命令会回两个 'OK'）。
-            # 真机通常无 ack：ack_timeout 超时即过，仅增加少量固定时延。
-            self._drain_ack()
+            run_with_reconnect(self, self._write_once, data,
+                               log_tag=f" EOM[{self.ip}:{self.port}]")
+
+    def _write_once(self, data: str) -> None:
+        cmd = str(data).rstrip("\r\n")
+        self._sock.sendall(cmd.encode("ascii") + b"\n")  # type: ignore[union-attr]
+        # 排空 ack（sim ScpiTCPServer 每写回 'OK'；首条命令会回两个 'OK'）。
+        # 真机通常无 ack：ack_timeout 超时即过，仅增加少量固定时延。
+        self._drain_ack()
 
     def query(self, cmd: str, timeout: Optional[float] = None) -> str:
-        """发一条查询命令，返回第一个非 'OK' 应答行（可能是空串=设备无回包）。"""
+        """发一条查询命令，返回第一个非 'OK' 应答行（可能是空串=设备无回包）。
+
+        t82 R2：连接失效自动重连一次+重试一次（同 write）。
+        """
         with self._lock:
             if not self.is_open():
                 raise ConnectionError(
                     f"EOMSocketBackend[{self.ip}:{self.port}]: not open"
                 )
-            self._sock.sendall(  # type: ignore[union-attr]
-                str(cmd).rstrip("\r\n").encode("ascii") + b"\n"
-            )
-            t = self.timeout if timeout is None else float(timeout)
-            while True:
-                line = self._readline(t)
-                if line is None:
-                    return ""  # 超时：无回包
-                if line.strip().upper() == "OK":
-                    continue  # 跳过 ack / 首行命令的额外 OK
-                return line
+            return run_with_reconnect(self, self._query_once, cmd, timeout,
+                                      log_tag=f" EOM[{self.ip}:{self.port}]")
+
+    def _query_once(self, cmd: str, timeout: Optional[float] = None) -> str:
+        self._sock.sendall(  # type: ignore[union-attr]
+            str(cmd).rstrip("\r\n").encode("ascii") + b"\n"
+        )
+        t = self.timeout if timeout is None else float(timeout)
+        while True:
+            line = self._readline(t)
+            if line is None:
+                return ""  # 超时：无回包
+            if line.strip().upper() == "OK":
+                continue  # 跳过 ack / 首行命令的额外 OK
+            return line
 
     def read(self, size: int = -1, timeout: Optional[float] = None) -> str:
         """读一行（行协议下的自然读取单位）。超时返空串。"""

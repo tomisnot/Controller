@@ -61,6 +61,8 @@ if _ROOT not in sys.path:
 
 from bridge.ports import DevicePort, DeviceStatus, SetpointPort
 from bridge.connection import get_manager
+# t82 R2：socket 后端连接失效自动重连+单次重试
+from devices.adapters._conn_retry import run_with_reconnect
 
 
 # ---------------------------------------------------------------------------
@@ -145,32 +147,42 @@ class _RFBackend:
     # ----- I/O -----
 
     def write(self, data: str) -> None:
+        """t82 R2：连接失效（10053/10054/peer closed）→ 重连一次+重试一次。"""
         with self._lock:
             if not self.is_open():
                 raise ConnectionError(
                     f"RFBackend[{self.ip}:{self.port}]: not open"
                 )
-            cmd = str(data).rstrip("\r\n")
-            self._sock.sendall(cmd.encode("ascii") + b"\n")
-            self._drain_ack()
+            run_with_reconnect(self, self._write_once, data,
+                               log_tag=f" RFextra[{self.ip}:{self.port}]")
+
+    def _write_once(self, data: str) -> None:
+        cmd = str(data).rstrip("\r\n")
+        self._sock.sendall(cmd.encode("ascii") + b"\n")
+        self._drain_ack()
 
     def query(self, cmd: str, timeout: Optional[float] = None) -> str:
+        """t82 R2：连接失效自动重连一次+重试一次（同 write）。"""
         with self._lock:
             if not self.is_open():
                 raise ConnectionError(
                     f"RFBackend[{self.ip}:{self.port}]: not open"
                 )
-            self._sock.sendall(
-                str(cmd).rstrip("\r\n").encode("ascii") + b"\n"
-            )
-            t = self.timeout if timeout is None else float(timeout)
-            while True:
-                line = self._readline(t)
-                if line is None:
-                    return ""
-                if line.strip().upper() == "OK":
-                    continue
-                return line
+            return run_with_reconnect(self, self._query_once, cmd, timeout,
+                                      log_tag=f" RFextra[{self.ip}:{self.port}]")
+
+    def _query_once(self, cmd: str, timeout: Optional[float] = None) -> str:
+        self._sock.sendall(
+            str(cmd).rstrip("\r\n").encode("ascii") + b"\n"
+        )
+        t = self.timeout if timeout is None else float(timeout)
+        while True:
+            line = self._readline(t)
+            if line is None:
+                return ""
+            if line.strip().upper() == "OK":
+                continue
+            return line
 
     def read(self, size: int = -1, timeout: Optional[float] = None) -> str:
         with self._lock:
