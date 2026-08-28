@@ -697,6 +697,15 @@ def _self_test() -> int:
     assert sp.value() == 42, "spinbox 初值错误"
     results.append("控件工厂（scientific/combobox/checkbox/spinbox）通过")
 
+    # ── 测试 4b（t80 加固）：combobox enum 播种值大小写归一（setCurrentText 落空防御）──
+    from gui.param_registry import ParamRegistry as _PR
+    _cb = make_combobox(["ON", "OFF"], current="OFF")
+    _PR._set_combobox_value(_cb, "on")          # 小写播种 → 大小写不敏感命中
+    assert _cb.currentText() == "ON", f"enum 小写播种应命中: {_cb.currentText()!r}"
+    _PR._set_combobox_value(_cb, "unknown")     # 无匹配 → 保持当前选择（不 index=-1）
+    assert _cb.currentText() == "ON", f"无匹配应保持选择: {_cb.currentText()!r}"
+    results.append("combobox enum 播种大小写归一（setCurrentText 落空防御）")
+
     # ── 测试 5（t61）：自动回读机制已删干净——不存在任何回读路径 ──
     assert not hasattr(ui, "refresh_values"), "refresh_values 回读方法应已删除"
     assert not hasattr(ui, "_bridge_get"), "_bridge_get 回读口子应已删除"

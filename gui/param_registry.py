@@ -146,7 +146,7 @@ class ParamRegistry:
                 read_fn = lambda: getattr(widget, "value", lambda: widget.text())()
         if write_fn is None:
             if kind == "combobox":
-                write_fn = lambda v: widget.setCurrentText(str(v))
+                write_fn = lambda v: self._set_combobox_value(widget, v)
             elif kind == "checkbox":
                 write_fn = lambda v, w=widget: w.setChecked(
                     bool(v) if not isinstance(v, str)
@@ -162,7 +162,7 @@ class ParamRegistry:
 
         # t60：display_fn = 只写控件（初始载入显示；t61 起无轮询回读），与 write_fn（提交走 bridge.set）分离
         if kind == "combobox":
-            display_fn = lambda v: widget.setCurrentText(str(v))
+            display_fn = lambda v: self._set_combobox_value(widget, v)
         elif kind == "checkbox":
             display_fn = lambda v, w=widget: w.setChecked(
                 bool(v) if not isinstance(v, str)
@@ -217,6 +217,25 @@ class ParamRegistry:
         except Exception as exc:
             print(f"[param_registry] 读值失败: {exc}")
             return None
+
+    @staticmethod
+    def _set_combobox_value(widget: Any, value: Any) -> None:
+        """combobox 写值（t80 交接加固，enum 播种值形制）：精确匹配 → 大小写
+        不敏感匹配 → 无匹配保持当前选择。
+
+        QComboBox.setCurrentText 对大小写不匹配的值会静默落空/将 index 置 -1
+        （选择被清空）——播种基准与实际显示不一致，破坏两阶段提交 diff 语义。
+        """
+        text = str(value)
+        if widget.findText(text) >= 0:
+            widget.setCurrentText(text)
+            return
+        lowered = text.lower()
+        for i in range(widget.count()):
+            if widget.itemText(i).lower() == lowered:
+                widget.setCurrentIndex(i)
+                return
+        # 无匹配：保持当前选择（避免 setCurrentText 的 index=-1 副作用）
 
     # ── after_write ──
 
