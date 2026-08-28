@@ -685,7 +685,16 @@ class DeviceBridge:
         return result
 
     def upload_waveform(self, name: str, waveform: "Waveform") -> None:
-        """上传波形（WaveformPort）。"""
+        """上传波形（WaveformPort）。
+
+        Args:
+            name:     设备逻辑名
+            waveform: Waveform 容器（name/time_axis/arrays/params）
+
+        Raises:
+            KeyError:          设备未装配/已卸载
+            NotImplementedError: 适配器无 upload_waveform()（结构化拒绝，不崩）
+        """
         adapter = self._get_adapter(name)
         port_kind = type(adapter).__name__
         ts = time.time()
@@ -708,6 +717,62 @@ class DeviceBridge:
         )
         if exc_val is not None:
             raise exc_val
+
+    # ------------------------------------------------------------------
+    # 波形能力三方法（W1 t74，docs/gui_awg_vsg_design.md §3.2 接口约定）
+    #
+    # 统一协议：getattr 鸭子分发到适配器可选方法（list_waveforms /
+    # preview_waveform）；未实现返回结构化错误态 (False, reason) 不崩。
+    # 现有 32 台中仅 WaveformPort（AWG/VSG 系）有实现，其余安全拒绝。
+    # 返回约定（供 W2 独立页消费）：
+    #   list_waveforms    -> (True, [name, ...]) | (False, reason)
+    #   preview_waveform  -> (True, dict{name,time_axis,arrays}) | (False, reason)
+    # ------------------------------------------------------------------
+
+    def list_waveforms(self, name: str) -> Tuple[bool, Any]:
+        """列出设备可用波形名（适配器 list_waveforms；未实现安全拒绝）。"""
+        try:
+            adapter = self._get_adapter(name)
+        except KeyError as exc:
+            return False, f"设备未装配或已卸载: {exc}"
+        fn = getattr(adapter, "list_waveforms", None)
+        if not callable(fn):
+            return False, f"{type(adapter).__name__} 未实现 list_waveforms（非波形设备）"
+        try:
+            result = fn()
+            return True, result
+        except Exception as exc:
+            return False, f"list_waveforms 失败: {exc}"
+
+    def preview_waveform(self, name: str, wf_name: Optional[str] = None) -> Tuple[bool, Any]:
+        """返回波形预览数据（供 GUI pyqtgraph 绘制；未实现安全拒绝）。
+
+        成功返回 (True, dict)：{name, time_axis, arrays}——arrays 为
+        {channel: list/ndarray}，直接供 pyqtgraph PlotDataItem 消费。
+        """
+        try:
+            adapter = self._get_adapter(name)
+        except KeyError as exc:
+            return False, f"设备未装配或已卸载: {exc}"
+        fn = getattr(adapter, "preview_waveform", None)
+        if not callable(fn):
+            return False, f"{type(adapter).__name__} 未实现 preview_waveform（非波形设备）"
+        try:
+            if wf_name is not None:
+                result = fn(wf_name)
+            else:
+                result = fn()
+            if isinstance(result, dict) and "arrays" in result:
+                return True, result
+            if hasattr(result, "arrays"):  # Waveform 容器 → 规范化 dict
+                return True, {
+                    "name": getattr(result, "name", ""),
+                    "time_axis": list(getattr(result, "time_axis", []) or []),
+                    "arrays": getattr(result, "arrays", {}),
+                }
+            return True, result
+        except Exception as exc:
+            return False, f"preview_waveform 失败: {exc}"
 
     def trigger(self, name: str) -> None:
         """触发设备（WaveformPort / SetpointPort）。"""

@@ -286,6 +286,28 @@ class AWGAdapter(BaseAdapter):
         """返回当前波形名、is_ready、锁状态等"""
 ```
 
+### 3.4 bridge 波形三方法接口约定（W1 t74 实装，W2 消费）
+
+`bridge/core.py` 已实现三个统一协议方法（getattr 鸭子分发到适配器可选方法，
+未实现返回结构化错误态不崩）：
+
+| 方法 | 返回约定 | 说明 |
+|---|---|---|
+| `bridge.upload_waveform(device, waveform)` | 成功 None；失败抛异常（KeyError=未装配 / NotImplementedError=适配器无 upload） | 现有语义保持（bridge_smoke 依赖）；awg/vsg 适配器已实现 |
+| `bridge.list_waveforms(device)` | `(True, [name, ...])` 或 `(False, reason)` | 适配器 `list_waveforms()`；无实现返回 "非波形设备" |
+| `bridge.preview_waveform(device, name=None)` | `(True, {name, time_axis, arrays})` 或 `(False, reason)` | 适配器 `preview_waveform(name)`；arrays={channel: list/ndarray} 直接供 pyqtgraph |
+
+**适配器侧（awg.py / vsg.py，t74 已实装）**：
+- `list_waveforms()` → 已上传波形名列表（本适配器缓存；设备侧槽位枚举属后续增强）
+- `preview_waveform(name=None)` → `{name, time_axis, arrays}`；未上传/未找到 → 空 dict（调用方画空图）
+- `upload_waveform(waveform)` 上传后写 `_waveforms[name]` 缓存（list/preview 数据源）
+
+**数据源优先级（§3.3 红线）**：预览图第一绘制来源必须是编辑器本地数组（P1
+所见即所得）；`preview_waveform` 缓存是第二数据源（回读/历史）。sim 模式下
+命令走 stub 引擎（wiring），真机原样（黑盒纪律）。
+
+**非波形设备（32 台中的 28 台）**：三方法安全返回 `(False, "未实现/非波形设备")`，不崩。
+
 ### 3.3 波形预览数据源优先级
 
 根据 t8 最终裁决（§2.1-8 明确纠正）：

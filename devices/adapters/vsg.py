@@ -251,6 +251,8 @@ class VSGAdapter(WaveformPort):
         self._registered = False
         self._opened = False
         self._params: Dict[str, Any] = {}
+        # W1 t74：已上传波形缓存 {name: Waveform}（list/preview 数据源）
+        self._waveforms: Dict[str, "Waveform"] = {}
         DevicePort.register_instance(self)
 
     # ------------------------------------------------------------------
@@ -448,6 +450,37 @@ class VSGAdapter(WaveformPort):
 
         # 步骤 7：开启 ARB
         self._send("SOURce:BB:ARBitrary:STATe ON")
+        # W1 t74：记录缓存（list_waveforms/preview_waveform 数据源）
+        self._waveforms[name] = waveform
+
+    # ------------------------------------------------------------------
+    # W1 t74：波形能力（list/preview）——供 bridge.list_waveforms /
+    # preview_waveform 鸭子分发；未上传波形时安全返回
+    # ------------------------------------------------------------------
+
+    def list_waveforms(self) -> list:
+        """列出已上传波形名（本适配器缓存；设备侧槽位枚举属后续增强）。"""
+        return list(self._waveforms.keys())
+
+    def preview_waveform(self, name: Optional[str] = None) -> dict:
+        """返回波形预览数据（供 GUI pyqtgraph 绘制）。
+
+        Returns:
+            {name, time_axis, arrays}——arrays 为 {channel: list/ndarray}；
+            未找到指定波形时返回空 dict（调用方画空图）。
+        """
+        wf = None
+        if name is not None:
+            wf = self._waveforms.get(name)
+        elif self._waveforms:
+            wf = next(iter(self._waveforms.values()))
+        if wf is None:
+            return {"name": name or "", "time_axis": [], "arrays": {}}
+        return {
+            "name": wf.name,
+            "time_axis": list(wf.time_axis or []),
+            "arrays": wf.arrays,
+        }
 
     def trigger(self) -> None:
         """触发 VSG 播放已配置的波形。
