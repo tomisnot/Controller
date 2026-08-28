@@ -266,12 +266,12 @@ def main() -> int:
     )
     check("launcher 块含「打开窗口」按钮", win_btn_ok)
 
-    # 快捷参数行（1-2 行，非模板参数表）
-    quick_ok = all(
-        0 < len(getattr(page.body(n), "_quick_rows", [])) <= 2
+    # W3（t75）：launcher 块参数行数 = 0（纯入口按钮，不暴露任何参数）
+    zero_param_ok = all(
+        len(getattr(page.body(n), "_quick_rows", [])) == 0
         for n in launcher_names
     )
-    check("launcher 快捷参数行 1-2 个", quick_ok)
+    check("launcher 参数行数 = 0（零参数纯入口）", zero_param_ok)
 
     # sim 模式打开窗口 → 不实例化（Null 兜底，仅打印）
     page._on_open_window("VSG_SinolinkSLVS44A")   # sim：打印跳过，不崩
