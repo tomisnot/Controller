@@ -146,7 +146,7 @@ class SocketBackend:
         self.ip = ip
         self.port = port
         self._sock: Optional[socket.socket] = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()  # t83 R3：RLock（重连时 close/open 同线程重入安全）
 
     def is_open(self) -> bool:
         if self._sock is None:
@@ -178,12 +178,18 @@ class SocketBackend:
                 self._sock = None
 
     def write(self, data: str) -> None:
+        """发数据；连接失效 → 自动重连一次并重试（t83 R3，10053 根治通用后端）。"""
         with self._lock:
-            if not self.is_open():
-                raise ConnectionError(f"SocketBackend[{self.ip}:{self.port}]: not open")
-            if isinstance(data, str):
-                data = data.encode("ascii")
-            self._sock.sendall(data)  # type: ignore[union-attr]
+            from devices.adapters._conn_retry import run_with_reconnect
+            run_with_reconnect(self, self._write_once, data,
+                               log_tag=f"[SocketBackend:{self.ip}:{self.port}]")
+
+    def _write_once(self, data: str) -> None:
+        if not self.is_open():
+            raise ConnectionError(f"SocketBackend[{self.ip}:{self.port}]: not open")
+        if isinstance(data, str):
+            data = data.encode("ascii")
+        self._sock.sendall(data)  # type: ignore[union-attr]
 
     def read(self, size: int = -1, timeout: Optional[float] = None) -> str:
         # 阻塞读，size=-1 时读至 socket timeout

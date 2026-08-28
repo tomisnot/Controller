@@ -186,6 +186,22 @@ def integration_part():
                   got is not None and abs(float(got) - (val + 1e5)) < 1.0)
 
     # 问候复位证据：Coolmot 重连后其引擎命令日志含新 DEVICE 会话（值核对已证）
+    # ── [B2] 通用 SocketBackend（t83 R3：electrode/CM 默认后端，非五族）──
+    print("── [B2] 通用 SocketBackend 重连接线（t83 R3）──")
+    from bridge.connection import SocketBackend
+    gs = SocketBackend("127.0.0.1", 1)
+    try:
+        gs.write("x")
+        check("通用后端未 open 抛 not open（不重连掩盖）", False)
+    except ConnectionError as exc:
+        check("通用后端未 open 抛 not open（不重连掩盖）", "not open" in str(exc))
+    import inspect
+    _w_src = inspect.getsource(SocketBackend.write)
+    check("通用后端 write 已接 run_with_reconnect + _write_once（t83 R3）",
+          "run_with_reconnect" in _w_src and "_write_once" in _w_src)
+    check("通用后端锁为 RLock（重连同线程重入安全，t83 R3）",
+          type(gs._lock).__name__ == "RLock")
+
     # 红态语义不破坏：错误字符串仍来自原始异常
     print("── [C] 黑盒：错误语义兼容 param_registry 红态 ──")
     fb = _FakeBackend([ConnectionAbortedError(10053, "WinError 10053 模拟"),
