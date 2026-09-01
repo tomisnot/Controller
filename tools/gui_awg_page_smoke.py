@@ -28,11 +28,11 @@ os.environ.setdefault("SIM_MODE", "1")
 from sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)
 
-from PyQt5 import QtWidgets  # noqa: E402
+from PyQt5 import QtCore, QtWidgets  # noqa: E402
 
 from bridge.core import get_bridge  # noqa: E402
 from gui.widgets.awg_page_ui import AWGPageUI  # noqa: E402
-from gui.widgets.awg_dock_card import FloatableDock  # noqa: E402
+from gui.widgets.awg_dock_card import AWGCard, AWGDockContent  # noqa: E402
 from gui.waveform_register import scan_waveforms  # noqa: E402
 
 PASS: list = []
@@ -58,8 +58,8 @@ def main() -> int:
     check("T1 未 open 时 awg_card_devices 非空（≥3）", len(_names_noopen) >= 3,
           f"n={len(_names_noopen)}")
     page_pre = AWGPageUI(device_name="AWGGenerator", bridge=None)
-    check("T2 未 open 前构造页面有 dock（非空白）", len(page_pre._docks) >= 3,
-          f"n={len(page_pre._docks)}")
+    check("T2 未 open 前构造页面有卡片（非空白）", len(page_pre._cards) >= 3,
+          f"n={len(page_pre._cards)}")
     page_pre.close()
     page_pre.deleteLater()
     app.processEvents()
@@ -74,35 +74,37 @@ def main() -> int:
     page.resize(1200, 700)
     page.show()
     app.processEvents()
-    docks = page._docks
+    cards = page._cards
 
-    # D1 卡片 = QDockWidget + 边框 QSS
-    check("D1 卡片为 QDockWidget（≥3）",
-          len(docks) >= 3 and all(isinstance(d, QtWidgets.QDockWidget)
-                                  for d in docks.values()),
-          f"n={len(docks)}")
-    check("D1 边框 QSS（QDockWidget border）",
-          "QDockWidget" in (page.styleSheet() or "") and "border" in page.styleSheet())
+    # D1 卡片 = QFrame（AWGCard）+ 边框 QSS
+    from gui.widgets.awg_dock_card import AWGCard
+    check("D1 卡片为 QFrame（AWGCard，≥3）",
+          len(cards) >= 3 and all(isinstance(c, AWGCard) for c in cards.values()),
+          f"n={len(cards)}")
+    check("D1 卡片边框 QSS（AWGCard border）",
+          all("border" in (c.styleSheet() or "") for c in cards.values()))
 
-    # D2 无独立窗口按钮（t108：Qt 原生双击浮动替代）
+    # D2 无独立窗口按钮（双击标题自管理弹出替代）
     check("D2 无「独立窗口」按钮",
           not hasattr(page, "btn_detach")
-          and not any(hasattr(d.widget(), "btn_detach") for d in docks.values()))
+          and not any(hasattr(c, "btn_detach") for c in cards.values()))
 
-    # D3 双击标题 → 浮动
-    first = docks["AWGGenerator"]
-    first.toggleFloating()
+    # D3 双击标题 → 弹出独立窗口 → 再双击回嵌
+    first = cards["AWGGenerator"]
+    first.toggle_detach()
     app.processEvents()
-    check("D3 toggleFloating → 浮动", first.isFloating())
-    first.toggleFloating()
+    check("D3 toggle_detach → 独立窗口（Window flag）",
+          first._detached and bool(first.windowFlags() & QtCore.Qt.Window))
+    first.toggle_detach()
     app.processEvents()
-    check("D3 再 toggle → 停靠", not first.isFloating())
+    check("D3 再 toggle → 回嵌容器", not first._detached
+          and first.parent() is page.container)
 
-    # D4 横排（splitDockWidget：全部 dock 依附主窗口）
-    check("D4 卡片数 = AWG 设备数（≥3）", len(docks) >= 3)
+    # D4 横排（QHBoxLayout 容器，卡片数 ≥3）
+    check("D4 卡片数 = AWG 设备数（≥3）", len(cards) >= 3)
 
     # D5 参数表随波形 py 动态
-    content = first.widget()
+    content = first.findChild(AWGDockContent)
     found = scan_waveforms()
     check("D5 波形注册表含 example_gaussian", "example_gaussian" in found)
     content.combo_waveform.setCurrentText("example_gaussian")
@@ -111,6 +113,16 @@ def main() -> int:
     check("D5 参数表随 py 动态（t_max/amplitude/sigma/t_center）",
           {"t_max", "amplitude", "sigma", "t_center"} <= params,
           f"params={sorted(params)}")
+
+    # D-EMBED t110：真实嵌入 tab（QTabWidget）→ 卡片可见（geometry 非 100x30）
+    tabs = QtWidgets.QTabWidget()
+    tabs.addTab(page, "AWG")
+    tabs.resize(1100, 600)
+    tabs.show()
+    app.processEvents()
+    geo = first.geometry()
+    check("D-EMBED 嵌入 tab 后卡片可见（宽>300）",
+          geo.width() > 300, f"geo={geo.width()}x{geo.height()}")
 
     # D6 换 py reload + 重新扫描热更新
     content.combo_waveform.setCurrentText("(简单默认 sine)")

@@ -30,35 +30,76 @@ from gui.waveform_register import (
 )
 
 
-class FloatableDock(QtWidgets.QDockWidget):
-    """双击标题栏 → 浮动/停靠切换（Qt 原生弹窗，可拖回停靠）。"""
+class AWGCard(QtWidgets.QFrame):
+    """AWG 卡片（t110：QFrame 外壳，替代 QDockWidget——QMainWindow 嵌入 tab 不可见）。
 
-    def __init__(self, title: str, content: QtWidgets.QWidget, parent=None):
-        super().__init__(title, parent)
-        self.setWidget(content)
-        self._bar = _DockTitleBar(title, self)
-        self.setTitleBarWidget(self._bar)
+    边框 QSS（卡片视觉）+ 自定义标题栏（设备名）+ **双击标题 → 独立窗口**：
+      自管理弹出/回嵌——detach（setParent(None)+Window flag+show()）↔ attach
+      （setParent(container)+回插布局+show()），双击来回切换（可拖回等价）。
+    """
 
-    def toggleFloating(self) -> None:  # noqa: N802
-        self.setFloating(not self.isFloating())
+    def __init__(self, title: str, content: QtWidgets.QWidget,
+                 container: QtWidgets.QWidget, parent=None):
+        super().__init__(parent)
+        self._container = container
+        self._detached = False
+        self.setStyleSheet(
+            "AWGCard { border: 2px solid #90a4ae; border-radius: 4px; }")
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self._bar = _CardTitleBar(title, self)
+        lay.addWidget(self._bar)
+        lay.addWidget(content, 1)
+
+    # ------------------------------------------------------------------
+    # 弹出/回嵌（自管理，Qt 风格）
+    # ------------------------------------------------------------------
+    def toggle_detach(self) -> None:
+        if not self._detached:
+            self._detach()
+        else:
+            self._attach()
+
+    def _detach(self) -> None:
+        """弹为独立顶层窗口（保留内容，可再双击回嵌）。"""
+        lay = self._container.layout()
+        if lay is not None:
+            lay.removeWidget(self)
+        self.setParent(None)
+        self.setWindowFlags(QtCore.Qt.Window)
+        self._detached = True
+        self.resize(560, 460)
+        self.show()
+        self.raise_()
+
+    def _attach(self) -> None:
+        """回嵌到横排容器（双击再次切换）。"""
+        self.setParent(self._container)
+        self.setWindowFlags(QtCore.Qt.Widget)
+        self._detached = False
+        lay = self._container.layout()
+        if lay is not None:
+            lay.addWidget(self)
+        self.show()
 
 
-class _DockTitleBar(QtWidgets.QWidget):
-    """可双击的标题栏（设备名 + 双击浮动提示）。"""
+class _CardTitleBar(QtWidgets.QWidget):
+    """可双击的标题栏（设备名 + 双击弹出提示）。"""
 
-    def __init__(self, title: str, dock: FloatableDock):
+    def __init__(self, title: str, card: AWGCard):
         super().__init__()
-        self._dock = dock
+        self._card = card
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(8, 2, 8, 2)
         lbl = QtWidgets.QLabel(f"<b>{title}</b>")
-        lbl.setToolTip("双击标题栏 → 卡片浮动为独立窗口（可拖回停靠）")
+        lbl.setToolTip("双击标题栏 → 卡片弹为独立窗口（再双击回嵌）")
         lay.addWidget(lbl)
         lay.addStretch(1)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
         if event.button() == QtCore.Qt.LeftButton:
-            self._dock.toggleFloating()
+            self._card.toggle_detach()
 
 
 class AWGDockContent(QtWidgets.QWidget):
