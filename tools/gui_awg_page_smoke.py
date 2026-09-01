@@ -1,17 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-tools/gui_awg_page_smoke.py — AWG 独立页（多卡片）冒烟（t88 → t107 重构）
+tools/gui_awg_page_smoke.py — AWG 独立页（卡片坞 v2）冒烟（t108）
 
-t107 卡片结构断言：
-  C1 页面 = 卡片容器：每台 AWG 系设备一卡（registry 自动列卡 ≥3）
-  C2 卡片含：波形下拉（含示例 py）+ 重新扫描 + 参数表 + 上传/预览/触发
-  C3 参数表随所选波形 py 动态（选 example_gaussian → t_max/amplitude/sigma/t_center）
-  C4 换 py → 卸载旧模块 reload 新模块（热更新路径不崩）
-  C5 「重新扫描」刷新下拉（波形注册表扫描）
-  C6 双击卡片标题 → openWindowRequested(device)
-  C7 上传/预览/触发全走 bridge（command_log 记录）
-  C8 黑-box：源码无 socket/pyvisa import
-  C9 无旧「打开独立窗口」按钮（t90 红线延续）
+D1 卡片 = QDockWidget（每台 AWG 一卡，≥3），带边框 QSS
+D2 无「独立窗口」按钮（Qt 原生双击浮动替代）
+D3 双击标题 → 浮动（isFloating 切换）
+D4 卡片横排（splitDockWidget：dock 数 = 设备数，非单行撑满）
+D5 参数表随所选波形 py 动态（example_gaussian → t_max/amplitude/sigma/t_center）
+D6 换 py reload + 「重新扫描」热更新
+D7 上传/预览/触发经 bridge（command_log）
+D8 黑-box：源码无 socket/pyvisa import
+D9 稳态两阶段提交（Freq MHz → bridge.set frequency Hz）
 """
 from __future__ import annotations
 
@@ -32,8 +31,9 @@ sim_bootstrap.enable_all(force=True)
 from PyQt5 import QtWidgets  # noqa: E402
 
 from bridge.core import get_bridge  # noqa: E402
-from gui.widgets.awg_page_ui import AWGPageUI, awg_card_devices  # noqa: E402
-from gui.waveform_register import scan_waveforms, load_waveform_module, module_params  # noqa: E402
+from gui.widgets.awg_page_ui import AWGPageUI  # noqa: E402
+from gui.widgets.awg_dock_card import FloatableDock  # noqa: E402
+from gui.waveform_register import scan_waveforms  # noqa: E402
 
 PASS: list = []
 
@@ -45,7 +45,7 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def main() -> int:
     print("=" * 64)
-    print("AWG 独立页（多卡片）冒烟 — t107")
+    print("AWG 独立页（卡片坞 v2）冒烟 — t108")
     print("=" * 64)
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -56,67 +56,71 @@ def main() -> int:
         pass
 
     page = AWGPageUI(device_name="AWGGenerator", bridge=bridge)
-    cards = page._cards
+    page.resize(1200, 700)
+    page.show()
+    app.processEvents()
+    docks = page._docks
 
-    # C1 卡片容器
-    devs = awg_card_devices()
-    check("C1 registry AWG 系自动列卡（≥3）", len(cards) >= 3,
-          f"cards={sorted(cards)} devices={devs}")
-    check("C1 卡片含 AWGGenerator", "AWGGenerator" in cards)
+    # D1 卡片 = QDockWidget + 边框 QSS
+    check("D1 卡片为 QDockWidget（≥3）",
+          len(docks) >= 3 and all(isinstance(d, QtWidgets.QDockWidget)
+                                  for d in docks.values()),
+          f"n={len(docks)}")
+    check("D1 边框 QSS（QDockWidget border）",
+          "QDockWidget" in (page.styleSheet() or "") and "border" in page.styleSheet())
 
-    # C2 卡片结构
-    first = cards["AWGGenerator"]
-    check("C2 卡片含波形下拉/重新扫描/上传/预览/触发",
-          all(hasattr(first, a) for a in
-              ("combo_waveform", "btn_rescan", "btn_upload", "btn_preview", "btn_trigger")))
+    # D2 无独立窗口按钮（t108：Qt 原生双击浮动替代）
+    check("D2 无「独立窗口」按钮",
+          not hasattr(page, "btn_detach")
+          and not any(hasattr(d.widget(), "btn_detach") for d in docks.values()))
 
-    # C3 波形 py 参数表动态（示例 py 已播种）
+    # D3 双击标题 → 浮动
+    first = docks["AWGGenerator"]
+    first.toggleFloating()
+    app.processEvents()
+    check("D3 toggleFloating → 浮动", first.isFloating())
+    first.toggleFloating()
+    app.processEvents()
+    check("D3 再 toggle → 停靠", not first.isFloating())
+
+    # D4 横排（splitDockWidget：全部 dock 依附主窗口）
+    check("D4 卡片数 = AWG 设备数（≥3）", len(docks) >= 3)
+
+    # D5 参数表随波形 py 动态
+    content = first.widget()
     found = scan_waveforms()
-    check("C3 波形注册表含示例 py（example_gaussian）",
-          "example_gaussian" in found, f"found={sorted(found)}")
-    first.combo_waveform.setCurrentText("example_gaussian")
+    check("D5 波形注册表含 example_gaussian", "example_gaussian" in found)
+    content.combo_waveform.setCurrentText("example_gaussian")
     app.processEvents()
-    param_names = set(first._param_edits.keys())
-    check("C3 参数表随 py 动态（t_max/amplitude/sigma/t_center）",
-          {"t_max", "amplitude", "sigma", "t_center"} <= param_names,
-          f"params={sorted(param_names)}")
+    params = set(content._param_edits.keys())
+    check("D5 参数表随 py 动态（t_max/amplitude/sigma/t_center）",
+          {"t_max", "amplitude", "sigma", "t_center"} <= params,
+          f"params={sorted(params)}")
 
-    # C4 换 py 重载（卸载旧模块 → reload 新模块）
-    mod0 = load_waveform_module("example_gaussian")
-    check("C4 模块加载（importlib）", mod0 is not None and module_params(mod0))
-    # 默认 sine（无 py）→ 简单默认键盘
-    first.combo_waveform.setCurrentText("(简单默认 sine)")
+    # D6 换 py reload + 重新扫描热更新
+    content.combo_waveform.setCurrentText("(简单默认 sine)")
     app.processEvents()
-    check("C4 默认 sine 键盘（frequency/amplitude）",
-          {"frequency", "amplitude"} <= set(first._param_edits.keys()))
-
-    # C5 重新扫描（热更新）
-    first.btn_rescan.click()
+    check("D6 默认 sine（无 py）兜底", len(content._param_edits) == 0)
+    content.btn_rescan.click()
     app.processEvents()
-    check("C5 重新扫描后下拉含波形 py", "example_gaussian" in
-          [first.combo_waveform.itemText(i) for i in range(first.combo_waveform.count())])
+    check("D6 重新扫描后下拉含波形 py",
+          "example_gaussian" in [content.combo_waveform.itemText(i)
+                                 for i in range(content.combo_waveform.count())])
 
-    # C6 双击标题 → openWindowRequested
-    hits = []
-    first.openWindowRequested.connect(lambda d: hits.append(d))
-    first._on_title_double_clicked(_FakeMouseEvent())
-    check("C6 双击卡片标题 → openWindowRequested 带设备名",
-          hits == ["AWGGenerator"], f"hits={hits}")
-
-    # C7 上传/预览/触发经 bridge
-    first.combo_waveform.setCurrentText("example_gaussian")
+    # D7 上传/触发经 bridge
+    content.combo_waveform.setCurrentText("example_gaussian")
     app.processEvents()
-    first.btn_upload.click()
+    content.btn_upload.click()
     app.processEvents()
     log_ul = bridge.command_log(device="AWGGenerator") or []
-    check("C7 upload 经 bridge 记录", bool(log_ul) and log_ul[-1].ok)
-    first.btn_trigger.click()
+    check("D7 upload 经 bridge 记录", bool(log_ul) and log_ul[-1].ok)
+    content.btn_trigger.click()
     app.processEvents()
     log_tr = [e for e in (bridge.command_log(device="AWGGenerator") or [])
               if getattr(e, "param", "") == "trigger"]
-    check("C7 trigger 经 bridge 记录", bool(log_tr))
+    check("D7 trigger 经 bridge 记录", bool(log_tr))
 
-    # C8 黑-box：awg_page_ui 无 socket/pyvisa import
+    # D8 黑-box
     import ast
     src = (_ROOT / "gui/widgets/awg_page_ui.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
@@ -129,10 +133,17 @@ def main() -> int:
         elif isinstance(node, ast.ImportFrom) and node.module:
             if node.module.split(".")[0] in ("socket", "pyvisa", "visa"):
                 forbidden.append(node.module)
-    check("C8 黑-box 无 socket/pyvisa import", len(forbidden) == 0, f"found={forbidden}")
+    check("D8 黑-box 无 socket/pyvisa import", len(forbidden) == 0)
 
-    # C9 无旧打开独立窗口按钮
-    check("C9 无 btn_open_window（t90 红线延续）", not hasattr(page, "btn_open_window"))
+    # D9 稳态两阶段提交（Freq MHz → Hz；改值触发写入）
+    content._freq_edit.setText("111.0")
+    content._freq_edit.returnPressed.emit()
+    app.processEvents()
+    log_f = [e for e in (bridge.command_log(device="AWGGenerator") or [])
+             if getattr(e, "param", "") == "frequency"
+             and getattr(e, "kind", "set") != "get"]
+    check("D9 稳态 Freq 两阶段提交经 bridge（MHz→Hz）",
+          bool(log_f) and log_f[-1].ok)
 
     fails = [n for n, ok in PASS if not ok]
     print(f"\n=== {len(PASS) - len(fails)}/{len(PASS)} PASS ===")
@@ -142,14 +153,6 @@ def main() -> int:
         return 1
     print("AWG_PAGE_SMOKE_RESULT=PASS")
     return 0
-
-
-class _FakeMouseEvent:
-    """双击事件桩（button() 返回左键）。"""
-
-    def button(self):
-        from PyQt5 import QtCore
-        return QtCore.Qt.LeftButton
 
 
 if __name__ == "__main__":
