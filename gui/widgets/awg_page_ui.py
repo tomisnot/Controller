@@ -32,8 +32,15 @@ from gui.widgets.awg_dock_card import FloatableDock, AWGDockContent
 
 
 def awg_card_devices() -> List[str]:
-    """registry 中 AWG 系设备（自动列卡）。"""
-    from bridge.core import _AdapterFactory
+    """registry 中 AWG 系设备（自动列卡）。
+
+    t109 修复：开头确保工厂 registry 已填充——main 装配顺序中 AWGPageUI 创建
+    （L1305）早于 DevicePage 的 bridge.open（L1465），此时 _AdapterFactory._REGISTRY
+    从未 prepopulate（空）→ 0 dock 页面空白。幂等调 _prepopulate_factory()
+    （bridge/core.py L916 已填充即返回）保证无论何时创建都拿到完整设备名。
+    """
+    from bridge.core import _AdapterFactory, _prepopulate_factory
+    _prepopulate_factory()   # t109：幂等确保 registry 非空（装配顺序无关）
     excluded = {"AWG_Vx", "AWG_Vy", "AWG_Vz", "AWG_electrodes"}
     names = []
     for n in _AdapterFactory._REGISTRY:

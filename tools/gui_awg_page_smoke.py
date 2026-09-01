@@ -45,10 +45,25 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def main() -> int:
     print("=" * 64)
-    print("AWG 独立页（卡片坞 v2）冒烟 — t108")
+    print("AWG 独立页（卡片坞 v2）冒烟 — t108 + t109 装配顺序")
     print("=" * 64)
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+    # ── t109：真实装配顺序（未 open bridge）——复现原空白场景 → 修复后非空 ──
+    # main/ControlExp_v20.py：AWGPageUI 创建（L1305）早于 DevicePage 的 bridge.open
+    # （L1465）——awg_card_devices 必须自愈（_prepopulate_factory 幂等），否则 0 dock 空白
+    from gui.widgets.awg_page_ui import awg_card_devices as _acd
+    _names_noopen = _acd()
+    check("T1 未 open 时 awg_card_devices 非空（≥3）", len(_names_noopen) >= 3,
+          f"n={len(_names_noopen)}")
+    page_pre = AWGPageUI(device_name="AWGGenerator", bridge=None)
+    check("T2 未 open 前构造页面有 dock（非空白）", len(page_pre._docks) >= 3,
+          f"n={len(page_pre._docks)}")
+    page_pre.close()
+    page_pre.deleteLater()
+    app.processEvents()
+
     bridge = get_bridge(sim_mode=True)
     try:
         bridge.open()
