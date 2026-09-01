@@ -53,8 +53,11 @@ class AWGCard(QtWidgets.QFrame):
     边框 QSS（卡片视觉）+ 自定义标题栏（设备名）+ **双击标题 → 独立窗口**：
       自管理弹出/回嵌——detach（setParent(None)+Window flag+show()）↔ attach
       （setParent(container)+回插布局+show()）。
-    回嵌明确化（t111）：标题栏「⤢ 停回卡片」按钮（detach 后启用）+ 双击标题 +
-    **closeEvent → 自动回嵌**（关闭独立窗口即放回卡片，dock 式交互）。
+    t112 Qt dock 原生语义（去按钮）：
+      - detach 后标题条 = **dock 浮动窄蓝条**（小蓝边：窄高/蓝底/白字设备名）
+      - **拖回容器即回嵌**：detached 时按住标题条拖动跟随，落入页面容器区域
+        显示"可放置"高亮 → 释放 → 自动 _attach()
+      - 保留：双击标题回嵌 + closeEvent 关闭即回嵌（dock 语义一致）
     """
 
     def __init__(self, title: str, content: QtWidgets.QWidget,
@@ -72,7 +75,7 @@ class AWGCard(QtWidgets.QFrame):
         lay.addWidget(content, 1)
 
     # ------------------------------------------------------------------
-    # 弹出/回嵌（自管理，Qt 风格）
+    # 弹出/回嵌（自管理，Qt dock 语义）
     # ------------------------------------------------------------------
     def toggle_detach(self) -> None:
         if not self._detached:
@@ -81,7 +84,7 @@ class AWGCard(QtWidgets.QFrame):
             self._attach()
 
     def _detach(self) -> None:
-        """弹为独立顶层窗口（标题栏「停回卡片」按钮启用）。"""
+        """弹为独立顶层窗口（标题条变 dock 浮动窄蓝条）。"""
         lay = self._container.layout()
         if lay is not None:
             lay.removeWidget(self)
@@ -94,7 +97,8 @@ class AWGCard(QtWidgets.QFrame):
         self.raise_()
 
     def _attach(self) -> None:
-        """回嵌到横排容器（双击/按钮/关闭均可触发）。"""
+        """回嵌到横排容器（拖回/双击/关闭均可触发）。"""
+        self._bar.clear_drop_highlight()
         self.setParent(self._container)
         self.setWindowFlags(QtCore.Qt.Widget)
         self._detached = False
@@ -104,8 +108,13 @@ class AWGCard(QtWidgets.QFrame):
             lay.addWidget(self)
         self.show()
 
+    def _container_rect_global(self):
+        """容器全局矩形（拖回判定区域 = 页面横排容器）。"""
+        tl = self._container.mapToGlobal(QtCore.QPoint(0, 0))
+        return QtCore.QRect(tl, self._container.size())
+
     def closeEvent(self, event) -> None:  # noqa: N802
-        """t111：独立窗口关闭 → 回嵌卡片（不放回则事件忽略，保留窗口）。"""
+        """t111/t112：独立窗口关闭 → 回嵌卡片（不放回则事件忽略，保留窗口）。"""
         if self._detached:
             self._attach()
             event.ignore()
@@ -114,26 +123,86 @@ class AWGCard(QtWidgets.QFrame):
 
 
 class _CardTitleBar(QtWidgets.QWidget):
-    """可双击的标题栏（设备名 + 双击弹出/回嵌 + 「⤢ 停回卡片」按钮 t111）。"""
+    """标题栏（t112 Qt dock 语义，无按钮）。
+
+    - 已嵌：正常高度浅底（设备名）
+    - **已弹（detached）：dock 浮动窄蓝条**——窄高(16px)/蓝底/白字设备名（小蓝边）
+    - 双击标题 → 弹出/回嵌
+    - **拖回容器即回嵌**：detached 时按住标题条拖动跟随；落入页面容器区域显示
+      "可放置"高亮 → 释放 → 自动 _attach()（Qt dock 拖回语义）
+    """
 
     def __init__(self, title: str, card: AWGCard):
         super().__init__()
         self._card = card
+        self._drag_offset = None
+        self._lbl = QtWidgets.QLabel(f"<b>{title}</b>")
+        self._lbl.setToolTip("双击标题栏弹出/回嵌；拖动标题条回容器即可放回")
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(8, 2, 8, 2)
-        lbl = QtWidgets.QLabel(f"<b>{title}</b>")
-        lbl.setToolTip("双击标题栏 → 卡片弹为独立窗口（再双击/按钮/关闭回嵌）")
-        lay.addWidget(lbl)
+        lay.addWidget(self._lbl)
         lay.addStretch(1)
-        self.btn_reattach = QtWidgets.QPushButton("⤢ 停回卡片")
-        self.btn_reattach.setToolTip("把独立窗口放回卡片（也可双击标题或直接关闭窗口）")
-        self.btn_reattach.clicked.connect(self._card._attach)
-        lay.addWidget(self.btn_reattach)
         self.set_attached(True)
 
+    # ------------------------------------------------------------------
+    # dock 浮动小蓝边样式切换
+    # ------------------------------------------------------------------
     def set_attached(self, attached: bool) -> None:
-        """回嵌按钮状态：已嵌=禁用（先双击弹出）；已弹=启用（点按回嵌）。"""
-        self.btn_reattach.setEnabled(not attached)
+        """已嵌=正常标题；已弹=dock 浮动窄蓝条（小蓝边）。"""
+        if attached:
+            self.setFixedHeight(26)
+            self.setStyleSheet(
+                "_CardTitleBar { background: #eceff1; border-bottom: 1px solid #bbb; }")
+            self._lbl.setStyleSheet("color: #333;")
+        else:
+            self.setFixedHeight(16)          # dock 浮动窄条
+            self.setStyleSheet(
+                "_CardTitleBar { background: #1e88e5; border-radius: 2px; }")
+            self._lbl.setStyleSheet("color: white;")
+
+    # ------------------------------------------------------------------
+    # 拖回回嵌（Qt dock 拖回语义）
+    # ------------------------------------------------------------------
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == QtCore.Qt.LeftButton and self._card._detached:
+            self._drag_offset = (event.globalPos()
+                                 - self._card.frameGeometry().topLeft())
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self._drag_offset is not None and self._card._detached:
+            self._card.move(event.globalPos() - self._drag_offset)
+            self._update_drop_highlight(event.globalPos())
+            event.accept()
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if self._drag_offset is not None:
+            self._drag_offset = None
+            if self._card._detached:
+                center = self._card.frameGeometry().center()
+                if self._card._container_rect_global().contains(center):
+                    self._card._attach()      # 拖回容器 → 放回
+            self._card._bar.clear_drop_highlight()
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)
+
+    def _update_drop_highlight(self, global_pos) -> None:
+        """拖入容器区域 → 容器显示"可放置"高亮（dashed 蓝边）。"""
+        over = self._card._container_rect_global().contains(
+            self._card.frameGeometry().center())
+        if over:
+            self._card._container.setStyleSheet(
+                "QWidget { border: 2px dashed #1e88e5; }")
+        else:
+            self._card._container.setStyleSheet("")
+
+    def clear_drop_highlight(self) -> None:
+        self._card._container.setStyleSheet("")
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
         if event.button() == QtCore.Qt.LeftButton:

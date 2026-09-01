@@ -28,7 +28,7 @@ os.environ.setdefault("SIM_MODE", "1")
 from sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)
 
-from PyQt5 import QtCore, QtWidgets  # noqa: E402
+from PyQt5 import QtCore, QtGui, QtWidgets  # noqa: E402
 
 from bridge.core import get_bridge  # noqa: E402
 from gui.widgets.awg_page_ui import AWGPageUI  # noqa: E402
@@ -95,17 +95,29 @@ def main() -> int:
     app.processEvents()
     check("D3 toggle_detach → 独立窗口（Window flag）",
           first._detached and bool(first.windowFlags() & QtCore.Qt.Window))
-    check("D3 回嵌按钮启用（detach 后）", first._bar.btn_reattach.isEnabled())
+    check("D3 无「停回卡片」按钮（Qt dock 语义）",
+          not hasattr(first._bar, "btn_reattach"))
+    check("D3 detach 后小蓝边样式（窄高 16 + 蓝底）",
+          first._bar.height() == 16
+          and "#1e88e5" in (first._bar.styleSheet() or ""))
     first.toggle_detach()
     app.processEvents()
     check("D3 再 toggle → 回嵌容器", not first._detached
           and first.parent() is page.container)
-    # D3b t111：按钮回嵌 + closeEvent 回嵌
+    # D3b t112：拖回容器即回嵌（模拟拖动到容器区域释放）
     first.toggle_detach()
     app.processEvents()
-    first._bar.btn_reattach.click()
+    target = first._container_rect_global().center()
+    first.move(target - QtCore.QPoint(first.width() // 2, first.height() // 2))
     app.processEvents()
-    check("D3b 停回卡片按钮回嵌", not first._detached
+    bar = first._bar
+    bar._drag_offset = QtCore.QPoint(5, 5)
+    ev_rel = QtGui.QMouseEvent(QtCore.QEvent.MouseButtonRelease,
+                               QtCore.QPoint(5, 5), QtCore.Qt.LeftButton,
+                               QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+    bar.mouseReleaseEvent(ev_rel)
+    app.processEvents()
+    check("D3b 拖回容器 → attach 回嵌", not first._detached
           and first.parent() is page.container)
     first.toggle_detach()
     app.processEvents()
