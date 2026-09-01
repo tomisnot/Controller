@@ -219,17 +219,18 @@ def main() -> int:
             print("  [t76] 跳过（真机模式不装配 VSG 独立页 = 真机零影响）")
         print()
 
-        # === 3.7) t88 S4: AWG 独立页装配断言（sim 分支 tab_AWG，VSG 同构） ===
+        # === 3.7) t88 S4 + t107: AWG 独立页（多卡片）装配断言 ===
         if mod._SIM_MODE:
             ap = getattr(ec, "awg_page", None)
             ok_type = ap is not None and type(ap).__name__ == "AWGPageUI"
             ok_layout = (ok_type and ap.parent() is getattr(ec, "tab_AWG", None))
-            ok_widgets = (ok_type and hasattr(ap, "plot")
-                          and hasattr(ap, "btn_gen")
-                          and hasattr(ap, "btn_upload")
+            # t107：卡片容器（≥3 卡）+ 重新扫描按钮 + 无旧打开按钮
+            ok_widgets = (ok_type and len(ap._cards) >= 3
+                          and hasattr(ap, "btn_rescan_all")
                           and not hasattr(ap, "btn_open_window"))
-            print(f"  [t88] AWG 独立页装配 = {ok_type} "
-                  f"布局挂载={ok_layout} 控件齐={ok_widgets}")
+            print(f"  [t88/t107] AWG 独立页（多卡片）装配 = {ok_type} "
+                  f"布局挂载={ok_layout} 卡片数={len(ap._cards) if ok_type else 0} "
+                  f"结构={ok_widgets}")
             if not (ok_type and ok_layout and ok_widgets):
                 failures.append(("t88-awg-page", RuntimeError(
                     f"AWG 页装配缺失: type={ok_type} layout={ok_layout} "

@@ -1307,6 +1307,8 @@ class ExpControl(QtWidgets.QWidget):
                 bridge=get_bridge(sim_mode=True),
                 parent=self.tab_AWG,
             )
+            # t107: 卡片双击 → 独立窗口（并发多开，旧习惯）
+            self.awg_page.cardDetached.connect(self._on_awg_card_detached)
             _alay = QtWidgets.QVBoxLayout(self.tab_AWG)
             _alay.setContentsMargins(0, 0, 0, 0)
             _alay.addWidget(self.awg_page)
@@ -1506,6 +1508,11 @@ class ExpControl(QtWidgets.QWidget):
         if idx >= 0:
             self.tabs.setCurrentIndex(idx)
             print(f"[ExpControl] 已切换到 {tab_name} tab（设备 {device} 独立页）")
+
+    def _on_awg_card_detached(self, device: str) -> None:
+        """t107：AWG 卡片双击 → 弹独立窗口（并发多开，旧习惯）。"""
+        if getattr(self, "awg_page", None) is not None:
+            self.awg_page.open_detached_window(device)
 
     def _sync_device_page_experiment_lock(self):
         """P4a: performMeasurement → DevicePage 实验守卫/菜单锁同步。"""
