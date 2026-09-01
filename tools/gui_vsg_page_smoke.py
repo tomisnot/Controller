@@ -116,9 +116,9 @@ def main() -> int:
     check("① 本地波形生成（I/Q/S 三通道 256 点）",
           wf is not None and isinstance(wf, Waveform)
           and set(wf.arrays) >= {"I", "Q", "S"} and len(wf.time_axis) == 256)
-    curves_local = len(page.plot.plotItem.curves)
-    check("生成即预览（本地第一数据源 ≥3 曲线）", curves_local >= 3,
-          f"curves={curves_local}")
+    mpl_lines = sum(len(ax.lines) for ax in page.canvas.figure.axes)
+    check("生成即预览（matplotlib 三子图 ≥3 曲线）", mpl_lines >= 3,
+          f"lines={mpl_lines} axes={len(page.canvas.figure.axes)}")
 
     # ── 走查 4：② 上传（bridge.upload_waveform → 适配器 → 引擎） ──
     page._on_upload()
@@ -138,8 +138,8 @@ def main() -> int:
           f"count={page.combo_wfs.count()}")
     page._on_preview_bridge()
     check("④ Preview 重绘曲线（数据经 bridge.preview_waveform）",
-          len(page.plot.plotItem.curves) >= 3,
-          f"curves={len(page.plot.plotItem.curves)}")
+          sum(len(ax.lines) for ax in page.canvas.figure.axes) >= 3,
+          f"lines={sum(len(ax.lines) for ax in page.canvas.figure.axes)}")
     check("④ 预览数据源核对（本地缓存与 bridge 一致原则/桥侧第二源）",
           getattr(page, "_last_plot_source", "") in
           ("本地（与 bridge 一致）", "bridge.preview_waveform"),
@@ -201,9 +201,9 @@ def main() -> int:
     check("主体为 QSplitter 左右双栏（老布局搬运）",
           any(isinstance(c, QtWidgets.QSplitter)
               for c in page.findChildren(QtWidgets.QSplitter)))
-    check("预览面板几何合理（>300x200）",
-          page.plot.width() > 300 and page.plot.height() > 200,
-          f"{page.plot.width()}x{page.plot.height()}")
+    check("预览画布几何合理（>300x200）",
+          page.canvas.width() > 300 and page.canvas.height() > 200,
+          f"{page.canvas.width()}x{page.canvas.height()}")
     check("波形四按钮 + 稳态输入可见",
           all(b.isVisible() for b in (page.btn_gen, page.btn_upload,
                                       page.btn_preview, page.btn_trigger))

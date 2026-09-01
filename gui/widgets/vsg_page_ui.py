@@ -39,10 +39,15 @@ if _ROOT not in sys.path:
 
 from PyQt5 import QtCore, QtWidgets
 
-import pyqtgraph as pg
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg  # t111 旧版观感
+from matplotlib.figure import Figure
 
 from gui.base_device_ui import DeviceUIBase, ScientificLineEdit
 from gui.param_registry import ParamRegistry
+from gui.waveform_register import (
+    load_waveform_module, unload_waveform_module,
+    module_params, module_initial, compute_waveform, waveform_dir,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -89,6 +94,7 @@ class VSGPageUI(DeviceUIBase):
         # 构建期之后才有的页面状态（build 阶段信号未触发，安全）
         self._local_waveform = None   # 演示波形本地缓存（预览第一数据源）
         self._last_plot_source = ""   # 最近一次绘制的数据源（冒烟/走查核对用）
+        self._module = None           # t111：Load Waveform 加载的波形 py（热更新）
 
     # ------------------------------------------------------------------
     # 完全自定义入口（基类模板方法）
@@ -204,17 +210,35 @@ class VSGPageUI(DeviceUIBase):
             self._seed_baseline(param, base, base)
         return box
 
-    # ── 波形组（老 load_waveform/Update/预览；经 bridge 三方法） ──
+    # ── 波形组（t111：Load Waveform 旧版交互 + 本地生成 → bridge 三方法） ──
     def _build_waveform_group(self) -> QtWidgets.QGroupBox:
-        box = QtWidgets.QGroupBox("波形（本地生成 → bridge 上传/预览）")
+        box = QtWidgets.QGroupBox("波形（Load Waveform → 本地生成 → bridge 上传/预览）")
         grid = QtWidgets.QGridLayout(box)
         grid.setContentsMargins(8, 4, 8, 4)
         grid.setSpacing(4)
 
+        # 旧版交互：Load Waveform 按钮 + 波形名 QLabel（QFileDialog 选 py → importlib）
+        self.btn_load_waveform = QtWidgets.QPushButton("Load Waveform:")
+        self.btn_load_waveform.setToolTip(
+            "从波形目录选 py 文件 → importlib 加载 + 动态参数表（旧版交互）")
+        self.btn_load_waveform.clicked.connect(self._on_load_waveform_clicked)
+        self.lbl_waveform_name = QtWidgets.QLabel("（未加载）")
+        self.lbl_waveform_name.setStyleSheet("color: #3366cc;")
+        grid.addWidget(self.btn_load_waveform, 0, 0)
+        grid.addWidget(self.lbl_waveform_name, 0, 1, 1, 2)
+
+        # 动态参数表（随所选 py parameter_list）
+        self.params_box = QtWidgets.QGroupBox("波形参数")
+        self.params_lay = QtWidgets.QVBoxLayout(self.params_box)
+        self.params_lay.setContentsMargins(6, 2, 6, 2)
+        self.params_lay.setSpacing(2)
+        self._param_edits = {}
+        grid.addWidget(self.params_box, 1, 0, 1, 3)
+
         self.le_wf_name = QtWidgets.QLineEdit("t76_demo_iq")
         self.le_wf_name.setToolTip("波形名（上传与 list/preview 的键）")
-        grid.addWidget(QtWidgets.QLabel("波形名:"), 0, 0)
-        grid.addWidget(self.le_wf_name, 0, 1, 1, 2)
+        grid.addWidget(QtWidgets.QLabel("波形名:"), 2, 0)
+        grid.addWidget(self.le_wf_name, 2, 1, 1, 2)
 
         self.btn_gen = QtWidgets.QPushButton("① 生成演示 IQ 波形（本地）")
         self.btn_gen.clicked.connect(self._on_generate)
@@ -225,56 +249,127 @@ class VSGPageUI(DeviceUIBase):
         self.btn_preview.clicked.connect(self._on_preview_bridge)
         self.btn_trigger = QtWidgets.QPushButton("④ ▶ 触发播放（*TRG）")
         self.btn_trigger.clicked.connect(self._on_trigger)
-        grid.addWidget(self.btn_gen, 1, 0, 1, 3)
-        grid.addWidget(self.btn_upload, 2, 0, 1, 3)
+        grid.addWidget(self.btn_gen, 3, 0, 1, 3)
+        grid.addWidget(self.btn_upload, 4, 0, 1, 3)
 
         self.combo_wfs = QtWidgets.QComboBox()
         self.combo_wfs.setMinimumWidth(140)
         self.btn_list = QtWidgets.QPushButton("List 刷新")
         self.btn_list.clicked.connect(self._on_list)
-        grid.addWidget(QtWidgets.QLabel("已上传:"), 3, 0)
-        grid.addWidget(self.combo_wfs, 3, 1)
-        grid.addWidget(self.btn_list, 3, 2)
-        grid.addWidget(self.btn_preview, 4, 0, 1, 2)
-        grid.addWidget(self.btn_trigger, 4, 2)
+        grid.addWidget(QtWidgets.QLabel("已上传:"), 5, 0)
+        grid.addWidget(self.combo_wfs, 5, 1)
+        grid.addWidget(self.btn_list, 5, 2)
+        grid.addWidget(self.btn_preview, 6, 0, 1, 2)
+        grid.addWidget(self.btn_trigger, 6, 2)
         return box
+
+    # ------------------------------------------------------------------
+    # Load Waveform（t111 旧版交互：QFileDialog + importlib + 动态参数）
+    # ------------------------------------------------------------------
+    def _on_load_waveform_clicked(self):
+        import os
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            self._log_action("offscreen：请用 load_waveform_file(path)", ok=False)
+            return
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "Load Waveform", str(waveform_dir()), "波形 py (*.py)")
+        if path:
+            self.load_waveform_file(path)
+
+    def load_waveform_file(self, path: Any) -> bool:
+        import os as _os
+        from pathlib import Path as _Path
+        p = _Path(str(path))
+        name = p.stem
+        if not p.is_file() or p.suffix != ".py":
+            self._log_action(f"无效波形文件: {path}", ok=False)
+            return False
+        unload_waveform_module(name)          # 热更新：清旧代
+        try:
+            self._module = load_waveform_module(name, reload=True)
+        except Exception as exc:
+            self._module = None
+            self._log_action(f"波形加载失败: {exc}", ok=False)
+            return False
+        self.lbl_waveform_name.setText(name)
+        self._rebuild_waveform_params()
+        self._log_action(f"已加载波形 py: {name}", ok=True)
+        return True
+
+    def _rebuild_waveform_params(self):
+        while self.params_lay.count():
+            item = self.params_lay.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        self._param_edits = {}
+        mod = getattr(self, "_module", None)
+        if mod is None:
+            self.params_box.setVisible(False)
+            return
+        self.params_box.setVisible(True)
+        for name, init in zip(module_params(mod), module_initial(mod)):
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(QtWidgets.QLabel(name))
+            edit = QtWidgets.QLineEdit(str(init))
+            row.addWidget(edit, 1)
+            self.params_lay.addLayout(row)
+            self._param_edits[name] = edit
 
     # t90 U-FIX：退出路径组已删（新页即完整页；launcher 块按钮导向本 tab，
     # 不再从新页进入旧直连面板——gui.registry.get_window 零引用）
 
     # ------------------------------------------------------------------
-    # 右：pyqtgraph 预览面板（旧 matplotlib update_waveform_plot 等价物）
+    # 右：matplotlib I/Q/S 三子图预览（t111：旧 plt update_waveform_plot 观感）
     # ------------------------------------------------------------------
 
     def _build_plot_panel(self) -> QtWidgets.QWidget:
         wrap = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(wrap)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.plot = pg.PlotWidget(title="I / Q / S 预览")
-        self.plot.addLegend(offset=(10, 10))
-        self.plot.setLabel("bottom", "Time", units="s")
-        self.plot.setLabel("left", "Amplitude")
-        self.plot.showGrid(x=True, y=True, alpha=0.3)
-        lay.addWidget(self.plot)
+        self.canvas = FigureCanvasQTAgg(Figure(figsize=(5, 5), dpi=100,
+                                               facecolor="black"))
+        self.canvas.setMinimumWidth(320)
+        self.canvas.setMinimumHeight(200)
+        self.ax_i = self.canvas.figure.add_subplot(311)
+        self.ax_q = self.canvas.figure.add_subplot(312, sharex=self.ax_i)
+        self.ax_s = self.canvas.figure.add_subplot(313, sharex=self.ax_i)
+        for ax in (self.ax_i, self.ax_q, self.ax_s):
+            ax.set_facecolor("black")
+            ax.tick_params(colors="white")
+            ax.xaxis.label.set_color("white")
+            ax.yaxis.label.set_color("white")
+            ax.title.set_color("white")
+            for spine in ax.spines.values():
+                spine.set_color("#888")
+            ax.grid(True, alpha=0.3)
+        self.ax_i.set_title("I / Q / S 预览")
+        lay.addWidget(self.canvas)
         return wrap
 
     def _plot(self, time_axis, arrays: Dict[str, Any], source: str = ""):
-        """清画重绘；arrays 每通道一条曲线（I/Q/S 顺序稳定）。"""
+        """清画重绘；I/Q/S 三子图（旧版观感）。"""
         self._last_plot_source = source   # 供冒烟/走查核对数据源（不依赖库内部）
-        self.plot.clear()
-        keys = [k for k in ("I", "Q", "S") if k in arrays] + \
-               [k for k in arrays if k not in ("I", "Q", "S")]
-        colors = {"I": "b", "Q": "r", "S": "k"}
         t = list(time_axis or [])
-        for k in keys:
-            v = arrays[k]
-            try:
-                v = list(v)
-            except TypeError:
-                continue
-            pen = pg.mkPen(colors.get(k, None), width=1.4)
-            self.plot.plot(t, v, pen=pen, name=k)
-        self.plot.setTitle(f"I / Q / S 预览（数据源：{source or '—'}）")
+        axes = (self.ax_i, self.ax_q, self.ax_s)
+        colors = ("#4fc3f7", "#ef5350", "#ffca28")
+        for ax, key, color in zip(axes, ("I", "Q", "S"), colors):
+            ax.clear()
+            ax.set_facecolor("black")
+            ax.tick_params(colors="white")
+            ax.grid(True, alpha=0.3)
+            v = arrays.get(key)
+            if v is not None:
+                try:
+                    v = list(v)
+                except TypeError:
+                    v = None
+            if v:
+                ax.plot(t, v, color=color)
+            ax.set_ylabel(key)
+        self.ax_i.set_title(f"I / Q / S 预览（数据源：{source or '—'}）")
+        self.ax_s.set_xlabel("Time (s)")
+        self.canvas.figure.tight_layout()
+        self.canvas.draw()
 
     # ------------------------------------------------------------------
     # 动作实现（全部经 bridge；记录到 lbl_action + 页面日志）
@@ -286,6 +381,30 @@ class VSGPageUI(DeviceUIBase):
             power = float(self._read_widget_value("power") or 0.0)
         except (ValueError, TypeError):
             freq, power = 1e9, 0.0
+        mod = getattr(self, "_module", None)
+        if mod is not None:
+            # t111：已 Load Waveform → 用波形 py 计算 I/Q/S（power→I, freq→Q, S=hypot）
+            try:
+                args = {n: e.text() for n, e in self._param_edits.items()}
+                fs = 1e9
+                t_max = float(args.get("t_max", 2e-6))
+                ts = [i / fs for i in range(max(16, int(t_max * fs)))]
+                i_vals = compute_waveform(mod, ts, args)
+                q_fn = getattr(mod, "freq_sweep", None)
+                q_vals = ([float(q_fn(t, args)) for t in ts]
+                          if callable(q_fn) else [0.0] * len(ts))
+                s_vals = [math.hypot(i, q) for i, q in zip(i_vals, q_vals)]
+                from bridge.ports import Waveform
+                self._local_waveform = Waveform(
+                    name=self.le_wf_name.text().strip() or "loaded_py",
+                    time_axis=ts, arrays={"I": i_vals, "Q": q_vals, "S": s_vals},
+                    params=args)
+                self._plot(ts, {"I": i_vals, "Q": q_vals, "S": s_vals},
+                           source=f"波形 py: {mod.__name__}")
+                self._log_action(f"已按波形 py {mod.__name__} 生成 I/Q/S", ok=True)
+                return
+            except Exception as exc:
+                self._log_action(f"波形 py 计算失败（回退演示）: {exc}", ok=False)
         self._local_waveform = make_demo_iq_waveform(
             self.le_wf_name.text().strip() or "t76_demo_iq",
             frequency=freq, power=power)

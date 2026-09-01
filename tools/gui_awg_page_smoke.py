@@ -95,10 +95,24 @@ def main() -> int:
     app.processEvents()
     check("D3 toggle_detach → 独立窗口（Window flag）",
           first._detached and bool(first.windowFlags() & QtCore.Qt.Window))
+    check("D3 回嵌按钮启用（detach 后）", first._bar.btn_reattach.isEnabled())
     first.toggle_detach()
     app.processEvents()
     check("D3 再 toggle → 回嵌容器", not first._detached
           and first.parent() is page.container)
+    # D3b t111：按钮回嵌 + closeEvent 回嵌
+    first.toggle_detach()
+    app.processEvents()
+    first._bar.btn_reattach.click()
+    app.processEvents()
+    check("D3b 停回卡片按钮回嵌", not first._detached
+          and first.parent() is page.container)
+    first.toggle_detach()
+    app.processEvents()
+    first.close()
+    app.processEvents()
+    check("D3b closeEvent → 自动回嵌（不销毁）",
+          not first._detached and first.parent() is page.container)
 
     # D4 横排（QHBoxLayout 容器，卡片数 ≥3）
     check("D4 卡片数 = AWG 设备数（≥3）", len(cards) >= 3)
@@ -107,12 +121,24 @@ def main() -> int:
     content = first.findChild(AWGDockContent)
     found = scan_waveforms()
     check("D5 波形注册表含 example_gaussian", "example_gaussian" in found)
-    content.combo_waveform.setCurrentText("example_gaussian")
+    # t111：Load Waveform 按钮 + 波形名 QLabel（非下拉 combo）
+    check("D5 主交互 = Load Waveform 按钮 + 波形名 QLabel",
+          hasattr(content, "btn_load_waveform")
+          and hasattr(content, "lbl_waveform_name")
+          and not hasattr(content, "combo_waveform"))
+    ok_load = content.load_waveform_file(
+        _ROOT / "waveforms" / "awg_waveforms" / "example_gaussian.py")
     app.processEvents()
+    check("D5 Load Waveform 加载成功 + 名显示",
+          ok_load and content.lbl_waveform_name.text() == "example_gaussian")
     params = set(content._param_edits.keys())
     check("D5 参数表随 py 动态（t_max/amplitude/sigma/t_center）",
           {"t_max", "amplitude", "sigma", "t_center"} <= params,
           f"params={sorted(params)}")
+    mpl_lines = sum(len(ax.lines) for ax in content.canvas.figure.axes)
+    check("D5 matplotlib 波形画布存在（黑底）",
+          hasattr(content, "canvas")
+          and content.canvas.figure.get_facecolor()[0] < 0.1)
 
     # D-EMBED t110：真实嵌入 tab（QTabWidget）→ 卡片可见（geometry 非 100x30）
     tabs = QtWidgets.QTabWidget()
@@ -124,18 +150,18 @@ def main() -> int:
     check("D-EMBED 嵌入 tab 后卡片可见（宽>300）",
           geo.width() > 300, f"geo={geo.width()}x{geo.height()}")
 
-    # D6 换 py reload + 重新扫描热更新
-    content.combo_waveform.setCurrentText("(简单默认 sine)")
+    # D6 换 py reload（unload+reload）+ 重载热更新
+    content.load_waveform_file(
+        _ROOT / "waveforms" / "awg_waveforms" / "example_gaussian.py")
     app.processEvents()
+    check("D6 换 py reload 后参数表重建", len(content._param_edits) == 4)
+    content._module = None
+    content._rebuild_params()
     check("D6 默认 sine（无 py）兜底", len(content._param_edits) == 0)
-    content.btn_rescan.click()
-    app.processEvents()
-    check("D6 重新扫描后下拉含波形 py",
-          "example_gaussian" in [content.combo_waveform.itemText(i)
-                                 for i in range(content.combo_waveform.count())])
 
     # D7 上传/触发经 bridge
-    content.combo_waveform.setCurrentText("example_gaussian")
+    content.load_waveform_file(
+        _ROOT / "waveforms" / "awg_waveforms" / "example_gaussian.py")
     app.processEvents()
     content.btn_upload.click()
     app.processEvents()

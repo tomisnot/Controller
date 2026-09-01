@@ -16,18 +16,35 @@ QDockWidget 卡片：
 from __future__ import annotations
 
 import math
+import os
 from typing import Any, Dict, Optional
 
 from PyQt5 import QtCore, QtWidgets
 
-import pyqtgraph as pg
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg  # t111 旧版观感
+from matplotlib.figure import Figure
 
 from gui.param_registry import ParamRegistry
 from gui.base_device_ui import make_scientific
 from gui.waveform_register import (
     scan_waveforms, load_waveform_module, unload_waveform_module,
-    module_params, module_initial, compute_waveform,
+    module_params, module_initial, compute_waveform, waveform_dir,
 )
+
+
+def make_mpl_canvas() -> FigureCanvasQTAgg:
+    """旧版 plt 观感波形画布：黑底 + 网格 + 坐标轴。"""
+    fig = Figure(figsize=(5, 2.6), dpi=100, facecolor="black")
+    ax = fig.add_subplot(111)
+    ax.set_facecolor("black")
+    ax.tick_params(colors="white")
+    ax.xaxis.label.set_color("white")
+    ax.yaxis.label.set_color("white")
+    ax.title.set_color("white")
+    for spine in ax.spines.values():
+        spine.set_color("#888")
+    ax.grid(True, alpha=0.3)
+    return FigureCanvasQTAgg(fig)
 
 
 class AWGCard(QtWidgets.QFrame):
@@ -35,7 +52,9 @@ class AWGCard(QtWidgets.QFrame):
 
     边框 QSS（卡片视觉）+ 自定义标题栏（设备名）+ **双击标题 → 独立窗口**：
       自管理弹出/回嵌——detach（setParent(None)+Window flag+show()）↔ attach
-      （setParent(container)+回插布局+show()），双击来回切换（可拖回等价）。
+      （setParent(container)+回插布局+show()）。
+    回嵌明确化（t111）：标题栏「⤢ 停回卡片」按钮（detach 后启用）+ 双击标题 +
+    **closeEvent → 自动回嵌**（关闭独立窗口即放回卡片，dock 式交互）。
     """
 
     def __init__(self, title: str, content: QtWidgets.QWidget,
@@ -62,30 +81,40 @@ class AWGCard(QtWidgets.QFrame):
             self._attach()
 
     def _detach(self) -> None:
-        """弹为独立顶层窗口（保留内容，可再双击回嵌）。"""
+        """弹为独立顶层窗口（标题栏「停回卡片」按钮启用）。"""
         lay = self._container.layout()
         if lay is not None:
             lay.removeWidget(self)
         self.setParent(None)
         self.setWindowFlags(QtCore.Qt.Window)
         self._detached = True
+        self._bar.set_attached(False)
         self.resize(560, 460)
         self.show()
         self.raise_()
 
     def _attach(self) -> None:
-        """回嵌到横排容器（双击再次切换）。"""
+        """回嵌到横排容器（双击/按钮/关闭均可触发）。"""
         self.setParent(self._container)
         self.setWindowFlags(QtCore.Qt.Widget)
         self._detached = False
+        self._bar.set_attached(True)
         lay = self._container.layout()
         if lay is not None:
             lay.addWidget(self)
         self.show()
 
+    def closeEvent(self, event) -> None:  # noqa: N802
+        """t111：独立窗口关闭 → 回嵌卡片（不放回则事件忽略，保留窗口）。"""
+        if self._detached:
+            self._attach()
+            event.ignore()
+        else:
+            super().closeEvent(event)
+
 
 class _CardTitleBar(QtWidgets.QWidget):
-    """可双击的标题栏（设备名 + 双击弹出提示）。"""
+    """可双击的标题栏（设备名 + 双击弹出/回嵌 + 「⤢ 停回卡片」按钮 t111）。"""
 
     def __init__(self, title: str, card: AWGCard):
         super().__init__()
@@ -93,9 +122,18 @@ class _CardTitleBar(QtWidgets.QWidget):
         lay = QtWidgets.QHBoxLayout(self)
         lay.setContentsMargins(8, 2, 8, 2)
         lbl = QtWidgets.QLabel(f"<b>{title}</b>")
-        lbl.setToolTip("双击标题栏 → 卡片弹为独立窗口（再双击回嵌）")
+        lbl.setToolTip("双击标题栏 → 卡片弹为独立窗口（再双击/按钮/关闭回嵌）")
         lay.addWidget(lbl)
         lay.addStretch(1)
+        self.btn_reattach = QtWidgets.QPushButton("⤢ 停回卡片")
+        self.btn_reattach.setToolTip("把独立窗口放回卡片（也可双击标题或直接关闭窗口）")
+        self.btn_reattach.clicked.connect(self._card._attach)
+        lay.addWidget(self.btn_reattach)
+        self.set_attached(True)
+
+    def set_attached(self, attached: bool) -> None:
+        """回嵌按钮状态：已嵌=禁用（先双击弹出）；已弹=启用（点按回嵌）。"""
+        self.btn_reattach.setEnabled(not attached)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
         if event.button() == QtCore.Qt.LeftButton:
@@ -113,7 +151,6 @@ class AWGDockContent(QtWidgets.QWidget):
         self._param_edits: Dict[str, QtWidgets.QLineEdit] = {}
         self._registry = ParamRegistry()
         self._build_ui()
-        self.rescan_waveforms()
         self._seed_registry_baseline()   # t81 同思路：播种 _last_committed（两阶段 diff 基准）
 
     def _seed_registry_baseline(self) -> None:
@@ -156,15 +193,20 @@ class AWGDockContent(QtWidgets.QWidget):
             highlight=self._row_steady)
         lay.addWidget(steady)
 
-        # ── w2 波形选项 ──
+        # ── w2 波形选项（t111 旧版交互：Load Waveform 按钮 + 波形名 QLabel）──
         wf = QtWidgets.QHBoxLayout()
-        wf.addWidget(QtWidgets.QLabel("波形:"))
-        self.combo_waveform = QtWidgets.QComboBox()
-        self.combo_waveform.currentTextChanged.connect(self._on_waveform_changed)
-        self.btn_rescan = QtWidgets.QPushButton("重新扫描")
-        self.btn_rescan.clicked.connect(self.rescan_waveforms)
-        wf.addWidget(self.combo_waveform, 1)
-        wf.addWidget(self.btn_rescan)
+        self.btn_load_waveform = QtWidgets.QPushButton("Load Waveform:")
+        self.btn_load_waveform.setToolTip(
+            "从 waveforms/awg_waveforms/ 选择波形 py 文件（旧版交互：QFileDialog + importlib）")
+        self.btn_load_waveform.clicked.connect(self._on_load_waveform_clicked)
+        self.lbl_waveform_name = QtWidgets.QLabel("（未加载）")
+        self.lbl_waveform_name.setStyleSheet("color: #3366cc;")
+        self.btn_reload = QtWidgets.QPushButton("重载")
+        self.btn_reload.setToolTip("重载当前波形 py（文件改动热更新）")
+        self.btn_reload.clicked.connect(self.reload_current)
+        wf.addWidget(self.btn_load_waveform)
+        wf.addWidget(self.lbl_waveform_name, 1)
+        wf.addWidget(self.btn_reload)
         lay.addLayout(wf)
 
         # ── w3 波形参数（随所选 py 动态）──
@@ -191,10 +233,10 @@ class AWGDockContent(QtWidgets.QWidget):
         actions.addWidget(self.lbl_status)
         lay.addLayout(actions)
 
-        # ── 波形图预览（pyqtgraph）──
-        self.plot = pg.PlotWidget()
-        self.plot.setMinimumHeight(140)
-        lay.addWidget(self.plot, stretch=1)
+        # ── 波形图预览（matplotlib，旧版 plt 观感：黑底+网格）──
+        self.canvas = make_mpl_canvas()
+        self.canvas.setMinimumHeight(150)
+        lay.addWidget(self.canvas, stretch=1)
 
     def _bridge_set(self, device: str, param: str, value: Any) -> None:
         if self._bridge is not None:
@@ -203,30 +245,48 @@ class AWGDockContent(QtWidgets.QWidget):
     # ------------------------------------------------------------------
     # 波形注册表 / 热更新
     # ------------------------------------------------------------------
-    def rescan_waveforms(self) -> None:
-        found = scan_waveforms()
-        current = self.combo_waveform.currentText()
-        self.combo_waveform.blockSignals(True)
-        self.combo_waveform.clear()
-        self.combo_waveform.addItem("(简单默认 sine)")
-        for name in sorted(found):
-            self.combo_waveform.addItem(name)
-        if current in found:
-            self.combo_waveform.setCurrentText(current)
-        self.combo_waveform.blockSignals(False)
-        self._on_waveform_changed(self.combo_waveform.currentText())
+    # 波形加载（t111 旧版交互：Load Waveform 按钮 + importlib；热更新保留）
+    # ------------------------------------------------------------------
+    def _on_load_waveform_clicked(self) -> None:
+        """旧版交互：QFileDialog 从波形目录选 py → importlib 加载 + 重建参数表。"""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            self.lbl_status.setText("offscreen：请用 load_waveform_file(path)")
+            return
+        from gui.waveform_register import waveform_dir
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "Load Waveform", str(waveform_dir()), "波形 py (*.py)")
+        if path:
+            self.load_waveform_file(path)
 
-    def _on_waveform_changed(self, name: str) -> None:
-        if not name or name.startswith("("):
+    def load_waveform_file(self, path: Any) -> bool:
+        """按文件加载波形 py（unload 旧代 + reload 新代），重建参数表。"""
+        import os as _os
+        from pathlib import Path as _Path
+        p = _Path(str(path))
+        name = p.stem
+        if not p.is_file() or p.suffix != ".py":
+            self.lbl_status.setText(f"无效波形文件: {path}")
+            return False
+        unload_waveform_module(name)          # 热更新：清旧代
+        try:
+            self._module = load_waveform_module(name, reload=True)
+        except Exception as exc:
             self._module = None
-        else:
-            unload_waveform_module(name)          # 热更新：清旧代
-            try:
-                self._module = load_waveform_module(name, reload=True)
-            except Exception as exc:
-                self._module = None
-                self.lbl_status.setText(f"波形加载失败: {exc}")
+            self.lbl_status.setText(f"波形加载失败: {exc}")
+            return False
+        self.lbl_waveform_name.setText(name)
         self._rebuild_params()
+        return True
+
+    def reload_current(self) -> None:
+        """重载当前波形 py（文件改动热更新）。"""
+        mod = self._module
+        if mod is None:
+            self.lbl_status.setText("未加载波形 py")
+            return
+        name = getattr(mod, "__name__", "")
+        self.load_waveform_file(os.path.join(str(waveform_dir()), name + ".py"))
+        self.lbl_status.setText(f"已重载 {name}")
 
     def _rebuild_params(self) -> None:
         while self.params_lay.count():
@@ -274,9 +334,22 @@ class AWGDockContent(QtWidgets.QWidget):
                         arrays={"Amplitude": vals}, params=args)
 
     def _plot_waveform(self, wf: Any) -> None:
+        """matplotlib 画布绘制（旧版 plt 观感）。"""
         try:
-            self.plot.clear()
-            self.plot.plot(wf.time_axis, wf.arrays.get("Amplitude", []))
+            self.canvas.figure.clear()
+            ax = self.canvas.figure.add_subplot(111)
+            ax.set_facecolor("black")
+            ax.tick_params(colors="white")
+            ax.xaxis.label.set_color("white")
+            ax.yaxis.label.set_color("white")
+            ax.title.set_color("white")
+            for spine in ax.spines.values():
+                spine.set_color("#888")
+            ax.grid(True, alpha=0.3)
+            ax.set_xlabel("Time (s)")
+            ax.set_ylabel("Amplitude")
+            ax.plot(wf.time_axis, wf.arrays.get("Amplitude", []), color="#4fc3f7")
+            self.canvas.draw()
         except Exception:
             pass
 

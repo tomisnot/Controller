@@ -205,8 +205,8 @@ def main() -> int:
             ok_type = vp is not None and type(vp).__name__ == "VSGPageUI"
             # 页面已挂进 tab_VSG 布局
             ok_layout = (ok_type and vp.parent() is getattr(ec, "tab_VSG", None))
-            # 核心控件存在（t90 U-FIX：无 btn_open_window——独立页去退出按钮）
-            ok_widgets = (ok_type and hasattr(vp, "plot")
+            # 核心控件存在（t111：matplotlib 画布替代 pyqtgraph plot）
+            ok_widgets = (ok_type and hasattr(vp, "canvas")
                           and hasattr(vp, "btn_gen")
                           and not hasattr(vp, "btn_open_window"))
             print(f"  [t76] VSG 独立页装配 = {ok_type} "
