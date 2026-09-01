@@ -134,12 +134,13 @@ class _CardTitleBar(QtWidgets.QWidget):
 
     def __init__(self, title: str, card: AWGCard):
         super().__init__()
+        self.setAttribute(QtCore.Qt.WA_StyledBackground, True)  # t113: QSS 背景生效(小蓝边可见)
         self._card = card
         self._drag_offset = None
         self._lbl = QtWidgets.QLabel(f"<b>{title}</b>")
         self._lbl.setToolTip("双击标题栏弹出/回嵌；拖动标题条回容器即可放回")
         lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(8, 2, 8, 2)
+        lay.setContentsMargins(10, 3, 10, 3)
         lay.addWidget(self._lbl)
         lay.addStretch(1)
         self.set_attached(True)
@@ -148,14 +149,14 @@ class _CardTitleBar(QtWidgets.QWidget):
     # dock 浮动小蓝边样式切换
     # ------------------------------------------------------------------
     def set_attached(self, attached: bool) -> None:
-        """已嵌=正常标题；已弹=dock 浮动窄蓝条（小蓝边）。"""
+        """已嵌=正常标题；已弹=dock 浮动窄蓝条（小蓝边，t113 蓝条 16→24px 可读）。"""
         if attached:
             self.setFixedHeight(26)
             self.setStyleSheet(
                 "_CardTitleBar { background: #eceff1; border-bottom: 1px solid #bbb; }")
             self._lbl.setStyleSheet("color: #333;")
         else:
-            self.setFixedHeight(16)          # dock 浮动窄条
+            self.setFixedHeight(24)          # dock 浮动条（t113：16 太小标题挤）
             self.setStyleSheet(
                 "_CardTitleBar { background: #1e88e5; border-radius: 2px; }")
             self._lbl.setStyleSheet("color: white;")

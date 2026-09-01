@@ -97,9 +97,10 @@ def main() -> int:
           first._detached and bool(first.windowFlags() & QtCore.Qt.Window))
     check("D3 无「停回卡片」按钮（Qt dock 语义）",
           not hasattr(first._bar, "btn_reattach"))
-    check("D3 detach 后小蓝边样式（窄高 16 + 蓝底）",
-          first._bar.height() == 16
-          and "#1e88e5" in (first._bar.styleSheet() or ""))
+    check("D3 detach 后小蓝边样式（蓝底 24 + WA_StyledBackground t113）",
+          first._bar.height() == 24
+          and "#1e88e5" in (first._bar.styleSheet() or "")
+          and first._bar.testAttribute(QtCore.Qt.WA_StyledBackground))
     first.toggle_detach()
     app.processEvents()
     check("D3 再 toggle → 回嵌容器", not first._detached
