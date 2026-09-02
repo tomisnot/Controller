@@ -1289,17 +1289,33 @@ class ExpControl(QtWidgets.QWidget):
         if _SIM_MODE:
             self.tab_DeviceOverview = self.tab_Instruments   # 复用 Instruments tab 作设备页
             self.initTab_DeviceOverview()
-            # t76 W2: tab_VSG 装配 VSG 独立页（当前为空 tab——老 initTab_VSG 直连面板
-            # 已停用，见 L1278 注释；本页动作全经 bridge，独立窗口退出路径保留）
+            # t76 W2/t116: tab_VSG 装配 VSG 独立页（统一路由 complex_devices("vsg")，
+            # 多 VSG 设备每台一子页；老 initTab_VSG 直连面板已停用 L1278）
             from bridge.core import get_bridge   # 函数域导入：不扰动模块启动序
-            self.vsg_page = VSGPageUI(
-                device_name="VSG_SinolinkSLVS44A",
-                bridge=get_bridge(sim_mode=True),
-                parent=self.tab_VSG,
-            )
-            _vlay = QtWidgets.QVBoxLayout(self.tab_VSG)
-            _vlay.setContentsMargins(0, 0, 0, 0)
-            _vlay.addWidget(self.vsg_page)
+            from bridge.device_discovery import complex_devices
+            _vsg_devices = complex_devices("vsg")
+            self.vsg_pages: Dict[str, VSGPageUI] = {}
+            if _vsg_devices:
+                _vsg_tabs = QtWidgets.QTabWidget()
+                for _vd in _vsg_devices:
+                    _p = VSGPageUI(device_name=_vd, bridge=get_bridge(sim_mode=True),
+                                   parent=self.tab_VSG)
+                    self.vsg_pages[_vd] = _p
+                    _vsg_tabs.addTab(_p, _vd)
+                self.vsg_page = self.vsg_pages.get("VSG_SinolinkSLVS44A",
+                                                   list(self.vsg_pages.values())[0])
+                _vlay = QtWidgets.QVBoxLayout(self.tab_VSG)
+                _vlay.setContentsMargins(0, 0, 0, 0)
+                _vlay.addWidget(_vsg_tabs)
+            else:
+                self.vsg_page = VSGPageUI(
+                    device_name="VSG_SinolinkSLVS44A",
+                    bridge=get_bridge(sim_mode=True),
+                    parent=self.tab_VSG,
+                )
+                _vlay = QtWidgets.QVBoxLayout(self.tab_VSG)
+                _vlay.setContentsMargins(0, 0, 0, 0)
+                _vlay.addWidget(self.vsg_page)
 
             # t88 S4: tab_AWG 装配 AWG 独立页（VSG 同构，sim 分支）——真机零影响
             self.awg_page = AWGPageUI(

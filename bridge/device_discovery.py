@@ -167,3 +167,55 @@ def compare_with_baseline(
                 f"类不一致: {n}: discovery={discovery[n][0].__name__} "
                 f"vs baseline={baseline[n][0].__name__}")
     return diffs
+
+# ---------------------------------------------------------------------------
+# 统一设备路由（t116：简单/复杂/独立三级定档——单一路由源，替代散落的
+# 名字前缀判断 is_launcher_device / awg_card_devices / main 硬编码）
+# ---------------------------------------------------------------------------
+
+def device_kind(name):
+    """设备形态定档（单一事实源）：simple / complex / independent。
+
+    读适配器 DEVICE_META.kind；未登记/未声明 → "simple"（默认模板参数表）。
+    """
+    try:
+        from bridge.core import _AdapterFactory, _prepopulate_factory
+        _prepopulate_factory()      # 幂等：装配顺序无关
+        entry = _AdapterFactory._REGISTRY.get(name)
+        if entry is not None:
+            meta = getattr(entry[0], "DEVICE_META", None) or {}
+            return meta.get("kind", "simple")
+    except Exception:
+        pass
+    try:
+        from devices.independent import is_independent
+        if is_independent(name):
+            return "independent"
+    except Exception:
+        pass
+    return "simple"
+
+
+def device_page(name):
+    """复杂设备归属页：complex → "awg"/"vsg"（VSG_ 前缀判页）；
+    simple → "instruments"（模板）；independent → "independent"。"""
+    kind = device_kind(name)
+    if kind == "independent":
+        return "independent"
+    if kind == "complex":
+        return "vsg" if str(name).startswith("VSG_") else "awg"
+    return "instruments"
+
+
+def complex_devices(page):
+    """某独立页应装配的 complex 设备清单（如 page="awg" → 全部 AWG）。"""
+    try:
+        from bridge.core import _AdapterFactory, _prepopulate_factory
+        _prepopulate_factory()
+        out = []
+        for n in _AdapterFactory._REGISTRY:
+            if device_page(n) == page:
+                out.append(n)
+        return sorted(out)
+    except Exception:
+        return []

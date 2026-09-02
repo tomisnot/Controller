@@ -32,25 +32,9 @@ from gui.widgets.awg_dock_card import AWGCard, AWGDockContent
 
 
 def awg_card_devices() -> List[str]:
-    """registry 中 AWG 系设备（自动列卡）。
-
-    t109 修复：开头确保工厂 registry 已填充——main 装配顺序中 AWGPageUI 创建
-    （L1305）早于 DevicePage 的 bridge.open（L1465），此时 _AdapterFactory._REGISTRY
-    从未 prepopulate（空）→ 0 卡空白。幂等调 _prepopulate_factory()（bridge/core.py
-    L916 已填充即返回）保证无论何时创建都拿到完整设备名。
-    t115：AWG_Vx/Vy/Vz（电极偏置 AWG）+ RamanModAWG 转 AWG 页卡片（device 页不再
-    暴露参数）；AWG_electrodes 是 8 电极矩阵（非波形 AWG）继续排除。
-    """
-    from bridge.core import _AdapterFactory, _prepopulate_factory
-    _prepopulate_factory()   # t109：幂等确保 registry 非空（装配顺序无关）
-    excluded = {"AWG_electrodes"}   # t115：仅电极矩阵排除
-    names = []
-    for n in _AdapterFactory._REGISTRY:
-        if n.startswith("AWG") or n in ("AddressingAWG", "SPMW_AWG", "PDM_AWG",
-                                        "RamanModAWG"):
-            if n not in excluded:
-                names.append(n)
-    return sorted(names)
+    """registry 中 AWG 系设备（t116：统一路由 complex_devices("awg")）。"""
+    from bridge.device_discovery import complex_devices
+    return complex_devices("awg")
 
 
 class AWGPageUI(QtWidgets.QWidget):

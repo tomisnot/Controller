@@ -56,27 +56,9 @@ _SETTINGS_FACTORY = lambda: QtCore.QSettings("Controller", "DevicePage")  # noqa
 
 
 def is_launcher_device(name: str, spec: Any = None) -> bool:
-    """判断设备是否为 AWG/VSG 启动器块（设计 §6，用户蓝图 #7 例外）。
-
-    规则：
-      - VSG_ 前缀（VSG_SinolinkSLVS44A / VSG_RohdeSchwarz_SMM100A / VSG_KSWVSG02）
-      - AWGGenerator（Keysight 主 AWG，独立窗口编辑）
-      - AWG_ 前缀但排除 AWG_electrodes（8 电极矩阵，非波形 AWG，走模板参数表）；
-        AWG_Vx/Vy/Vz（电极偏置 AWG）+ RamanModAWG 是真 AWG → launcher（t115）
-    """
-    if not name:
-        return False
-    if name.startswith("VSG_"):
-        return True
-    if name == "AWGGenerator":
-        return True
-    if name == "RamanModAWG":          # t115：Siglent 真 AWG → launcher
-        return True
-    if name.startswith("AWG_"):
-        if name == "AWG_electrodes":   # t115：仅电极矩阵保留模板
-            return False
-        return True
-    return False
+    """判断设备是否为启动器块（t116：统一路由 device_kind——complex → launcher）。"""
+    from bridge.device_discovery import device_kind
+    return device_kind(name) == "complex"
 
 
 class _TemplateBodyUI(DeviceUIBase):

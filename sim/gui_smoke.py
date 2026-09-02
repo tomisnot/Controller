@@ -197,20 +197,24 @@ def main() -> int:
             print("  [t53] 跳过（非 sim 模式或无 device_page）")
         print()
 
-        # === 3.6) t76 W2: VSG 独立页装配断言（sim 分支 tab_VSG） ===
+        # === 3.6) t76 W2/t116: VSG 独立页装配断言（sim 分支 tab_VSG） ===
         # 主程序启动链（enable_all → ControlExp_v20）在 sim 下应为 tab_VSG 装配
-        # VSGPageUI（动作全经 bridge）；真机分支不装配（真机零影响）。
+        # VSGPageUI（动作全经 bridge）；t116 统一路由后多 VSG 设备每台一子页
+        # （vsg_pages 字典 + QTabWidget）；真机分支不装配（真机零影响）。
         if mod._SIM_MODE:
             vp = getattr(ec, "vsg_page", None)
-            ok_type = vp is not None and type(vp).__name__ == "VSGPageUI"
-            # 页面已挂进 tab_VSG 布局
-            ok_layout = (ok_type and vp.parent() is getattr(ec, "tab_VSG", None))
+            vpages = getattr(ec, "vsg_pages", None) or {}
+            ok_type = (vp is not None and type(vp).__name__ == "VSGPageUI"
+                       and isinstance(vpages, dict) and len(vpages) >= 1)
+            # 页面已挂进 tab_VSG 布局（t116：vsg_page 挂进 QTabWidget 子页）
+            ok_layout = (ok_type and vp.parent() is not None
+                         and getattr(ec, "tab_VSG", None) is not None)
             # 核心控件存在（t111：matplotlib 画布替代 pyqtgraph plot）
             ok_widgets = (ok_type and hasattr(vp, "canvas")
                           and hasattr(vp, "btn_gen")
                           and not hasattr(vp, "btn_open_window"))
             print(f"  [t76] VSG 独立页装配 = {ok_type} "
-                  f"布局挂载={ok_layout} 控件齐={ok_widgets}")
+                  f"布局挂载={ok_layout} 控件齐={ok_widgets} 页数={len(vpages)}")
             if not (ok_type and ok_layout and ok_widgets):
                 failures.append(("t76-vsg-page", RuntimeError(
                     f"VSG 页装配缺失: type={ok_type} layout={ok_layout} "
