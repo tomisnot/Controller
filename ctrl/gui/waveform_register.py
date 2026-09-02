@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 _HERE = Path(__file__).resolve().parent
-_ROOT = _HERE.parent
+# P3: 文件在 ctrl/gui/ → 父+父 = 项目根
+_ROOT = _HERE.parent.parent
 
 WAVEFORM_DIR = _ROOT / "waveforms" / "awg_waveforms"
 

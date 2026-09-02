@@ -37,9 +37,9 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
-# 确保项目根在 sys.path
+# 确保项目根在 sys.path（P3: 文件在 ctrl/bridge/ → 双级回根）
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
