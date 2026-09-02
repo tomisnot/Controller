@@ -106,34 +106,37 @@ def _is_placeholder(v: Any) -> bool:
 # _CMD_TABLE_FACTORIES 读取：优先 import，失败回退正则解析源文件
 # ---------------------------------------------------------------------------
 def load_cmd_table_keys(registry_path: Path) -> Tuple[Optional[Set[str]], str]:
-    """返回 (命令表 key 集合 或 None, 来源说明)。"""
+    """返回 (命令表 key 集合 或 None, 来源说明)。
+
+    t118 S3：命令表知识在 devices/adapters/protocols.py（PROTOCOLS 族表）——
+    与消费方 sim/device_tables.table_for 同源，最可靠。
+    """
     roots = []
     for cand in (registry_path.resolve().parent.parent, PROJECT_ROOT):  # <root>/sim/x.json → 项目根
         if cand not in roots:
             roots.append(cand)
 
-    # 1) import sim.scpi_devices（与消费方 register_all_from_registry 同源，最可靠）
     last_err: Optional[str] = None
     for base in roots:
         s = str(base)
         if s not in sys.path:
             sys.path.insert(0, s)
         try:
-            mod = __import__("sim.scpi_devices", fromlist=["_CMD_TABLE_FACTORIES"])
-            keys = set(getattr(mod, "_CMD_TABLE_FACTORIES", {}).keys())
+            from devices.adapters.protocols import PROTOCOLS
+            keys = set(PROTOCOLS.keys())
             if keys:
-                return keys, f"import sim.scpi_devices (@ {s})"
+                return keys, f"import devices.adapters.protocols.PROTOCOLS (@ {s})"
         except Exception as e:  # noqa: BLE001 — 任何导入失败都降级到正则回退
             last_err = f"{type(e).__name__}: {e}"
 
-    # 2) 回退：正则解析 scpi_devices.py 源码中 _CMD_TABLE_FACTORIES 字面量的 key
+    # 2) 回退：正则解析 protocols.py 源码中 PROTOCOLS 字面量的 key
     for base in roots:
-        src = base / "sim" / "scpi_devices.py"
+        src = base / "devices" / "adapters" / "protocols.py"
         if not src.is_file():
             continue
         try:
             text = src.read_text(encoding="utf-8")
-            m = re.search(r"_CMD_TABLE_FACTORIES[^=]*=\s*\{(.*?)\n\}", text, re.S)
+            m = re.search(r"PROTOCOLS[^=]*=\s*\{(.*?)\n\}", text, re.S)
             if m:
                 keys = set(re.findall(r'''"([A-Za-z0-9_]+)"\s*:''', m.group(1)))
                 if keys:
@@ -144,7 +147,7 @@ def load_cmd_table_keys(registry_path: Path) -> Tuple[Optional[Set[str]], str]:
         except Exception as e:  # noqa: BLE001
             last_err = f"{type(e).__name__}: {e}"
 
-    return None, f"不可用（{last_err or '未找到 scpi_devices.py'}）"
+    return None, f"不可用（{last_err or '未找到 protocols.py'}）"
 
 
 # ---------------------------------------------------------------------------

@@ -150,7 +150,7 @@ def run() -> bool:
 
     # 0. 注册关键设备到 engine（wiring 路由需要）
     # MW adapters use VISA stubs → stubs_pyvisa → wiring → engine.
-    from sim.scpi_devices import siglent_sdg_table, keysight_eom_table, keysight_awg_table, vsg_slvs44a_table
+    from sim.device_tables import siglent_sdg_table, keysight_eom_table, keysight_awg_table, vsg_slvs44a_table
 
     _engine_registrations = {
         "BlueEOM":             (keysight_eom_table(), {}),

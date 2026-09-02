@@ -1,12 +1,12 @@
 """
-wiring — t5 SCPI 引擎接入层
+wiring — t5 SCPI 引擎接入层（t118 S3：路由/注册改从适配器说明书派生）
 
 把 sim/scpi_engine.py（t4）接到 ThreadRunExperiment16_Le_withelectrode.py 的
 真实代码路径上，**不改 ThreadRunExperiment16 一行**。
 
 两条接入路径：
 1. **visa 路径**：stubs_pyvisa.StubInstrument.write/query 在 init 时查询
-   instrument_registry 的 address→name 映射，若匹配则改走
+   DeviceSpec（说明书派生）的 address→name 映射，若匹配则改走
    sim.scpi_engine.Engine.write/query。
 2. **socket 路径**：monkey-patch `socket.create_connection`，把
    192.168.1.X:5025 的连接重定向到本机 ScpiTCPServer。
@@ -15,20 +15,17 @@ wiring — t5 SCPI 引擎接入层
 
 用法（被 sim_bootstrap.enable_wiring 调用）：
     from sim.wiring import Wiring, install, uninstall
-    w = install(registry_path="sim/instrument_registry.json")
-    # ... 测试 ...
-    uninstall()
+    w = install()   # registry_path 参数保留兼容（不再读 JSON）
 
 设计原则：
 - 全部 sim 模式内（SIM_MODE=1 + force=True）
 - 真实 socket 行为零影响（patch 只在 install/uninstall 之间）
-- StubInstrument 不在 registry 中时保持 t1 的 no-op 行为（向后兼容）
+- StubInstrument 不在 spec 中时保持 t1 的 no-op 行为（向后兼容）
 - 进程内 Engine + TCP server 双端点共用同一命令表
 """
 
 from __future__ import annotations
 
-import json
 import os
 import socket
 import sys
@@ -42,7 +39,8 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from sim.scpi_engine import Engine, ScpiTCPServer
-from sim.scpi_devices import register_all_from_registry, register_3d_electrode_devices
+from sim.device_tables import (register_3d_electrode_devices,
+                               register_all_from_registry)
 
 
 # 防止重复 patch
@@ -59,31 +57,26 @@ def get_wiring() -> Optional["Wiring"]:
 
 
 # -----------------------------------------------------------------------------
-# 路由表构建
+# 路由表构建（t118 S3：输入从 registry JSON → DeviceSpec dict）
 # -----------------------------------------------------------------------------
-def _build_address_routes(registry: Dict[str, Any]) -> Dict[str, str]:
+def _build_address_routes(specs: Dict[str, Any]) -> Dict[str, str]:
     """构建 visa address → engine device name 的映射。
 
     支持格式：
       - "GPIB::19"               → "MWCarrier"
       - "GPIB0::10::INSTR"       → "AWG_Vx"
       - "USB0::0x0957::..."      → "AWG_Vy"/"AWG_Vz"/"AWGGenerator"
-      - "TCPIP::192.168.1.27"    → 走 socket 路径（仍可查 name，SCPI 由 socket 端处理）
+      - "TCPIP0::192.168.1.27"   → "VSG_KSWVSG02"（visa 资源名）
+    specs: {name: DeviceSpec}（适配器说明书派生）
     """
     routes: Dict[str, str] = {}
-    for name, info in registry.get("instruments", {}).items():
-        if not isinstance(info, dict):
-            continue  # 跳过注释键（_comment_*）等非设备条目
-        if name in ("NI_DAQ", "Arduino"):
-            continue
-        for addr_key in ("address", "visa_address", "gpib", "addr"):
-            a = info.get(addr_key)
-            if a:
-                routes[str(a)] = name
+    for spec in specs.values():
+        if spec.address:
+            routes[str(spec.address)] = spec.name
     return routes
 
 
-def _build_socket_routes(registry: Dict[str, Any]):
+def _build_socket_routes(specs: Dict[str, Any]):
     """构建 socket 路由（t70 三元身份：不再互相覆盖）。
 
     返回 (routes, devices_by_address)：
@@ -97,6 +90,9 @@ def _build_socket_routes(registry: Dict[str, Any]):
         **每次连接归属**由首行 "DEVICE <name>" 协议区分（ScpiTCPServer
         已支持；rf/rf_extra 后端负责发送）。channel 值仍随 meta 记录，
         供审计与 (ip,port,channel) 三元交叉校验。
+
+    specs: {name: DeviceSpec}（说明书派生；AWG_electrodes.labels 子表
+    与 electrode 说明书一致——单一事实源）。
     """
     routes: Dict[Tuple[str, int], str] = {}
     devices_by_address: Dict[Tuple[str, int], List[str]] = {}
@@ -108,21 +104,17 @@ def _build_socket_routes(registry: Dict[str, Any]):
             names.append(name)
         routes.setdefault(key, name)  # 先注册者为 primary（不再 last-wins 覆盖）
 
-    for name, info in registry.get("instruments", {}).items():
-        if not isinstance(info, dict):
-            continue  # 跳过注释键（_comment_*）等非设备条目
-        ip = info.get("ip")
-        port = info.get("port")
-        if ip and port:
-            _add(str(ip), int(port), name)
-        # 3D 电极：labels 子表里每个 label 一个独立设备
-        labels = info.get("labels")
-        if isinstance(labels, dict):
-            for label, linfo in labels.items():
-                l_ip = linfo.get("ip") if isinstance(linfo, dict) else None
-                l_port = linfo.get("port") if isinstance(linfo, dict) else None
-                if l_port is None:
-                    l_port = info.get("port")
+    for spec in specs.values():
+        if spec.ip and spec.port:
+            _add(str(spec.ip), int(spec.port), spec.name)
+        # 3D 电极：AWG_electrodes.labels 子表里每个 label 一个独立设备
+        if spec.name == "AWG_electrodes":
+            base_port = int(spec.port) if spec.port else 5025
+            for label, linfo in (spec.labels or {}).items():
+                if not isinstance(linfo, dict):
+                    continue
+                l_ip = linfo.get("ip")
+                l_port = linfo.get("port") or base_port
                 if l_ip and l_port:
                     _add(str(l_ip), int(l_port), linfo.get("engine_name", label))
     return routes, devices_by_address
@@ -243,13 +235,15 @@ def install(registry_path: Optional[str] = None,
             waveform_root: Optional[str] = None) -> Wiring:
     """安装 SCPI 引擎接线（visa + socket）。
 
-    - 注册 15 仪器到 Engine（按 t4 规则）
+    - 注册全部 SCPI 仪器到 Engine（t118：从适配器说明书派生）
     - 给每个 socket-route 设备起 ScpiTCPServer（127.0.0.1:OS 分配）
     - monkey-patch socket.create_connection
     - 暴露给 stubs_pyvisa 通过 get_wiring()
 
     **幂等**：若已安装，直接返回现有实例。
     **异常安全**：初始化中途抛异常时，自动调 uninstall() 完整回滚。
+    **registry_path 参数保留兼容签名（旧 JSON 消费方）；路由/注册不再读 JSON**
+    （设备集与连接一律来自适配器说明书 → load_specs）。
 
     返回 Wiring 对象供 t6 / verifier 查命令日志/状态/波形。
     """
@@ -259,13 +253,9 @@ def install(registry_path: Optional[str] = None,
     if _wiring is not None:
         return _wiring
 
-    # 默认注册表路径
-    if registry_path is None:
-        registry_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-    if not os.path.isfile(registry_path):
-        raise FileNotFoundError(f"instrument_registry.json not found: {registry_path}")
-    with open(registry_path, "r", encoding="utf-8") as f:
-        registry = json.load(f)
+    # t118 S3：spec 由适配器说明书派生（registry JSON 已删）
+    from bridge.spec import load_specs
+    specs = load_specs()
 
     # 默认波形根
     if waveform_root is None:
@@ -274,15 +264,15 @@ def install(registry_path: Optional[str] = None,
 
     # B3 fix: 异常安全 — 所有初始化步骤包在 try 内，失败时 uninstall 回滚
     try:
-        # 构造 Engine + 注册 15 仪器
+        # 构造 Engine + 注册 SCPI 仪器（说明书派生）
         engine = Engine(waveform_root=waveform_root)
-        register_all_from_registry(engine, registry)
-        # t22: 3D 电极 labels (V000~V111) 逐个注册进 Engine（labels 不走 register_all_from_registry）
+        register_all_from_registry(engine, specs)
+        # t22: 3D 电极 labels (V000~V111) 逐个注册进 Engine（labels 走说明书表）
         register_3d_electrode_devices(engine)
 
         # 构造 visa 路由表 + socket 路由（t70：primary 映射 + 同址全枚举）
-        visa_routes = _build_address_routes(registry)
-        socket_routes, devices_by_address = _build_socket_routes(registry)
+        visa_routes = _build_address_routes(specs)
+        socket_routes, devices_by_address = _build_socket_routes(specs)
 
         # 给每个 socket-route **地址**起一个 TCP server（同址多逻辑设备共用
         # 唯一 server——TCP 地址无法区分 channel，每次连接归属由首行

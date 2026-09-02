@@ -41,7 +41,8 @@ from sim.scpi_engine import (
     ScpiTCPServer, ScpiTCPClient,
     parse_freq, parse_voltage,
 )
-from sim.scpi_devices import (
+# t118 S3：命令表从适配器说明书派生（sim/device_tables.py 机械构建）
+from sim.device_tables import (
     siglent_sdg_table, keysight_awg_table, dg535_table, keysight_eom_table,
     register_all, register_mw_carrier, register_delay_generators,
     register_awg_voltage, register_eom_devices,
@@ -242,28 +243,30 @@ def test_register_all():
 
 
 # -----------------------------------------------------------------------------
-# 测试 8：register_all_from_registry
+# 测试 8：register_all_from_registry（t118：从适配器说明书派生）
 # -----------------------------------------------------------------------------
 def test_register_all_from_registry():
     print("\n=== test_register_all_from_registry ===")
-    reg_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-    with open(reg_path, "r", encoding="utf-8") as fh:
-        registry = json.load(fh)
     eng = Engine()
-    register_all_from_registry(eng, registry)
+    register_all_from_registry(eng)
     names = eng.names()
     assert "NI_DAQ" not in names, "NI_DAQ 不应注册到 SCPI engine（走 PyDAQmx fake）"
-    assert "Arduino" not in names, "Arduino 不应注册到 SCPI engine（走 DummySerial）"
+    assert "synchroArduino" not in names, "synchroArduino 不应注册（DummySerial）"
+    assert "PulseStreamer" not in names, "PulseStreamer 不应注册（JSON-RPC，非 SCPI）"
     assert "MWCarrier" in names
     assert "DelayGenerator_1" in names
     assert "AWG_Vx" in names
     assert "AWG_electrodes" in names
     assert "BlueEOM" in names
     assert "RamanModAWG" in names
-    # 期望数 = 字典条目数 - 3（NI_DAQ + Arduino + PulseStreamer，均不接 SCPI 引擎）；注释键（非 dict）不计数
-    expected = sum(1 for v in registry["instruments"].values() if isinstance(v, dict)) - 3
+    # 期望数 = spec（说明书派生 33 台）− NI_DAQ − synchroArduino − PulseStreamer
+    from bridge.spec import load_specs
+    specs = load_specs()
+    expected = sum(1 for s in specs.values()
+                   if s.driver not in ("PyDAQmx_fake", "DummySerial", "PulseStreamer")
+                   and s.cmd_table)
     assert len(names) == expected, f"注册数 {len(names)} != 期望 {expected}"
-    print(f"  从 registry 注册 {len(names)} 台 SCPI 设备（剔除 NI_DAQ/Arduino/PulseStreamer + 注释键）")
+    print(f"  说明书派生注册 {len(names)} 台 SCPI 设备（剔除 NI_DAQ/synchroArduino/PulseStreamer）")
     print("  PASS")
 
 
@@ -492,21 +495,10 @@ def test_keysight_awg_voltage():
         assert e["matched"], f"UNMATCHED: {e['cmd']}"
     print(f"  log {len(log)} 条全部 matched=True")
 
-    # 5) register_all_from_registry 路径（A10 mock 加载：模拟从 instrument_registry.json 加载）
-    # 单独验证 cmd_table=keysight_awg + unit=mV 路径下 AWG_Vx 跑得通
-    reg = {
-        "instruments": {
-            "AWG_Vx": {
-                "cmd_table": "keysight_awg",
-                "scpi_family": "KEYSIGHT",
-                "unit": "mV",
-                "address": "GPIB0::10::INSTR",
-                "channel": 1,
-            }
-        }
-    }
+    # 5) register_all_from_registry 路径（t118：说明书派生——cmd_table 天然正确）
+    # 单独验证 cmd_table=keysight_awg 路径下 AWG_Vx 跑得通
     eng2 = Engine()
-    register_all_from_registry(eng2, reg)
+    register_all_from_registry(eng2)
     eng2.write("AWG_Vx", "SOUR1:VOLTage:OFFSet -163 mV")
     s2 = eng2.get_state("AWG_Vx")
     assert s2["offset_mv_ch1"] == -163.0, s2
@@ -725,7 +717,7 @@ def test_parse_freq_unit_suffixes():
     print("  三形式 100MHz/100e6/100000000Hz == 1e8 + GHZ/MHZ/KHZ/UHZ/HZ 全后缀 OK")
 
     # 引擎端到端：siglent FRQ 命令真正写入状态且无 parse_error
-    from sim.scpi_devices import siglent_sdg_table
+    from sim.device_tables import siglent_sdg_table
     eng = Engine()
     eng.register("SDG", siglent_sdg_table(), state={})
     eng.write("SDG", "C1:BSWV FRQ,1420000000Hz")

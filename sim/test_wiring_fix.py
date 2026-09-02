@@ -23,14 +23,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from sim.scpi_engine import Engine
-from sim.scpi_devices import register_all_from_registry
-
-
-def _load_registry():
-    reg_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-    import json
-    with open(reg_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+from sim.device_tables import register_all_from_registry
 
 
 def _orig_create_connection():
@@ -69,7 +62,6 @@ def test_install_idempotent():
 def test_reinstall_cycle():
     print("\n[T2] install→uninstall→reinstall 循环 3 次 ...")
     from sim import wiring
-    registry = _load_registry()
 
     for i in range(3):
         w = wiring.install()
@@ -96,8 +88,9 @@ def test_reinstall_cycle():
 # ── T3: 异常路径回滚 ────────────────────────────────────────────────────────
 
 def test_exception_rollback():
-    print("\n[T3] 异常路径 — 坏 registry_path，patch 不生效 ...")
+    print("\n[T3] 异常路径 — load_specs 抛错 / 注册失败，patch 不生效 ...")
     from sim import wiring
+    import bridge.spec as _spec_mod
 
     # 确保干净状态
     wiring._wiring = None
@@ -106,16 +99,21 @@ def test_exception_rollback():
 
     orig_sock = socket.create_connection  # 记录 install 前的原始函数
 
+    # T3a: load_specs（说明书派生）抛错 → install 应抛且回滚干净
+    _orig_load = _spec_mod.load_specs
+    def _boom(*a, **k):
+        raise RuntimeError("boom-load-specs")
+    _spec_mod.load_specs = _boom
     try:
-        wiring.install(registry_path="/this/path/does/not/exist/bad_registry.json")
-        raise AssertionError("FAIL: install() 应该对坏路径抛 FileNotFoundError")
-    except FileNotFoundError:
-        pass  # 预期抛异常
+        try:
+            wiring.install()
+            raise AssertionError("FAIL: install() 应该对 load_specs 失败抛 RuntimeError")
+        except RuntimeError as e:
+            assert "boom-load-specs" in str(e), f"FAIL: 异常信息不对: {e}"
+    finally:
+        _spec_mod.load_specs = _orig_load
 
-    # patch 不应被安装（patch 发生在 try 块之外，但 _wiring 在 except 中被清零，
-    # 而 patch 是在 _wiring 赋值后才做的；所以 patch 不会发生）
-    # 注意：坏路径在 L244 就抛了，还没到 patch 那一步（走 try 块外的 except 回滚）
-    # 但由于 _PATCH_DONE 为 False，patch 根本没有执行
+    # patch 不应被安装（try 失败 → uninstall 回滚）
     assert wiring._PATCH_DONE is False, "FAIL: 异常后 _PATCH_DONE 仍为 True"
     assert wiring._wiring is None, "FAIL: 异常后 _wiring 非 None"
 

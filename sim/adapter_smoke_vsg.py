@@ -59,7 +59,7 @@ def _main() -> int:
 
     # 确保 VSG 在 engine 中注册（instrument_registry.json v1.2 已有条目，
     # 但若未注册则动态添加）
-    from sim.scpi_devices import vsg_slvs44a_table
+    from sim.device_tables import vsg_slvs44a_table
     if not engine.has(VSG_NAME):
         engine.register(VSG_NAME, vsg_slvs44a_table(), state={"freq_cw_ch1": 0.0})
         print(f"  VSG registered in engine: {VSG_NAME}")

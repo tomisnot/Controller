@@ -166,7 +166,7 @@ def main() -> int:
     # Commands arriving from TrapRF at MovingTweezer's server will be logged
     # under the TrapRF engine (one engine, two device names registered).
     # ---------------------------------------------------------------------------
-    from sim.scpi_devices import siglent_sdg_table
+    from sim.device_tables import siglent_sdg_table
 
     # (engine_device_name, lost_device_name) — register lost into engine
     _SHARED_IP_PAIRS = [

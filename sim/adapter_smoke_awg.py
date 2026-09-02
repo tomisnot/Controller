@@ -55,7 +55,7 @@ def _main() -> int:
     # 因此需要手动注册到 engine。
     # 注意：siglent_sdg_table() 每次调用返回新表（无共享状态问题）。
     # -------------------------------------------------------------------------
-    from sim.scpi_devices import siglent_sdg_table
+    from sim.device_tables import siglent_sdg_table
 
     BLUE_AWG_NAME = "BlueAWG"
     BLUE_AWG_IP = "192.168.1.22"

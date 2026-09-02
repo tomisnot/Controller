@@ -43,7 +43,7 @@ enable_wiring_all(force=True)
 
 from sim.wiring import get_wiring
 from sim.scpi_engine import Engine, ScpiTCPClient
-from sim.scpi_devices import (
+from sim.device_tables import (
     register_all,
     register_all_from_registry,
     keysight_eom_table,
@@ -55,21 +55,13 @@ from sim.scpi_devices import (
 
 from .instr_driver import REPRESENTATIVE_OPS, InstrDriverSpec, CapturePath
 
-# B2 状态断言用：21 设备版独立 engine（register_all 显式注册）
+# B2 状态断言用：注册全部 SCPI 设备的独立 engine（register_all 显式注册）
 # 该 engine 与 wiring 装的 engine 是两个独立实例；driver 只写 wiring engine，
 # 所以 B2 必须**自己也写一次**到 _state_engine（见 _b2）。
-import json
-_REG_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "sim", "instrument_registry.json",
-)
-with open(_REG_PATH, encoding="utf-8") as f:
-    _REGISTRY = json.load(f)
-
-_state_engine = Engine()           # 21 设备版，独立用于 B2 状态断言
+_state_engine = Engine()           # 全量 SCPI 设备版，独立用于 B2 状态断言
 register_all(_state_engine)
 _wiring = get_wiring()
-_eng_from_registry = _wiring.get_engine()  # 14 设备版（wiring 装的）
+_eng_from_registry = _wiring.get_engine()  # wiring 装的（说明书派生全量）
 
 
 def _ensure_state_engine_writes() -> None:

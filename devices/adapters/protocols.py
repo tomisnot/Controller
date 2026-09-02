@@ -106,10 +106,27 @@ def _g(m: Any, g: str) -> Any:
         return ""
 
 
+def _as_groups(m: Any) -> Dict[str, Any]:
+    """把 re.Match 归一为 dict（named groups → 值；未参与组 = None）。
+
+    t118 S3：dict 风格解析器/回包器（m.get）与引擎 re.Match 的双向兼容。
+    """
+    if isinstance(m, dict):
+        return m
+    if m is None:
+        return {}
+    try:
+        return m.groupdict()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def get_parser(name: Optional[str]) -> Optional[Callable[[Any], Any]]:
     """解析 "name[:group]" → callable[m] → 值（None = 名字未知/空）。
 
-    返回的 callable 接受 re.Match 或 dict（组名为 str）。"""
+    返回的 callable 接受 re.Match 或 dict（组名为 str）；re.Match 先归一为
+    dict（named groups）——dict 风格解析器（m.get）与 Match 风格通用。
+    """
     if not name:
         return None
     if ":" in name:
@@ -118,7 +135,7 @@ def get_parser(name: Optional[str]) -> Optional[Callable[[Any], Any]]:
         pname, group = name, "val"
 
     def _wrap(m: Any) -> Any:
-        return _PARSERS[pname](m, group)
+        return _PARSERS[pname](_as_groups(m), group)
     return _wrap if pname in _PARSERS else None
 
 
@@ -304,7 +321,8 @@ def _fmt_key(tpl: str, m: Any) -> str:
     if not groups:
         return tpl
     try:
-        return tpl.format(**{g: str(m.get(g, "")) for g in groups})
+        gd = _as_groups(m)
+        return tpl.format(**{g: str(gd.get(g, "")) for g in groups})
     except Exception:  # noqa: BLE001 — 格式异常时退回原模板
         return tpl
 
