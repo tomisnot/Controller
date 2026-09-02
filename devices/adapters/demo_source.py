@@ -8,15 +8,14 @@ frequency 与 power 均标 timing=True（时序声明驱动自动接入）。
 
 接入链路（与现有 RF 族完全同构，见 docs/device_onboarding.md）：
   1. SetpointPort 子类 + 设备说明书单表（_PARAMS）+ 连接信息（DEVICE_META）
-     + 登记名（DEVICE_NAMES）→ bridge/device_discovery.py 扫描即登记；
-  2. sim/instrument_registry.json 加条目（cmd_table="demo_source"）
-     → sim/scpi_devices.py demo_source_table 模拟命令协议；
-  3. bridge/limb_map.py 加等价基线条目（validate_registry S5 发现==基线）；
-  4. GUI 模板参数表（gui/base_device_ui.py）按 _PARAMS 自动生成两阶段提交表单；
-  5. 时序接入（experiment/timing_config.py）经 timing=True 自动识别
+     + 登记名（DEVICE_NAMES）+ 协议声明（CMD_TABLE/COMMAND_PATTERNS）
+     → bridge/device_discovery.py 扫描即全量接入（t118：spec/引擎/wiring/GUI/
+       时序全部从说明书派生，无 registry/limb_map/命令表登记）；
+  2. GUI 模板参数表（gui/base_device_ui.py）按 _PARAMS 自动生成两阶段提交表单；
+  3. 时序接入（experiment/timing_config.py）经 timing=True 自动识别
      "DemoSource:frequency" 直接名（免 _PARAM_MAP / if-elif 手写）。
 
-命令协议（sim/scpi_devices.py demo_source_table）：
+命令协议（devices/adapters/protocols.py PROTOCOLS["demo_source"]）：
     FREQ <Hz>   → 设定频率（state: freq_hz）
     POW <dBm>   → 设定功率（state: pow_dbm）
     *IDN?       → 身份查询
@@ -252,7 +251,7 @@ class DemoSourceAdapter(SetpointPort):
     kind=simple → 统一路由进 Instruments 页模板参数表（device_page="instruments"）。
 
     与 RF 族一致：
-      - 地址经 registry（instrument_registry.json）兜底，构造参数可覆盖；
+      - 地址经说明书（DEVICE_META.connection）兜底，构造参数可覆盖；
       - set() 自动开连接；get() 读本地缓存（引擎未建模回读路径时通用做法）；
       - socket.create_connection 走 sim wiring 重定向（sim）或真机直连（hardware）。
     """

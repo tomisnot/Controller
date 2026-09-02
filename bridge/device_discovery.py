@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-bridge/device_discovery.py — 设备说明书驱动发现与装配清单（t69 P1a）
+bridge/device_discovery.py — 设备说明书驱动发现与装配清单（t69 P1a / t118）
 
-替代 limb_map.py 人工登记：扫描 devices/adapters/*.py 的适配器类，
-读类内说明书（DEVICE_META.name / DEVICE_NAME / DEVICE_NAMES / device_name
-类属性 + DEVICE_META.connection + _PARAMS）→ 生成装配清单
-{登记名: (AdapterClass, 构造特异 kwargs)}，交由 _AdapterFactory 注册。
+扫描 devices/adapters/*.py 的适配器类（说明书 = 唯一事实源；limb_map /
+instrument_registry.json 已删），读类内说明书（DEVICE_META.name / DEVICE_NAME /
+DEVICE_NAMES / device_name 类属性 + DEVICE_META.connection + _PARAMS +
+CMD_TABLE）→ 生成装配清单 {登记名: (AdapterClass, 构造特异 kwargs)}，
+交由 _AdapterFactory 注册；DeviceSpec / sim 引擎 / wiring 全部据此派生。
 
 名字来源解析顺序（类级）：
   1. DEVICE_NAMES（多实例类，如 BlueAWGAdapter → AWGGenerator/AWG_BlueAOM）
@@ -13,20 +14,25 @@ bridge/device_discovery.py — 设备说明书驱动发现与装配清单（t69 
   3. DEVICE_NAME（eom/rf/rf_extra 类属性）
   4. device_name（mw 类属性，小写约定）
   5. 电极 labels 协调：类构造接受 device_name 且无声明名（ElectrodeAdapter）
-     → registry AWG_electrodes.labels / _DEFAULT_LABELS 的 8 名 V000-V111
+     → electrode 说明书 _DEFAULT_LABELS 的 8 名 V000-V111
 
-kwargs 语义（与 limb_map 等价）：
+连接解析（t118 S2，connection_of）：
+  - DEVICE_META.connections 存在 → 按登记名查（未列名 = 无连接）
+  - 否则 DEVICE_META.connection（显式 None = 无连接声明）
+  - 有连接声明的登记名 = registry 等价设备（spec/引擎/wiring 派生）；
+    无连接声明 = registry 外设备（AWG 页卡片 / 电极 labels 等，仅装配表）
+
+kwargs 语义：
   - device_name：构造接受时传（electrode/awg/mw）
   - channel：DEVICE_META.connection.channel 非空时传（rf/rf_extra）
-    对 registry 设备 _build_kwargs 会用 spec.channel 覆盖（现状即如此）；
-    对 registry 外设备由类 DEFAULT_CHANNEL 兜底（与 limb_map 显式值一致）。
+    对 spec 设备 _build_kwargs 会用 spec.channel 覆盖（现状即如此）；
+    对 registry 外设备由类 DEFAULT_CHANNEL 兜底。
 
-等价门禁：validate_registry S5 断言 发现结果键集/类映射 == LIMB_ADAPTERS；
-kwargs 的行为等价由 G1b 适配器冒烟（C4A-C4E2）运行时把关。
+行为门禁：validate_registry "发现自洽" + G1b 适配器冒烟（C4A-C4E2）运行时把关。
 
-新增设备自动识别（docs/device_discovery.md）：
-  在 devices/adapters/<family>.py 定义 DevicePort 子类 + DEVICE_META/
-  DEVICE_NAMES + _PARAMS → 扫描即登记，无需改 limb_map/registry。
+新增设备自动识别（docs/device_onboarding.md）：
+  在 devices/adapters/<family>.py 定义 DevicePort 子类 + DEVICE_META +
+  DEVICE_NAMES + _PARAMS + COMMAND_PATTERNS → 扫描即全量接入，零登记。
 """
 
 from __future__ import annotations
@@ -185,27 +191,6 @@ def discover_device_registrations(
             regs[name] = (cls, kwargs)
     return regs
 
-
-def compare_with_baseline(
-    discovery: Dict[str, Tuple[type, Dict[str, Any]]],
-    baseline: Dict[str, Tuple[type, Dict[str, Any]]],
-) -> List[str]:
-    """发现结果 vs 装配基线（limb_map）差异清单（空列表 = 等价）。
-
-    比较键集 + 类映射（kwargs 的行为等价由 G1b 适配器冒烟运行时把关）。
-    """
-    diffs: List[str] = []
-    d_names, b_names = set(discovery), set(baseline)
-    for n in sorted(b_names - d_names):
-        diffs.append(f"缺失登记: {n}")
-    for n in sorted(d_names - b_names):
-        diffs.append(f"多余登记: {n}")
-    for n in sorted(b_names & d_names):
-        if discovery[n][0] is not baseline[n][0]:
-            diffs.append(
-                f"类不一致: {n}: discovery={discovery[n][0].__name__} "
-                f"vs baseline={baseline[n][0].__name__}")
-    return diffs
 
 # ---------------------------------------------------------------------------
 # 统一设备路由（t116：简单/复杂/独立三级定档——单一路由源，替代散落的
