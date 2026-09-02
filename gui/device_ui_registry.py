@@ -2,7 +2,7 @@
 """
 gui/device_ui_registry.py — 设备页统一块表（P2a，t49）
 
-管理设备页内"内置设备块"（registry 32 台自动建块）与"用户热加载设备块"
+管理设备页内"内置设备块"（registry 设备自动建块）与"用户热加载设备块"
 （加号载入 py）的统一登记；每块记录 (key, block_widget, body_ui,
 module_name, file_path, spec, builtin)。
 
@@ -28,7 +28,7 @@ class LimbEntry:
     module_name: str = ""       # 动态模块名（"" = 内置）；供 loader.unload 清理
     file_path: str = ""         # 用户 py 文件路径（内置为空）
     spec: Any = None            # DeviceSpec（内置有，用户可能无）
-    builtin: bool = True        # True=内置（registry 32 台）；False=用户热加载
+    builtin: bool = True        # True=内置（registry 设备）；False=用户热加载
 
 
 class DeviceUIRegistry:

@@ -2,8 +2,9 @@
 """
 tools/gui_block_grid_smoke.py — 设备页组装 sim 集成验证（t48）
 
-在 sim 模式（stub wiring + get_bridge）下渲染 32 台设备页，断言：
-  1. 32 块全部生成（registry 顺序）
+在 sim 模式（stub wiring + get_bridge）下渲染设备页，断言（块数动态对比
+registry，不硬编码——新增设备无需改这里）：
+  1. 全部块生成（registry 顺序）
   2. 首次装配全部折叠（N1 批量例外），折叠后 header 高度一致（行内对齐基础）
   3. 指示灯状态由 bridge.status() 缓存驱动（无异常；connected/failed/unknown 均在合法集合）
   4. 展开渲染参数表不崩（connected 块可展开，body 参数行 > 0）
@@ -75,20 +76,20 @@ def main() -> int:
         pass  # sim 下部分设备 open 失败可接受（stub 兜底）
 
     specs = load_specs()
-    check("registry 设备数 = 33", len(specs) == 33)
+    check("registry 设备数 > 0", len(specs) > 0)
 
     page = DevicePage(bridge=bridge, specs=specs, refresh_ms=2000)
 
-    # ── 1. 33 块生成（registry 顺序） ──
+    # ── 1. 全部块生成（registry 顺序，块数动态对比不硬编码） ──
     n_blocks = len(page._blocks)
-    check("设备块生成 = 33", n_blocks == 33)
+    check("设备块生成 == registry 设备数", n_blocks == len(specs))
     order_ok = list(page._blocks.keys()) == list(specs.keys())
     check("块顺序 = registry 顺序", order_ok)
 
     # ── 2. 首次装配全部折叠（N1）+ header 高度一致 ──
     check("首次装配全部折叠（N1）", all(b.is_collapsed() for _k, b in page._ordered))
     header_heights = {b._header.height() for _k, b in page._ordered}
-    check("header 高度一致（≥32 块同高）", len(header_heights) == 1 and header_heights.pop() >= 28)
+    check("header 高度一致（全部块同高）", len(header_heights) == 1 and header_heights.pop() >= 28)
 
     # ── 3. 指示灯状态合法（bridge.status() 缓存驱动，无异常） ──
     states = bridge.status()
@@ -149,7 +150,7 @@ def main() -> int:
     page.collapse_all()
     page.relayout()
     grid_count = page._grid.count()
-    check("网格重排后块数 = 33+independent", grid_count == 33 + len(page._independent_blocks))
+    check("网格重排后块数 == registry+independent", grid_count == len(specs) + len(page._independent_blocks))
     check("折叠后 body 隐藏", all(not b.content_widget.isVisible() for _k, b in page._ordered))
 
     # ── 7. 热加载全流程（P2a）：载入 → 建块 → 替换 → 删除卸载 ──
@@ -160,12 +161,13 @@ def main() -> int:
     with open(demo_py, "w", encoding="utf-8") as f:
         f.write(TEMP_UI_SRC)
 
-    # 7a. 载入 → 建块 → 插网格（网格总数 = registry 33 + independent 3）
+    # 7a. 载入 → 建块 → 插网格（网格总数 = registry + independent）
     _ind_n = len(page._independent_blocks)
     ok_install = page.install_ui_file(demo_py, "DemoDeviceUI")
     check("热加载安装成功", ok_install)
     check("热加载块已注册", "DemoDevice" in page._registry)
-    check("热加载块网格插入（34+independent 块）", page._grid.count() == 34 + _ind_n)
+    check("热加载块网格插入（registry+1+independent 块）",
+          page._grid.count() == len(specs) + 1 + _ind_n)
     body0 = page.body("DemoDevice")
     check("热加载 body 为自定义 UI 类",
           body0 is not None and body0.__class__.__name__ == "DemoDeviceUI")
@@ -177,7 +179,8 @@ def main() -> int:
     check("替换安装成功", ok_again)
     check("替换后仅 1 个 DemoDevice 块",
           len([k for k in page._registry.keys() if k == "DemoDevice"]) == 1)
-    check("替换后网格仍 34+independent 块", page._grid.count() == 34 + _ind_n)
+    check("替换后网格仍 registry+1+independent 块",
+          page._grid.count() == len(specs) + 1 + _ind_n)
     body1 = page.body("DemoDevice")
     check("替换后 body 为新实例", body1 is not body0)
     check("替换后新模块仍在 sys.modules", mod_name0 in sys.modules)
@@ -190,7 +193,8 @@ def main() -> int:
     # 7d. 删除 → 卸载 → sys.modules 无残留
     check("删除卸载成功", page._remove_block("DemoDevice", confirm=False) is True)
     check("删除后块表移除", "DemoDevice" not in page._registry)
-    check("删除后网格回 33+independent", page._grid.count() == 33 + _ind_n)
+    check("删除后网格回 registry+independent 块",
+          page._grid.count() == len(specs) + _ind_n)
     check("删除后 sys.modules 无残留", mod_name0 not in sys.modules)
 
     # 清理临时目录

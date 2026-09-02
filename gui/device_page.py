@@ -11,7 +11,7 @@ gui/device_page.py — 多列设备页容器（P1 集成 t48 + P2a 热加载接�
     → body.disconnect_signals/deleteLater → 块表移除 → loader.unload（sys.modules 清理）
     → 网格重排
     同设备再加载同 py → 替换（先卸载旧块与旧模块，再装新）
-- 统一块表：内置（registry 32 台）+ 用户热加载设备，每块记录
+- 统一块表：内置（registry 设备）+ 用户热加载设备，每块记录
   (key, module_name, block_widget, body_ui) —— gui/device_ui_registry.py
 
 信号：
@@ -68,7 +68,7 @@ class _TemplateBodyUI(DeviceUIBase):
 
 
 class DevicePage(QtWidgets.QWidget):
-    """多列设备页容器（内置 32 台 + 用户热加载设备）。"""
+    """多列设备页容器（registry 设备 + 用户热加载设备）。"""
 
     actionRequested = QtCore.pyqtSignal(str, str)
     promptReconnect = QtCore.pyqtSignal(str)
@@ -209,7 +209,7 @@ class DevicePage(QtWidgets.QWidget):
     # 填充（N1：首次装配 bulk 模式保持折叠）
     # ------------------------------------------------------------------
     def _fill(self) -> None:
-        """按 registry 顺序创建 32 块并装配（首次装配保持折叠——N1）。"""
+        """按 registry 顺序创建全部块并装配（首次装配保持折叠——N1）。"""
         for name in self._specs.keys():
             if name in self._registry:
                 continue
@@ -1004,7 +1004,9 @@ def _self_test() -> int:
     page = DevicePage(bridge=bridge)
     n = len(page._registry)
     print(f"设备块数量: {n}")
-    assert n == 33, f"应为 33 块（t117 新增 DemoSource），实际 {n}"
+    # 动态对比 registry 设备数（不硬编码——新增设备不再需要同步改这里）
+    from bridge.spec import load_specs
+    assert n == len(load_specs(sim_mode=True)), "设备块数应等于 registry 设备数"
     assert all(b.is_collapsed() for _k, b in page._ordered), "首次装配应全部折叠（N1）"
     print("=== DevicePage offscreen 自测通过 ===")
     return 0
