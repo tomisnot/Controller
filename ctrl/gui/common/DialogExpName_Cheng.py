@@ -12,7 +12,7 @@ import time
 
 # R8 P1.2: 网络盘根从 gui.config 读取（环境变量 GUI_NETWORK_STORAGE_ROOT 可覆盖）
 try:
-    from gui.config import NETWORK_STORAGE_ROOT as _NET_ROOT
+    from ctrl.gui.config import NETWORK_STORAGE_ROOT as _NET_ROOT
 except Exception:  # pragma: no cover  兜底：保留 S:/
     _NET_ROOT = "S:/"
 

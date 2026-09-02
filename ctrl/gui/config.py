@@ -9,11 +9,11 @@ gui.config — GUI 模块统一配置（方向 B / t33 重构）
 - 设备级 mode（real/fake）支持。
 
 典型用法（向后兼容）：
-    from gui.config import WINDOWSCHLAG_IP, DIR_INFO_EXCHANGE, NETWORK_STORAGE_ROOT
+    from ctrl.gui.config import WINDOWSCHLAG_IP, DIR_INFO_EXCHANGE, NETWORK_STORAGE_ROOT
     # 仍然工作（指向 Config 单例属性）
 
 典型用法（推荐，t33 新增）：
-    from gui.config import cfg
+    from ctrl.gui.config import cfg
     cfg.path('dir_info_exchange')       # -> str
     cfg.device_mode('BlueEOM')          # -> 'fake'
     # device_address() 保留但仅作参考（地址已移至 registry，详见 docs/config_single_source.md）
@@ -60,7 +60,7 @@ class Config:
         # 找 config.json：从 gui/config.py 向上 2 级到达 Controller/ 根
         # gui/config.py -> gui/ -> Controller/
         ab = op.dirname(op.abspath(__file__))  # gui/
-        root = op.dirname(ab)                  # Controller/
+        root = op.dirname(op.dirname(ab))          # Controller/
         cfg_path = op.join(root, "config.json")
 
         if op.isfile(cfg_path):

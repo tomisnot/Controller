@@ -14,9 +14,9 @@ gui.widgets — 设备页肢体块基础组件包（P1 实施，t45）
 
 from __future__ import annotations
 
-from gui.widgets.block_widget import BlockWidget
-from gui.widgets.context_button import ContextButton
-from gui.widgets.status_light import IndicatorButton, StatusLight
+from ctrl.gui.widgets.block_widget import BlockWidget
+from ctrl.gui.widgets.context_button import ContextButton
+from ctrl.gui.widgets.status_light import IndicatorButton, StatusLight
 
 __all__ = [
     "BlockWidget",

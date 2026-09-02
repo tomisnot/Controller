@@ -85,7 +85,7 @@ def load_snapshot(path: Path
 def _convert_legacy_text(text: str) -> Tuple[Dict[str, Dict[str, Any]], List[str]]:
     """旧格式文本 → v2。逐行解析：支持 "name<TAB>value"（save_dict）与
     "name, value" / JSON 行（paramInstru 2D 数组）。经 _PARAM_MAP 转 (device,param)。"""
-    from bridge._migrate import _PARAM_MAP, _convert
+    from ctrl.bridge._migrate import _PARAM_MAP, _convert
 
     rows: List[Tuple[str, Any]] = []
     for line in text.splitlines():
@@ -135,7 +135,7 @@ def save_legacy_paraminstru_to_v2(legacy_rows: List[Tuple[str, Any]],
 def convert_legacy_rows(rows: List[Tuple[str, Any]]
                         ) -> Tuple[Dict[str, Dict[str, Any]], List[str]]:
     """旧 paramInstru 行 → v2 devices（供程序化迁移/测试）。"""
-    from bridge._migrate import _PARAM_MAP, _convert
+    from ctrl.bridge._migrate import _PARAM_MAP, _convert
 
     devices: Dict[str, Dict[str, Any]] = {}
     unrecognized: List[str] = []

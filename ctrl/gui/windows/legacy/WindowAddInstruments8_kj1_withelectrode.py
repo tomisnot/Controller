@@ -8,7 +8,7 @@ Created on  20250827
 from PyQt5 import QtWidgets, QtCore
 
 # R31 G2: 继承 BaseWindow
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 
 
 class AddInstrumentsWindow(BaseWindow):

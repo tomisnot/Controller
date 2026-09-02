@@ -29,7 +29,7 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -323,13 +323,13 @@ class DeviceUIBase(QtWidgets.QWidget):
 
     def save_parameters(self, path: Any = None) -> Path:
         """保存本设备参数快照文件（默认 params/device_snapshots/<device>.json）。"""
-        from gui.param_persistence import save_snapshot, default_snapshot_dir
+        from ctrl.gui.param_persistence import save_snapshot, default_snapshot_dir
         path = path or (default_snapshot_dir() / f"{self._device_name}.json")
         return save_snapshot(self.save_snapshot(), path)
 
     def load_parameters(self, path: Any) -> List[str]:
         """从快照文件载入本设备参数（display 通道）。返回未识别参数名。"""
-        from gui.param_persistence import load_snapshot
+        from ctrl.gui.param_persistence import load_snapshot
         devices, _unused = load_snapshot(path)
         return self.load_snapshot(devices)
 
@@ -471,7 +471,7 @@ class DeviceUIBase(QtWidgets.QWidget):
         行底色 = 两阶段提交状态：黄=已编辑未提交 / 绿=已提交 / 红=提交失败。
         回车或失焦提交（lineedit/scientific）、checkbox/combobox 变更即提交。
         """
-        from gui.param_registry import ParamRegistry
+        from ctrl.gui.param_registry import ParamRegistry
         self._registry = ParamRegistry()
 
         panel = QtWidgets.QWidget()
@@ -606,7 +606,7 @@ class DeviceUIBase(QtWidgets.QWidget):
     def _get_bridge():
         """经 get_bridge() 单例取 bridge（sim 模式默认）。"""
         try:
-            from bridge.core import get_bridge
+            from ctrl.bridge.core import get_bridge
             return get_bridge()
         except Exception:
             return None
@@ -625,13 +625,13 @@ def _self_test() -> int:
 
     # 先启用 sim wiring（stub 注入），再取 bridge——与 adapter_smoke_eom.py 同款
     try:
-        from sim import sim_bootstrap
+        from ctrl.sim import sim_bootstrap
         sim_bootstrap.enable_wiring_all(force=True)
     except Exception as exc:
         print(f"[self-test] sim_bootstrap 启用失败: {exc}")
 
-    from bridge.core import get_bridge
-    from bridge.spec import get_spec
+    from ctrl.bridge.core import get_bridge
+    from ctrl.bridge.spec import get_spec
 
     bridge = get_bridge(sim_mode=True)
     try:
@@ -717,7 +717,7 @@ def _self_test() -> int:
         def build_entire_widget(self):
             w = QtWidgets.QWidget()
             lay = QtWidgets.QVBoxLayout(w)
-            from gui.param_registry import ParamRegistry
+            from ctrl.gui.param_registry import ParamRegistry
             self._registry = ParamRegistry()
             self._row_holder = QtWidgets.QWidget()
             self._freq_edit = make_scientific(0.0)
@@ -753,7 +753,7 @@ def _self_test() -> int:
     results.append("控件工厂（scientific/combobox/checkbox/spinbox）通过")
 
     # ── 测试 4b（t80 加固）：combobox enum 播种值大小写归一（setCurrentText 落空防御）──
-    from gui.param_registry import ParamRegistry as _PR
+    from ctrl.gui.param_registry import ParamRegistry as _PR
     _cb = make_combobox(["ON", "OFF"], current="OFF")
     _PR._set_combobox_value(_cb, "on")          # 小写播种 → 大小写不敏感命中
     assert _cb.currentText() == "ON", f"enum 小写播种应命中: {_cb.currentText()!r}"

@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from PyQt5 import QtCore, QtWidgets
 
-from gui.waveform_register import (
+from ctrl.gui.waveform_register import (
     scan_waveforms, load_waveform_module, unload_waveform_module,
     module_params, module_initial, compute_waveform,
 )
@@ -168,7 +168,7 @@ class AWGWaveformCard(QtWidgets.QWidget):
 
     def _make_waveform(self) -> Any:
         """按当前参数生成波形对象（py compute 或默认 sine）。"""
-        from bridge.ports import Waveform
+        from ctrl.bridge.ports import Waveform
         args = self._param_values()
         mod = self._module
         fs = 1e9

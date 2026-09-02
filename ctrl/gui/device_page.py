@@ -32,19 +32,19 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import json
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from gui.base_device_ui import DeviceUIBase
-from gui.device_ui_registry import DeviceUIRegistry, LimbEntry
-from gui.loader import DynamicModuleLoader, LoadResult
-from gui.widgets.block_widget import BlockWidget
-from gui.widgets.context_button import ContextButton
-from gui.widgets.launcher_ui import LauncherUI
-from gui.widgets.independent_ui import IndependentUI   # t89 S3
+from ctrl.gui.base_device_ui import DeviceUIBase
+from ctrl.gui.device_ui_registry import DeviceUIRegistry, LimbEntry
+from ctrl.gui.loader import DynamicModuleLoader, LoadResult
+from ctrl.gui.widgets.block_widget import BlockWidget
+from ctrl.gui.widgets.context_button import ContextButton
+from ctrl.gui.widgets.launcher_ui import LauncherUI
+from ctrl.gui.widgets.independent_ui import IndependentUI   # t89 S3
 
 # 块最小宽度（t63：用户终值 = 80px，紧凑网格；列计算用）与列数上限封顶用
 BLOCK_MIN_WIDTH = 80
@@ -57,7 +57,7 @@ _SETTINGS_FACTORY = lambda: QtCore.QSettings("Controller", "DevicePage")  # noqa
 
 def is_launcher_device(name: str, spec: Any = None) -> bool:
     """判断设备是否为启动器块（t116：统一路由 device_kind——complex → launcher）。"""
-    from bridge.device_discovery import device_kind
+    from ctrl.bridge.device_discovery import device_kind
     return device_kind(name) == "complex"
 
 
@@ -99,10 +99,10 @@ class DevicePage(QtWidgets.QWidget):
 
         # 懒初始化 bridge / specs（sim 默认）
         if self._bridge is None:
-            from bridge.core import get_bridge
+            from ctrl.bridge.core import get_bridge
             self._bridge = get_bridge(sim_mode=True)
         if self._specs is None:
-            from bridge.spec import load_specs
+            from ctrl.bridge.spec import load_specs
             self._specs = load_specs()
 
         # 统一块表（内置 + 用户热加载）
@@ -230,7 +230,7 @@ class DevicePage(QtWidgets.QWidget):
             block.set_bulk_mode(False)
 
         # t89 S3：independent 型设备入口块（外部程序，不进 registry/bridge）
-        from devices.independent import INDEPENDENT_DEVICES
+        from ctrl.devices.independent import INDEPENDENT_DEVICES
         for name in INDEPENDENT_DEVICES:
             block = BlockWidget(name)
             ui = IndependentUI(name, bridge=self._bridge)
@@ -409,7 +409,7 @@ class DevicePage(QtWidgets.QWidget):
         if self._experiment_running():
             self._show_error("实验运行中，禁止重新加载设备包（请先停止实验）")
             return False
-        from bridge.device_hotload import reload_adapter_package
+        from ctrl.bridge.device_hotload import reload_adapter_package
         res = reload_adapter_package(file_path, bridge=self._bridge)
         if not res.ok:
             self._show_error(f"设备包重载失败（已保持旧代）：{res.detail}")
@@ -458,7 +458,7 @@ class DevicePage(QtWidgets.QWidget):
         'retry'      → unknown 态重试 ≈ 重连（UI 重载由 P2 加号流程承担）
         """
         # t89 S3：independent 型设备无 bridge 适配器——断连/重连/删除无意义，护栏忽略
-        from devices.independent import is_independent
+        from ctrl.devices.independent import is_independent
         if is_independent(key):
             print(f"[DevicePage][S3] independent 设备 {key} 不支持断连/重连/删除")
             return
@@ -536,7 +536,7 @@ class DevicePage(QtWidgets.QWidget):
         if spec is None:
             return False, f"重装配 {key}: 无 DeviceSpec"
         try:
-            from bridge.core import _AdapterFactory
+            from ctrl.bridge.core import _AdapterFactory
             entry = _AdapterFactory._REGISTRY.get(spec.engine_name)
             if entry:
                 adapter_cls, extra_kwargs = entry
@@ -657,7 +657,7 @@ class DevicePage(QtWidgets.QWidget):
                 block.set_device_state("disconnected")
 
         # t89 S3：independent 型设备状态探测（只读：TCP 端口/未配置占位）
-        from devices.independent import status_probe, status_text
+        from ctrl.devices.independent import status_probe, status_text
         for name, block in self._independent_blocks:
             state = status_probe(name)
             block.set_device_state(
@@ -678,7 +678,7 @@ class DevicePage(QtWidgets.QWidget):
 
     def _on_open_independent_program(self, name: str) -> None:
         """「打开程序」：sim 下不真启动（记日志）；真机 subprocess 启动外部程序。"""
-        from devices.independent import launch_command
+        from ctrl.devices.independent import launch_command
         cmd = launch_command(name)
         if os.environ.get("SIM_MODE", "1") == "1":
             print(f"[DevicePage][S3] sim：不真启动外部程序 {name}（cmd={cmd}）")
@@ -917,7 +917,7 @@ class DevicePage(QtWidgets.QWidget):
     # ------------------------------------------------------------------
     def save_parameters(self, path: Any = None) -> Path:
         """保存全部设备参数快照（各 body save_snapshot 聚合 → JSON v2）。"""
-        from gui.param_persistence import save_snapshot, default_snapshot_dir
+        from ctrl.gui.param_persistence import save_snapshot, default_snapshot_dir
         devices: Dict[str, Dict[str, Any]] = {}
         for name in self._registry.keys():
             body = self.body(name)
@@ -936,7 +936,7 @@ class DevicePage(QtWidgets.QWidget):
 
     def load_parameters(self, path: Any) -> List[str]:
         """从快照文件载入设备参数（各 body load_snapshot，display 通道不触发 set）。"""
-        from gui.param_persistence import load_snapshot
+        from ctrl.gui.param_persistence import load_snapshot
         devices, _unused = load_snapshot(path)
         unrecognized: List[str] = []
         for name in self._registry.keys():
@@ -952,7 +952,7 @@ class DevicePage(QtWidgets.QWidget):
         return unrecognized
 
     def _on_save_params_clicked(self) -> None:
-        from gui.param_persistence import default_snapshot_dir
+        from ctrl.gui.param_persistence import default_snapshot_dir
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
             self.save_parameters()   # 脚本模式：默认路径直接存
             return
@@ -962,7 +962,7 @@ class DevicePage(QtWidgets.QWidget):
             self.save_parameters(path)
 
     def _on_load_params_clicked(self) -> None:
-        from gui.param_persistence import default_snapshot_dir
+        from ctrl.gui.param_persistence import default_snapshot_dir
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
             self._show_error("载入配置需指定文件（offscreen 下请用 load_parameters(path)）")
             return
@@ -989,12 +989,12 @@ def _self_test() -> int:
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
     try:
-        from sim import sim_bootstrap
+        from ctrl.sim import sim_bootstrap
         sim_bootstrap.enable_wiring_all(force=True)
     except Exception as exc:
         print(f"[self-test] sim_bootstrap 启用失败: {exc}")
 
-    from bridge.core import get_bridge
+    from ctrl.bridge.core import get_bridge
     bridge = get_bridge(sim_mode=True)
     try:
         bridge.open()
@@ -1005,7 +1005,7 @@ def _self_test() -> int:
     n = len(page._registry)
     print(f"设备块数量: {n}")
     # 动态对比 registry 设备数（不硬编码——新增设备不再需要同步改这里）
-    from bridge.spec import load_specs
+    from ctrl.bridge.spec import load_specs
     assert n == len(load_specs(sim_mode=True)), "设备块数应等于 registry 设备数"
     assert all(b.is_collapsed() for _k, b in page._ordered), "首次装配应全部折叠（N1）"
     print("=== DevicePage offscreen 自测通过 ===")

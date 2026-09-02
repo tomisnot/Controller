@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from gui.widgets.status_light import IndicatorButton
+from ctrl.gui.widgets.status_light import IndicatorButton
 
 # QSettings 组织/应用名（与设计 §4.2 约定一致）
 _ORG = "Controller"

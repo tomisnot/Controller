@@ -21,19 +21,19 @@ import sys
 from typing import Any, Dict, List, Optional
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from PyQt5 import QtCore, QtWidgets
 
-from gui.waveform_register import scan_waveforms
-from gui.widgets.awg_dock_card import AWGCard, AWGDockContent
+from ctrl.gui.waveform_register import scan_waveforms
+from ctrl.gui.widgets.awg_dock_card import AWGCard, AWGDockContent
 
 
 def awg_card_devices() -> List[str]:
     """registry 中 AWG 系设备（t116：统一路由 complex_devices("awg")）。"""
-    from bridge.device_discovery import complex_devices
+    from ctrl.bridge.device_discovery import complex_devices
     return complex_devices("awg")
 
 

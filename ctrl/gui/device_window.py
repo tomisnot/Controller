@@ -21,13 +21,13 @@ import sys
 import os
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from PyQt5 import QtCore, QtWidgets
 
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 
 
 class DeviceOverviewWindow(BaseWindow):
@@ -58,7 +58,7 @@ class DeviceOverviewWindow(BaseWindow):
         self.resize(800, 500)
 
         # ── 核心数据 ──
-        from bridge.spec import load_specs
+        from ctrl.bridge.spec import load_specs
         self._specs = load_specs()          # {name: DeviceSpec}
         self._bridge = None                 # 懒初始化
         self._auto_refresh = True
@@ -143,7 +143,7 @@ class DeviceOverviewWindow(BaseWindow):
 
     def _fill_table_static(self):
         """按 spec 填充 name / model / interface / address / mode 列。"""
-        from bridge.spec import list_by_mode
+        from ctrl.bridge.spec import list_by_mode
 
         # 排序：先 fake，再 real；各内部按名称排
         specs_sorted = sorted(
@@ -198,12 +198,12 @@ class DeviceOverviewWindow(BaseWindow):
             import os
             if os.environ.get("SIM_MODE", "1") != "0":
                 try:
-                    from sim.sim_bootstrap import enable_all, enable_wiring_all
+                    from ctrl.sim.sim_bootstrap import enable_all, enable_wiring_all
                     enable_all(force=True)
                     enable_wiring_all(force=True)
                 except Exception as exc:  # 模拟注入失败不阻断窗口
                     print(f"[device_window] sim bootstrap skipped: {exc}")
-            from bridge.core import get_bridge
+            from ctrl.bridge.core import get_bridge
             self._bridge = get_bridge()
             self._bridge.open()  # 装配 + open 全部适配器
         return self._bridge

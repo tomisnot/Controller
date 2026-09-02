@@ -24,9 +24,9 @@ from PyQt5 import QtCore, QtWidgets
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg  # t111 旧版观感
 from matplotlib.figure import Figure
 
-from gui.param_registry import ParamRegistry
-from gui.base_device_ui import make_scientific
-from gui.waveform_register import (
+from ctrl.gui.param_registry import ParamRegistry
+from ctrl.gui.base_device_ui import make_scientific
+from ctrl.gui.waveform_register import (
     scan_waveforms, load_waveform_module, unload_waveform_module,
     module_params, module_initial, compute_waveform, waveform_dir,
 )
@@ -318,7 +318,7 @@ class AWGDockContent(QtWidgets.QWidget):
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
             self.lbl_status.setText("offscreen：请用 load_waveform_file(path)")
             return
-        from gui.waveform_register import waveform_dir
+        from ctrl.gui.waveform_register import waveform_dir
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
             self, "Load Waveform", str(waveform_dir()), "波形 py (*.py)")
         if path:
@@ -370,7 +370,7 @@ class AWGDockContent(QtWidgets.QWidget):
         return {n: e.text() for n, e in self._param_edits.items()}
 
     def _make_waveform(self) -> Any:
-        from bridge.ports import Waveform
+        from ctrl.bridge.ports import Waveform
         args = self._param_values()
         mod = self._module
         fs = 1e9

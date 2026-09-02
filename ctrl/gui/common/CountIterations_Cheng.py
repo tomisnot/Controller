@@ -7,7 +7,7 @@ Created on Wed Nov 23 13:08:05 2016
 from PyQt5 import QtWidgets
 
 # R31 G2: 继承 BaseWindow
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 
 noCol2 = [200,200,200]
 blue = [102,178,255]

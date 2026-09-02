@@ -24,13 +24,13 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from PyQt5 import QtCore, QtWidgets
 
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 
 
 # ── 值格式化 ──
@@ -193,7 +193,7 @@ class DevicePanel(BaseWindow):
 
     def _populate_params(self):
         """根据 spec 和预定义元数据生成参数行。"""
-        from bridge.spec import get_spec
+        from ctrl.bridge.spec import get_spec
 
         spec = get_spec(self._device_name)
 
@@ -326,7 +326,7 @@ class DevicePanel(BaseWindow):
     def _get_bridge(self):
         """懒初始化 bridge。"""
         if self._bridge is None:
-            from bridge.core import get_bridge
+            from ctrl.bridge.core import get_bridge
             try:
                 self._bridge = get_bridge()
                 self._bridge.open()
@@ -498,7 +498,7 @@ def _main():
     if len(sys.argv) < 2:
         print(f"用法: python {sys.argv[0]} <device_name>")
         print(f"可用设备: ")
-        from bridge.spec import print_summary
+        from ctrl.bridge.spec import print_summary
         print_summary()
         return
 

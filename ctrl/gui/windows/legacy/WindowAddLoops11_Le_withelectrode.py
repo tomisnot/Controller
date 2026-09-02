@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import traceback
 
 # R31 G2: 继承 BaseWindow 统一约定
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 
 
 class AddLoopsWindow (BaseWindow):

@@ -10,7 +10,7 @@ from PyQt5.QtCore import Qt
 import matplotlib.pyplot as plt
 
 # R31 G2: 继承 BaseWindow
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qt5 import NavigationToolbar2QT as NavigationToolbar
 

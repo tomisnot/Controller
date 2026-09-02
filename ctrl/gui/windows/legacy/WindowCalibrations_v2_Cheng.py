@@ -12,7 +12,7 @@ import generalFunc
 # R8 P1.2: 硬编码值提到 gui.config（环境变量可覆盖）
 # t33 B: 升级为读 cfg 单例（config.json + ENV 覆盖）
 try:
-    from gui.config import cfg as _cal_cfg
+    from ctrl.gui.config import cfg as _cal_cfg
 except Exception:  # pragma: no cover  兜底（gui/config.py 本身缺失时）
     class _DummyCfg:
         @property
@@ -24,7 +24,7 @@ except Exception:  # pragma: no cover  兜底（gui/config.py 本身缺失时）
 DIR_INFO_EXCHANGE = _cal_cfg.DIR_INFO_EXCHANGE
 DIR_CALIBRATIONS = _cal_cfg.DIR_CALIBRATIONS
 CHOOSE = "Choose calibration"
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 
 
 class CalibrationWindow (BaseWindow):

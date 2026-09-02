@@ -33,7 +33,7 @@ import sys
 from typing import Any, Dict, Optional
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)    # 顶层运行引导（同 device_page/base_device_ui 模式）
 
@@ -42,9 +42,9 @@ from PyQt5 import QtCore, QtWidgets
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg  # t111 旧版观感
 from matplotlib.figure import Figure
 
-from gui.base_device_ui import DeviceUIBase, ScientificLineEdit
-from gui.param_registry import ParamRegistry
-from gui.waveform_register import (
+from ctrl.gui.base_device_ui import DeviceUIBase, ScientificLineEdit
+from ctrl.gui.param_registry import ParamRegistry
+from ctrl.gui.waveform_register import (
     load_waveform_module, unload_waveform_module,
     module_params, module_initial, compute_waveform, waveform_dir,
 )
@@ -58,7 +58,7 @@ def make_demo_iq_waveform(name: str, n: int = 256, fs: float = 1e9,
                           tone_k: int = 8, frequency: float = 1e9,
                           power: float = 0.0):
     """合成 IQ 单音调制演示波形，返回 bridge.ports.Waveform。"""
-    from bridge.ports import Waveform
+    from ctrl.bridge.ports import Waveform
     ts = [i / fs for i in range(n)]
     i_arr = [math.sin(2.0 * math.pi * tone_k * i / n) for i in range(n)]
     q_arr = [math.cos(2.0 * math.pi * tone_k * i / n) for i in range(n)]
@@ -394,7 +394,7 @@ class VSGPageUI(DeviceUIBase):
                 q_vals = ([float(q_fn(t, args)) for t in ts]
                           if callable(q_fn) else [0.0] * len(ts))
                 s_vals = [math.hypot(i, q) for i, q in zip(i_vals, q_vals)]
-                from bridge.ports import Waveform
+                from ctrl.bridge.ports import Waveform
                 self._local_waveform = Waveform(
                     name=self.le_wf_name.text().strip() or "loaded_py",
                     time_axis=ts, arrays={"I": i_vals, "Q": q_vals, "S": s_vals},
@@ -561,9 +561,9 @@ def _self_test() -> int:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.setdefault("SIM_MODE", "1")
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
-    from sim import sim_bootstrap
+    from ctrl.sim import sim_bootstrap
     sim_bootstrap.enable_wiring_all(force=True)
-    from bridge.core import get_bridge
+    from ctrl.bridge.core import get_bridge
     bridge = get_bridge(sim_mode=True)
     bridge.open()
 

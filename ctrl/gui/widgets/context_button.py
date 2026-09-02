@@ -62,8 +62,8 @@ class ContextButton(QtWidgets.QPushButton):
         """选择 devices/adapters/*.py 设备包文件 → 发 packageReloadRequested。"""
         default_dir = ""
         try:
-            root = os.path.dirname(os.path.dirname(os.path.dirname(
-                os.path.abspath(__file__))))
+            root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+                os.path.abspath(__file__)))))
             default_dir = os.path.join(root, "devices", "adapters")
         except Exception:
             pass

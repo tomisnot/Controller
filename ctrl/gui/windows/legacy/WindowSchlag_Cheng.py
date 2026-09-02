@@ -22,10 +22,10 @@ from pulsestreamer import PulseStreamer, Sequence
 
 # R8 P1.2/P1.4: 仪器 IP 来自统一配置（环境变量可覆盖）
 # t33 B: 加上 device_mode 路由
-from gui.config import cfg as _ps_cfg
+from ctrl.gui.config import cfg as _ps_cfg
 
 # R31 G2: 继承 BaseWindow
-from gui.base import BaseWindow
+from ctrl.gui.base import BaseWindow
 
 
 class Schlag_window(BaseWindow):
