@@ -1284,10 +1284,10 @@ class ExpControl(QtWidgets.QWidget):
         # self.initTab_Schlag()
         # self.initTab_Calibrations()
 
-        # t45 C6: Devices tab 仅在 sim 模式下加载（真机零影响）
+        # t45 C6/t116: 设备页内容放进 Instruments tab（旧版习惯——旧 Instruments 页
+        # 停用，用新版设备页替换；移除独立 Devices tab）
         if _SIM_MODE:
-            self.tab_DeviceOverview = QtWidgets.QWidget()
-            self.tabs.addTab(self.tab_DeviceOverview, "Devices")
+            self.tab_DeviceOverview = self.tab_Instruments   # 复用 Instruments tab 作设备页
             self.initTab_DeviceOverview()
             # t76 W2: tab_VSG 装配 VSG 独立页（当前为空 tab——老 initTab_VSG 直连面板
             # 已停用，见 L1278 注释；本页动作全经 bridge，独立窗口退出路径保留）
