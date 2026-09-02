@@ -8,6 +8,8 @@ _CATEGORY_DIRS = [
     "gui/windows", "gui/dao", "gui/common",
     "devices/awg", "devices/vsg", "devices/pulse", "devices/analog", "devices/legacy",
     "waveforms", "params", "lib", "tools", "legacy", "sim",
+    # vendored 第三方搜索根：PyDAQmx / serial / pulsestreamer / barbutils / TheImagingSourceCamera
+    "vendor",
 ]
 
 
