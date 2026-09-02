@@ -149,9 +149,9 @@ def main() -> int:
           {"t_max", "amplitude", "sigma", "t_center"} <= params,
           f"params={sorted(params)}")
     mpl_lines = sum(len(ax.lines) for ax in content.canvas.figure.axes)
-    check("D5 matplotlib 波形画布存在（黑底）",
+    check("D5 matplotlib 波形画布存在（白底 t114）",
           hasattr(content, "canvas")
-          and content.canvas.figure.get_facecolor()[0] < 0.1)
+          and content.canvas.figure.get_facecolor()[0] > 0.9)
 
     # D-EMBED t110：真实嵌入 tab（QTabWidget）→ 卡片可见（geometry 非 100x30）
     tabs = QtWidgets.QTabWidget()

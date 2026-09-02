@@ -33,14 +33,14 @@ from gui.waveform_register import (
 
 
 def make_mpl_canvas() -> FigureCanvasQTAgg:
-    """旧版 plt 观感波形画布：黑底 + 网格 + 坐标轴。"""
-    fig = Figure(figsize=(5, 2.6), dpi=100, facecolor="black")
+    """波形画布（白底 + 网格，t114 由黑底改白底）。"""
+    fig = Figure(figsize=(5, 2.6), dpi=100, facecolor="white")
     ax = fig.add_subplot(111)
-    ax.set_facecolor("black")
-    ax.tick_params(colors="white")
-    ax.xaxis.label.set_color("white")
-    ax.yaxis.label.set_color("white")
-    ax.title.set_color("white")
+    ax.set_facecolor("white")
+    ax.tick_params(colors="black")
+    ax.xaxis.label.set_color("black")
+    ax.yaxis.label.set_color("black")
+    ax.title.set_color("black")
     for spine in ax.spines.values():
         spine.set_color("#888")
     ax.grid(True, alpha=0.3)
@@ -239,8 +239,8 @@ class AWGDockContent(QtWidgets.QWidget):
         lay.setContentsMargins(6, 4, 6, 4)
         lay.setSpacing(4)
 
-        # ── w1 稳态（旧面板：Freq MHz + Amp Vpp，两阶段提交）──
-        steady = QtWidgets.QGroupBox("稳态")
+        # ── w1 Steady State（旧面板：Freq MHz + Amp Vpp，两阶段提交）──
+        steady = QtWidgets.QGroupBox("Steady State")
         grid = QtWidgets.QGridLayout(steady)
         grid.setSpacing(4)
         self._freq_edit = make_scientific(110.0)
@@ -271,12 +271,8 @@ class AWGDockContent(QtWidgets.QWidget):
         self.btn_load_waveform.clicked.connect(self._on_load_waveform_clicked)
         self.lbl_waveform_name = QtWidgets.QLabel("（未加载）")
         self.lbl_waveform_name.setStyleSheet("color: #3366cc;")
-        self.btn_reload = QtWidgets.QPushButton("重载")
-        self.btn_reload.setToolTip("重载当前波形 py（文件改动热更新）")
-        self.btn_reload.clicked.connect(self.reload_current)
         wf.addWidget(self.btn_load_waveform)
         wf.addWidget(self.lbl_waveform_name, 1)
-        wf.addWidget(self.btn_reload)
         lay.addLayout(wf)
 
         # ── w3 波形参数（随所选 py 动态）──
@@ -348,16 +344,6 @@ class AWGDockContent(QtWidgets.QWidget):
         self._rebuild_params()
         return True
 
-    def reload_current(self) -> None:
-        """重载当前波形 py（文件改动热更新）。"""
-        mod = self._module
-        if mod is None:
-            self.lbl_status.setText("未加载波形 py")
-            return
-        name = getattr(mod, "__name__", "")
-        self.load_waveform_file(os.path.join(str(waveform_dir()), name + ".py"))
-        self.lbl_status.setText(f"已重载 {name}")
-
     def _rebuild_params(self) -> None:
         while self.params_lay.count():
             item = self.params_lay.takeAt(0)
@@ -408,7 +394,7 @@ class AWGDockContent(QtWidgets.QWidget):
         try:
             self.canvas.figure.clear()
             ax = self.canvas.figure.add_subplot(111)
-            ax.set_facecolor("black")
+            ax.set_facecolor("white")
             ax.tick_params(colors="white")
             ax.xaxis.label.set_color("white")
             ax.yaxis.label.set_color("white")

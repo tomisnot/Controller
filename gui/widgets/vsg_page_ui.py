@@ -327,18 +327,18 @@ class VSGPageUI(DeviceUIBase):
         lay = QtWidgets.QVBoxLayout(wrap)
         lay.setContentsMargins(0, 0, 0, 0)
         self.canvas = FigureCanvasQTAgg(Figure(figsize=(5, 5), dpi=100,
-                                               facecolor="black"))
+                                               facecolor="white"))
         self.canvas.setMinimumWidth(320)
         self.canvas.setMinimumHeight(200)
         self.ax_i = self.canvas.figure.add_subplot(311)
         self.ax_q = self.canvas.figure.add_subplot(312, sharex=self.ax_i)
         self.ax_s = self.canvas.figure.add_subplot(313, sharex=self.ax_i)
         for ax in (self.ax_i, self.ax_q, self.ax_s):
-            ax.set_facecolor("black")
-            ax.tick_params(colors="white")
-            ax.xaxis.label.set_color("white")
-            ax.yaxis.label.set_color("white")
-            ax.title.set_color("white")
+            ax.set_facecolor("white")
+            ax.tick_params(colors="black")
+            ax.xaxis.label.set_color("black")
+            ax.yaxis.label.set_color("black")
+            ax.title.set_color("black")
             for spine in ax.spines.values():
                 spine.set_color("#888")
             ax.grid(True, alpha=0.3)
@@ -354,8 +354,8 @@ class VSGPageUI(DeviceUIBase):
         colors = ("#4fc3f7", "#ef5350", "#ffca28")
         for ax, key, color in zip(axes, ("I", "Q", "S"), colors):
             ax.clear()
-            ax.set_facecolor("black")
-            ax.tick_params(colors="white")
+            ax.set_facecolor("white")
+            ax.tick_params(colors="black")
             ax.grid(True, alpha=0.3)
             v = arrays.get(key)
             if v is not None:
