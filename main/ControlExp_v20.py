@@ -3,6 +3,10 @@
 # R8 路径引导（必须放在所有 import 之前，含 sim_bootstrap）
 # 把项目根与所有分类目录注册进 sys.path，
 # 使裸名 import（DAOControl_1 / generalFunc / sim_bootstrap …）继续生效
+#
+# 本文件可直接作为入口运行（与 run.py 等价，默认模拟模式）：
+#     python main/ControlExp_v20.py      # 或 IDE 直接运行本文件
+# 路径引导基于 __file__ 绝对路径，不依赖当前工作目录。
 # ============================================================
 import sys, os
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 项目根
