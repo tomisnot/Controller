@@ -30,6 +30,7 @@ from devices.adapters.electrode import ElectrodeAdapter
 from devices.adapters.awg import (
     BlueAWGAdapter, BlueAWGAdapter_CH2,
     AddressingAWGAdapter, SPMWAWGAdapter, PDMWAWGAdapter,
+    AWGVxAdapter, AWGVyAdapter, AWGVzAdapter, RamanModAWGAdapter,  # t115
 )
 from devices.adapters.vsg import VSGAdapter, SM100AAdapter
 from devices.adapters.serial_devices import ArduinoSyncAdapter, FreezingPulseAdapter
@@ -78,6 +79,11 @@ LIMB_ADAPTERS: Dict[str, Tuple[type, Dict[str, Any]]] = {
     "AddressingAWG":  (AddressingAWGAdapter, {"device_name": "AddressingAWG",  "channel": 1}),
     "SPMW_AWG":       (SPMWAWGAdapter,      {"device_name": "SPMW_AWG",       "channel": 1}),
     "PDM_AWG":        (PDMWAWGAdapter,      {"device_name": "PDM_AWG",        "channel": 1}),
+    # t115：电极偏置 AWG（Vx/Vy/Vz）+ Raman 调制 AWG——device 页转 launcher、进 AWG 页卡片
+    "AWG_Vx":         (AWGVxAdapter,        {"device_name": "AWG_Vx",         "channel": 1}),
+    "AWG_Vy":         (AWGVyAdapter,        {"device_name": "AWG_Vy",         "channel": 1}),
+    "AWG_Vz":         (AWGVzAdapter,        {"device_name": "AWG_Vz",         "channel": 2}),
+    "RamanModAWG":    (RamanModAWGAdapter,  {"device_name": "RamanModAWG",    "channel": 1}),
 
     # ── VSG（地址改读 registry：C5 修正 SMM100A USB 地址）──
     "VSG_SinolinkSLVS44A":     (VSGAdapter, {}),
@@ -127,9 +133,11 @@ def build_adapter_registrations(
         - 数据驱动登记 ⊆ LIMB_ADAPTERS（registry 设备都是已知适配器）
         - engine_name=None（NI_DAQ / synchroArduino）不登记——create() 用
           None 查 _REGISTRY 永不命中，走 _NullAdapter 兜底（原行为）
-        - registry 有但 LIMB_ADAPTERS 无的设备（AWG_Vx/Vy/Vz、DG535×2、
-          AWG_electrodes、RamanModAWG、VSG_KSWVSG02）不登记——原行为
-          同样是 _infer_class 失败后 _NullAdapter 兜底
+        - registry 有但 LIMB_ADAPTERS 无的设备（DG535×2、AWG_electrodes、
+          VSG_KSWVSG02）不登记——原行为同样是 _infer_class 失败后
+          _NullAdapter 兜底
+        - t115：AWG_Vx/Vy/Vz（电极偏置 AWG）+ RamanModAWG 已登记（device 页
+          转 launcher、进 AWG 页卡片）；AWG_electrodes 仍是电极矩阵保持模板
     """
     if specs is None:
         from bridge.spec import load_specs

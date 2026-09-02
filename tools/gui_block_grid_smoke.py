@@ -239,10 +239,12 @@ def main() -> int:
     from gui.widgets.launcher_ui import LauncherUI
 
     launcher_names = [k for k in specs.keys() if is_launcher_device(k, specs[k])]
-    check("launcher 设备判定（VSG×3 + AWGGenerator = 4）", len(launcher_names) == 4)
+    # t115：AWG_Vx/Vy/Vz + RamanModAWG 转 launcher（device 页不暴露参数）
+    check("launcher 设备判定（VSG×3 + AWG×5 = 8）", len(launcher_names) == 8)
     check("launcher 集合正确",
           set(launcher_names) == {"VSG_SinolinkSLVS44A", "VSG_RohdeSchwarz_SMM100A",
-                                  "VSG_KSWVSG02", "AWGGenerator"})
+                                  "VSG_KSWVSG02", "AWGGenerator",
+                                  "AWG_Vx", "AWG_Vy", "AWG_Vz", "RamanModAWG"})
 
     # launcher 块 body 为 LauncherUI（非模板参数表）
     launcher_ok = all(
@@ -250,9 +252,9 @@ def main() -> int:
     )
     check("launcher 块 body 均为 LauncherUI", launcher_ok)
 
-    # 非 launcher 设备（如 BlueEOM / AWG_Vx 电极基座）仍为模板参数表
+    # 非 launcher 设备（如 BlueEOM / AWG_electrodes 电极矩阵）仍为模板参数表
     non_launcher = [k for k in specs.keys() if not is_launcher_device(k, specs[k])]
-    check("非 launcher 设备存在（模板表主体）", len(non_launcher) == 28)
+    check("非 launcher 设备存在（模板表主体）", len(non_launcher) == 24)
     templ_ok = all(
         page.body(n) is not None and not isinstance(page.body(n), LauncherUI)
         for n in non_launcher

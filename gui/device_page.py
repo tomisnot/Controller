@@ -61,8 +61,8 @@ def is_launcher_device(name: str, spec: Any = None) -> bool:
     规则：
       - VSG_ 前缀（VSG_SinolinkSLVS44A / VSG_RohdeSchwarz_SMM100A / VSG_KSWVSG02）
       - AWGGenerator（Keysight 主 AWG，独立窗口编辑）
-      - AWG_ 前缀但排除电极基座三件套（AWG_Vx/Vy/Vz 是 Keysight 33600 单参
-        offset，走模板参数表）与 AWG_electrodes（8 电极矩阵，非独立窗口体系）
+      - AWG_ 前缀但排除 AWG_electrodes（8 电极矩阵，非波形 AWG，走模板参数表）；
+        AWG_Vx/Vy/Vz（电极偏置 AWG）+ RamanModAWG 是真 AWG → launcher（t115）
     """
     if not name:
         return False
@@ -70,8 +70,10 @@ def is_launcher_device(name: str, spec: Any = None) -> bool:
         return True
     if name == "AWGGenerator":
         return True
+    if name == "RamanModAWG":          # t115：Siglent 真 AWG → launcher
+        return True
     if name.startswith("AWG_"):
-        if name in ("AWG_Vx", "AWG_Vy", "AWG_Vz", "AWG_electrodes"):
+        if name == "AWG_electrodes":   # t115：仅电极矩阵保留模板
             return False
         return True
     return False

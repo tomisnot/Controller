@@ -626,3 +626,39 @@ class PDMWAWGAdapter(SiglentSDGAdapter):
     DEFAULT_IP = "192.168.1.25"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
+
+
+class AWGVxAdapter(SiglentSDGAdapter):
+    """电极偏置 AWG Vx（Keysight 33600，t115 从模板转 AWG 页卡片）。"""
+    DEVICE_NAME = "AWG_Vx"
+    DEVICE_NAMES = ("AWG_Vx",)
+    DEFAULT_IP = ""
+    DEFAULT_PORT = 5025
+    DEFAULT_CHANNEL = 1
+
+
+class AWGVyAdapter(SiglentSDGAdapter):
+    """电极偏置 AWG Vy（Keysight 33600，t115 从模板转 AWG 页卡片）。"""
+    DEVICE_NAME = "AWG_Vy"
+    DEVICE_NAMES = ("AWG_Vy",)
+    DEFAULT_IP = ""
+    DEFAULT_PORT = 5025
+    DEFAULT_CHANNEL = 1
+
+
+class AWGVzAdapter(SiglentSDGAdapter):
+    """电极偏置 AWG Vz（Keysight 33600，t115 从模板转 AWG 页卡片）。"""
+    DEVICE_NAME = "AWG_Vz"
+    DEVICE_NAMES = ("AWG_Vz",)
+    DEFAULT_IP = ""
+    DEFAULT_PORT = 5025
+    DEFAULT_CHANNEL = 2
+
+
+class RamanModAWGAdapter(SiglentSDGAdapter):
+    """Raman 调制 AWG（Siglent SDG，t115 从模板转 AWG 页卡片）。"""
+    DEVICE_NAME = "RamanModAWG"
+    DEVICE_NAMES = ("RamanModAWG",)
+    DEFAULT_IP = ""
+    DEFAULT_PORT = 5025
+    DEFAULT_CHANNEL = 1
