@@ -333,19 +333,39 @@ class ConnectionManager:
     def _resolve_backend(
         self, name: str
     ) -> Tuple[str, Dict[str, Any]]:
-        """从 registry 解析设备 backend 类型和配置。
+        """从设备说明书（DeviceSpec，t118）解析 backend 类型和配置。
 
         t63: 未知驱动**不再静默兜底为 socket**——此前 FreezingPulse
         (driver="Serial", COM5) 会落进默认分支被错路由成 socket 设备。
         已知驱动显式映射；未知驱动 raise，让错误在解析期暴露。
+
+        t118：legacy load_registry 的 JSON 优先（无调用方后移除）；未加载时
+        回退 load_specs()（说明书派生的 DeviceSpec——driver/ip/port 同语义）。
         """
-        # 优先从已加载 registry 查
+        # 优先从已加载 registry 查（legacy 兼容；新代码不 load_registry）
         info = {}
         if self._registry:
             instruments = self._registry.get("instruments", {})
             info = instruments.get(name, {})
-
         driver = str(info.get("driver", ""))
+        if not driver:
+            # t118：说明书单一事实源 —— spec.driver/ip/port/serial_port
+            try:
+                from bridge.spec import get_spec
+                spec = get_spec(name)
+            except Exception:  # noqa: BLE001
+                spec = None
+            if spec is not None:
+                driver = spec.driver
+                info = {
+                    "driver": driver,
+                    "address": spec.address,
+                    "ip": spec.ip,
+                    "port": spec.port,
+                    "serial_port": spec.serial_port,
+                    "baudrate": spec.baudrate,
+                }
+
         if driver == "pyvisa":
             return "visa", {"address": info.get("address", "")}
         if driver == "socket":

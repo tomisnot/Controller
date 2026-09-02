@@ -57,27 +57,15 @@ def check(ok: bool, msg: str) -> None:
 
 
 def _bootstrap_wiring() -> None:
-    """启用 stub + wiring（registry 去注释临时副本）。"""
-    reg_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-    with open(reg_path, "r", encoding="utf-8") as f:
-        registry = json.load(f)
-    clean = dict(registry)
-    clean["instruments"] = {
-        k: v for k, v in registry["instruments"].items() if isinstance(v, dict)
-    }
-    fd, tmp_path = tempfile.mkstemp(suffix=".json", prefix="c4b_mw_registry_")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(clean, f, ensure_ascii=False, indent=2)
-    atexit.register(lambda: os.path.exists(tmp_path) and os.unlink(tmp_path))
-
+    """启用 stub + wiring（t118 S4：wiring 自适配器说明书派生，无 registry 副本）。"""
     import sim_bootstrap
     sim_bootstrap.enable(force=True)
     sim_bootstrap.enable_visa_stub(force=True)
     sim_bootstrap.enable_serial_stub(force=True)
-    ok = sim_bootstrap.enable_wiring(force=True, registry_path=tmp_path)
+    ok = sim_bootstrap.enable_wiring(force=True)
     if not ok:
         raise RuntimeError("enable_wiring failed")
-    print(f"  wiring installed (registry sanitized: {len(clean['instruments'])} devices)")
+    print("  wiring installed (说明书派生)")
 
 
 def run() -> int:

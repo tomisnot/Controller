@@ -67,25 +67,6 @@ def info(msg: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Step 1: 清理 registry（去除 JSON 注释）
-# ---------------------------------------------------------------------------
-
-def _patch_registry() -> str:
-    reg_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-    with open(reg_path, "r", encoding="utf-8") as f:
-        raw = f.read()
-    import re
-    clean = re.sub(r"//.*$", "", raw, flags=re.MULTILINE)
-    fd, tmp = tempfile.mkstemp(suffix=".json", prefix="bridge_smoke_reg_")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(clean)
-    return tmp
-
-
-_REGISTRY_PATH = _patch_registry()
-
-
-# ---------------------------------------------------------------------------
 # Step 2: 获取 engine 并注册测试设备
 # ---------------------------------------------------------------------------
 

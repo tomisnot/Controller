@@ -905,39 +905,19 @@ class DeviceBridge:
 def _prepopulate_factory() -> None:
     """将所有已知设备适配器登记到工厂（幂等）。
 
-    等价改造（P2 前置，t50）：硬编码 register 调用 → bridge/limb_map.py 数据表驱动。
-      - 显式分支：LIMB_ADAPTERS 全量登记（与原 L725-787 register 调用逐一对应，
-        含 channel/device_name 构造特异参数；覆盖 registry 外缺口设备）
-      - 数据驱动分支：build_adapter_registrations() 从 load_specs() 遍历，
-        登记 registry 中 engine_name 命中显式表的设备
-      - 等价核对：数据驱动登记应 ⊆ 显式表（registry 设备均为已知适配器）；
-        结果不一致仅告警不阻断（保持黑盒启动行为）
+    t118 S4：装配基线（limb_map）已删——发现器扫描适配器说明书
+    （DEVICE_NAMES/DEVICE_META/_PARAMS/CMD_TABLE）即全量登记，
+    无 registry 协调分支（说明书 = 唯一事实源）。
     """
     if _AdapterFactory._REGISTRY:
         return  # 已填充
 
-    from bridge.limb_map import LIMB_ADAPTERS, build_adapter_registrations
-    from bridge.device_discovery import (discover_device_registrations,
-                                         compare_with_baseline)
+    from bridge.device_discovery import discover_device_registrations
 
-    # ① 说明书驱动登记（t69 P1a：替代 limb_map 显式表——发现器扫描适配器类
-    #    读 DEVICE_NAMES/DEVICE_META/_PARAMS；LIMB_ADAPTERS 仅作等价基线）
+    # ① 说明书驱动登记（发现器扫描适配器类读 DEVICE_NAMES/DEVICE_META/_PARAMS）
     discovered = discover_device_registrations()
-    _diffs = compare_with_baseline(discovered, LIMB_ADAPTERS)
-    if _diffs:
-        print(f"[DeviceBridge] WARNING: 说明书发现与装配基线不一致: {_diffs}")
     for _key, (_cls, _kwargs) in discovered.items():
         _AdapterFactory.register(_key, _cls, **_kwargs)
-
-    # ② 数据驱动分支：从 registry 遍历登记（新）
-    data_driven = build_adapter_registrations()
-    for _key, (_cls, _kwargs) in data_driven.items():
-        _AdapterFactory.register(_key, _cls, **_kwargs)
-
-    # ③ 等价核对：数据驱动登记应全部命中显式表（结果一致）
-    unexpected = set(data_driven) - set(LIMB_ADAPTERS)
-    if unexpected:
-        print(f"[DeviceBridge] WARNING: 数据驱动登记超出显式表: {sorted(unexpected)}")
 
     # t73 F1：_ADAPTER_PARAM_FILTER 补丁表已删除——DevicePort 基类统一构造签名
     # （接受 spec 全字段 + 吞掉多余），适配器覆写 __init__ 均带 **kwargs 兼容。

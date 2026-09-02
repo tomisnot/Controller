@@ -64,26 +64,6 @@ def close_enough(a: float, b: float, tol: float = 1.0) -> bool:
     return math.isfinite(a) and abs(a - b) <= tol
 
 
-def prepare_registry():
-    """准备可供 wiring.install() 使用的 registry 路径（剔除字符串注释键）。"""
-    import json
-    src = os.path.join(_ROOT, "sim", "instrument_registry.json")
-    with open(src, "r", encoding="utf-8") as f:
-        registry = json.load(f)
-    instruments = registry.get("instruments", {})
-    bad = [k for k, v in instruments.items() if not isinstance(v, dict)]
-    if not bad:
-        return src, []
-    for k in bad:
-        instruments.pop(k, None)
-    tmp_dir = os.path.join(_ROOT, "sim_output", "adapter_smoke")
-    os.makedirs(tmp_dir, exist_ok=True)
-    tmp = os.path.join(tmp_dir, "instrument_registry_sanitized_rf.json")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(registry, f, ensure_ascii=False, indent=2)
-    return tmp, bad
-
-
 def last_write(log, prefix: str):
     hits = [e for e in log if e.get("kind") == "write"
             and str(e.get("cmd", "")).startswith(prefix)]
@@ -117,26 +97,10 @@ def main() -> int:
     print("C4e1 RF adapter smoke test (SIM_MODE)")
     print("=" * 72)
 
-    # 1) 启用全部 sim 接线
+    # 1) 启用全部 sim 接线（t118 S4：wiring 自适配器说明书派生，无净化兜底）
     import sim_bootstrap
-    try:
-        result = sim_bootstrap.enable_wiring_all(force=True)
-        check(all(result.values()), "sim_bootstrap.enable_wiring_all", str(result))
-    except Exception as exc:
-        info("enable_wiring_all failed -> fallback to sanitized registry", repr(exc))
-        stubs = {
-            "pydaqmx": sim_bootstrap.enable(force=True),
-            "pyvisa": sim_bootstrap.enable_visa_stub(force=True),
-            "serial": sim_bootstrap.enable_serial_stub(force=True),
-        }
-        check(all(stubs.values()), "sim_bootstrap stubs enabled", str(stubs))
-        reg_path, dropped = prepare_registry()
-        if dropped:
-            info("registry sanitized copy in use",
-                 f"dropped={dropped}; tmp={reg_path}")
-        ok = sim_bootstrap.enable_wiring(force=True, registry_path=reg_path)
-        check(bool(ok), "sim_bootstrap.enable_wiring (fallback)",
-              f"registry_path={reg_path}")
+    result = sim_bootstrap.enable_wiring_all(force=True)
+    check(all(result.values()), "sim_bootstrap.enable_wiring_all", str(result))
 
     from sim import wiring
     w = wiring.get_wiring()

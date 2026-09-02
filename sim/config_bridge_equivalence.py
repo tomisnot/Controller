@@ -31,14 +31,10 @@ if _ROOT not in _sys.path:
 from sim_bootstrap import enable_wiring_all
 enable_wiring_all(force=True)
 
-# t63 fix: ConnectionManager._registry needs to be populated for
-# FreezingPulse (driver="Serial") to resolve correctly via _resolve_backend().
-# Without this, driver="" causes ValueError for serial devices loaded via bridge.
+# t118 S4: ConnectionManager._resolve_backend 回退 load_specs()（说明书派生），
+# FreezingPulse (driver="Serial") 经 spec 解析——不再 load_registry（JSON 已删）
 from bridge.connection import get_manager
-import os as _os
 _mgr = get_manager()
-_reg_path = _os.path.join(_ROOT, "sim", "instrument_registry.json")
-_mgr.load_registry(_reg_path)
 
 from bridge.core import get_bridge
 from bridge._migrate import get_migrator, _convert, _PARAM_MAP

@@ -7,7 +7,8 @@
 > `sim/adapter_smoke_demo_source.py`（全套测试）。照本文操作即可接入第二台设备。
 >
 > 红线（黑盒纪律）：**不改** `devices/` 老驱动、**不改**现有适配器行为；只加新文件 +
-> `limb_map`/`registry` 条目；G1b 门禁必须全绿。
+> 适配器说明书声明（t118：limb_map / instrument_registry.json / scpi_devices.py 已删，
+> 说明书 = 唯一事实源）；G1b 门禁必须全绿。
 
 ---
 
@@ -33,11 +34,13 @@
 
 sim 模式（`SIM_MODE=1` / `enable_all(force=True)`）：
 `socket.create_connection` 被 `sim/wiring.py` monkey-patch → (ip, port) 命中
-`sim/instrument_registry.json` 路由 → 重定向到本机 ScpiTCPServer → 命令进
-`sim/scpi_engine.Engine`（按 `cmd_table` 命令表模拟 + 命令日志 + 状态）。
+说明书派生的路由表（`load_specs` ← `DEVICE_META.connection`）→ 重定向到本机
+ScpiTCPServer → 命令进 `sim/scpi_engine.Engine`（命令表由适配器
+`CMD_TABLE`/`COMMAND_PATTERNS` 经 `sim/device_tables.py` 机械生成）。
 
-**接入一台新设备 = 5 步**：① 写适配器 → ② sim 登记 → ③ limb_map 基线 →
-④ 跑门禁验证 → ⑤ 写冒烟测试。GUI/时序接入是自动的（说明书驱动）。
+**接入一台新设备 = 只写适配器**：① 写适配器（含 `COMMAND_PATTERNS` 协议声明）→
+② 跑门禁验证 → ③ 写冒烟测试。spec / sim 引擎 / wiring / GUI / 时序接入全部
+自动派生——**无需任何人工登记**（limb_map / registry / 命令表已删除）。
 
 ---
 
@@ -116,73 +119,39 @@ set() 内部：`key = self._resolve_param(param)` → 按 key 归一单位 → �
 
 ---
 
-## 二、sim 登记（两步）
+## 二、协议声明（`COMMAND_PATTERNS` + `CMD_TABLE`；sim 引擎命令表派生源）
 
-### 2.1 `sim/instrument_registry.json` 加条目
-
-`instruments` 段加：
-
-```json
-"DemoSource": {
-    "mode": "fake",
-    "driver": "socket",
-    "engine_name": "DemoSource",
-    "ip": "192.168.9.99",
-    "port": 5025,
-    "sim_port": 0,
-    "cmd_table": "demo_source",
-    "scpi_family": "DEMOSOURCE",
-    "role": "Demo RF source",
-    "config_method": "FREQ <Hz> / POW <dBm>",
-    "protocol": "FREQ <val>Hz\\r\\n, POW <val>dBm\\r\\n, *IDN?"
-}
-```
-
-关键字段：`driver`（socket/pyvisa/Serial）、`engine_name`（必须唯一，wiring 路由键）、
-`cmd_table`（命令表键，见 2.2）、`mode="fake"`。
-
-若设备是 TCP socket 且走 `_t5_socket_routes` 审计表，同步加一行路由（可选但推荐）。
-
-### 2.2 `sim/scpi_devices.py` 加命令表
-
-新协议 → 新命令表函数 + 注册进 `_CMD_TABLE_FACTORIES`：
+适配器类声明 `CMD_TABLE`（协议族键）+ `COMMAND_PATTERNS`（族命令表声明）：
 
 ```python
-def demo_source_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
-    return [
-        PatternSpec.make(r"^FREQ\s+(?P<val>[-+0-9.eE]+(?:Hz|kHz|MHz|GHz)?)$",
-                         ActionKind.RECORD, state_key=None,
-                         parser=lambda m: {"freq_hz": parse_freq(m["val"])}),
-        PatternSpec.make(r"^POW\s+(?P<val>[-+0-9.eE]+)(?:dBm)?$",
-                         ActionKind.RECORD, state_key=None,
-                         parser=lambda m: {"pow_dbm": parse_voltage(m["val"])}),
-        PatternSpec.make(r"^\*IDN\?$", ActionKind.RESPOND,
-                         responder=lambda st, m: "DemoSource,DS-2000,SN-DEMO-001,1.0"),
-    ]
+# devices/adapters/protocols.py 的 PROTOCOLS 表已含各族命令声明
+# （siglent_sdg / keysight_awg / keysight_eom / dg535 / vsg_slvs44a /
+#   addressing_xy / kdt259420 / demo_source ...）——**一条命令知识一处**。
+from devices.adapters.protocols import PROTOCOLS
 
-_CMD_TABLE_FACTORIES["demo_source"] = (demo_source_table, lambda: {})
+class DemoSourceAdapter(SetpointPort):
+    CMD_TABLE: str = "demo_source"
+    COMMAND_PATTERNS = PROTOCOLS["demo_source"]
 ```
 
-- `ActionKind.RECORD`：写命令，parser 返回值写入引擎 state（命令日志 matched=True）
-- `ActionKind.RESPOND`：读命令回包；`LOG`：仅记日志
-- 协议与适配器命令串**逐字对齐**（大小写不敏感，`PatternSpec.make` 默认 re.IGNORECASE）
-- 若复用现有协议（如 Siglent SDG 的 `C1:BSWV FRQ,...`）则无需新表，`cmd_table` 直接指向
-  已有键（`siglent_sdg` 等）
+- 复用现有协议族（如 Siglent SDG `siglent_sdg`）→ 一行 `CMD_TABLE` 指向即可
+- **新协议** → 在 `devices/adapters/protocols.py` 加一族声明（record/respond/
+  capture/log + parser/responder 声明；详见该模块 docstring 契约），适配器引用之
+- `sim/device_tables.py` 机械地把声明构建成引擎 `PatternSpec` 表——协议声明与
+  适配器命令串**逐字对齐**（大小写不敏感，构建默认 re.IGNORECASE）
 
 ---
 
-## 三、limb_map 基线（S5 门禁必须）
+## 三、登记（自动——无需任何人工表）
 
-`bridge/limb_map.py`：import 适配器类 + `LIMB_ADAPTERS` 加条目：
+`bridge/device_discovery.py` 扫描适配器类即全量登记：spec（`load_specs`）、
+sim 引擎注册、wiring 路由全部从说明书派生。带 `DEVICE_META.connection` 的登记名
+= registry 等价设备（进 DevicePage / 引擎 / wiring）；无 connection 声明
+（如 AWG_BlueAOM 这类 AWG 页卡片）只进装配表不进 spec——与旧行为一致。
 
-```python
-from devices.adapters.demo_source import DemoSourceAdapter
-...
-"DemoSource": (DemoSourceAdapter, {}),
-```
-
-为什么：`bridge/device_discovery.py` 扫描即登记，`validate_registry.py` **S5** 断言
-"发现结果 == 装配基线（键集+类映射）"——新增适配器必须同步加基线条目，否则 S5 红。
+`tools/validate_registry.py`（t118 S4 起）改为"发现自洽"校验：发现器非空、
+每个登记名可实例化、cmd_table ∈ PROTOCOLS、`COMMAND_PATTERNS` 声明齐全 +
+说明书一致性（声明名可解析、别名无碰撞）。
 
 ---
 
@@ -227,8 +196,9 @@ resolve_timing_entry("DemoSource:frequency", bridge)
 D:\python310\python.exe tools/validate_registry.py
 ```
 
-- **S4**：说明书一致性（声明名可解析、别名无碰撞）——35 个适配器类全过
-- **S5**：发现 == 基线（新增设备必须 limb_map 同步）——33 项全过
+- **发现自洽**：发现器非空、登记名可实例化、cmd_table ∈ PROTOCOLS、
+  COMMAND_PATTERNS 声明齐全
+- **说明书一致性**：声明名可解析、别名无碰撞（39 个适配器类全过）
 
 ### 6.2 适配器冒烟（照 `sim/adapter_smoke_demo_source.py` 写）
 

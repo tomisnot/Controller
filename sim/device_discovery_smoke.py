@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-sim/device_discovery_smoke.py — 扫描发现 + 自动装配冒烟（t69 P1a）
+sim/device_discovery_smoke.py — 扫描发现 + 自动装配冒烟（t69 P1a / t118 S4）
 
 事实断言（对照业务事实，不只"不崩"）：
-  D1  扫描类数/发现登记数 == limb_map 装配基线（键集 + 类映射）
+  D1  扫描类数/发现登记数非空且全部 DevicePort 子类
+      （t118 S4：装配基线 limb_map 已删——发现器即唯一登记源）
   D2  电极 8 名（V000-V111）经 labels 协调出现且类正确
   D3  AWG 额外登记（AWG_BlueAOM/AWG_RedAOM/AddressingAWG/SPMW_AWG/PDM_AWG）
       类正确（含 BlueAWGAdapter 双登记 AWGGenerator+AWG_BlueAOM）
   D4  RF channel 语义：TrapRF/RB2 等经 DEVICE_META.connection.channel 携带
-  D5  运行时装配：_AdapterFactory._REGISTRY 键集 == 基线；bridge 装配后
-      status() 分布正常（32 台，与 block smoke 一致）
+  D5  运行时装配：_AdapterFactory._REGISTRY 键集 == 发现器登记；bridge 装配后
+      status() 分布正常（与 block smoke 一致）
   D6  新设备目录识别：临时在 devices/adapters/ 放一个说明书齐备的适配器
       类（DEVICE_NAMES + _PARAMS + DEVICE_META）→ 扫描即出现 → 删除即消失
 
@@ -32,10 +33,8 @@ os.environ.setdefault("SIM_MODE", "1")
 from sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)
 
-from bridge.limb_map import LIMB_ADAPTERS  # noqa: E402
 from bridge.device_discovery import (  # noqa: E402
     discover_adapter_classes, discover_device_registrations,
-    compare_with_baseline,
 )
 
 PASS: list = []
@@ -48,22 +47,18 @@ def check(name: str, ok: bool) -> None:
 
 def main() -> int:
     print("=" * 64)
-    print("device_discovery_smoke — 扫描发现 + 自动装配（t69 P1a）")
+    print("device_discovery_smoke — 扫描发现 + 自动装配（t69 P1a / t118 S4）")
     print("=" * 64)
 
-    # ── D1 扫描 + 等价 ──
+    # ── D1 扫描自洽 ──
     classes = discover_adapter_classes()
     check("D1a 扫描到适配器类 ≥ 25", len(classes) >= 25)
     from bridge.ports import DevicePort
     all_port = all(issubclass(c, DevicePort) for c in classes.values())
     check("D1b 全部为 DevicePort 子类", all_port)
     disc = discover_device_registrations()
-    diffs = compare_with_baseline(disc, LIMB_ADAPTERS)
-    check(f"D1c 发现登记 == 装配基线（{len(disc)} == {len(LIMB_ADAPTERS)}）",
-          len(disc) == len(LIMB_ADAPTERS) and not diffs)
-    if diffs:
-        for d in diffs[:10]:
-            print(f"      diff: {d}")
+    check(f"D1c 发现登记非空且类在扫描集（{len(disc)} 项）",
+          len(disc) > 0 and all(cls in classes.values() for cls, _ in disc.values()))
 
     # ── D2 电极 labels 协调 ──
     import re
@@ -99,7 +94,8 @@ def main() -> int:
     # ── D5 运行时装配（真实路径）──
     from bridge.core import get_bridge, _AdapterFactory, _prepopulate_factory
     _prepopulate_factory()
-    check("D5a _REGISTRY 键集 == 基线", set(_AdapterFactory._REGISTRY) == set(LIMB_ADAPTERS))
+    check("D5a _REGISTRY 键集 == 发现器登记（说明书单源）",
+          set(_AdapterFactory._REGISTRY) == set(disc))
     bridge = get_bridge(sim_mode=True)
     try:
         bridge.open()

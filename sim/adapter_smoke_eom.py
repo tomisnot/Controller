@@ -65,37 +65,6 @@ def close_enough(a: float, b: float, tol: float = 1.0) -> bool:
     return math.isfinite(a) and abs(a - b) <= tol
 
 
-def prepare_registry():
-    """准备可供 wiring.install() 使用的 registry 路径。
-
-    预存 bug（t35 引入）：instrument_registry.json v1.2 在 "instruments"
-    内放了若干字符串注释键（_comment_*），而
-    sim/scpi_devices.py:_resolve_table_and_state 对非 dict 条目崩溃，
-    导致 wiring.install() / enable_wiring_all() 全线不可用。
-
-    本脚本遵守黑盒纪律（零修改现有文件）：运行时生成一份剔除字符串条目
-    的临时副本（纯新增文件，落在 sim_output/ 下），经公开参数
-    registry_path 传给 enable_wiring。设备集合不受影响（被剔除的仅是
-    注释键）。若上游修复后原文件即可直接用，此函数自动直接返回原路径。
-    """
-    import json
-    src = os.path.join(_ROOT, "sim", "instrument_registry.json")
-    with open(src, "r", encoding="utf-8") as f:
-        registry = json.load(f)
-    instruments = registry.get("instruments", {})
-    bad = [k for k, v in instruments.items() if not isinstance(v, dict)]
-    if not bad:
-        return src, []
-    for k in bad:
-        instruments.pop(k, None)
-    tmp_dir = os.path.join(_ROOT, "sim_output", "adapter_smoke")
-    os.makedirs(tmp_dir, exist_ok=True)
-    tmp = os.path.join(tmp_dir, "instrument_registry_sanitized.json")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(registry, f, ensure_ascii=False, indent=2)
-    return tmp, bad
-
-
 def find_entries(log, pred):
     return [e for e in log if pred(e)]
 
@@ -114,28 +83,11 @@ def main() -> int:
     print("C4a EOM adapter smoke test (SIM_MODE)")
     print("=" * 72)
 
-    # 1) 启用全部 sim 接线（PyDAQmx fake + visa/serial stub + SCPI wiring）
+    # 1) 启用全部 sim 接线（PyDAQmx fake + visa/serial stub + SCPI wiring；
+    #    t118 S4：wiring 自适配器说明书派生，无需 registry 净化兜底）
     import sim_bootstrap
-    try:
-        result = sim_bootstrap.enable_wiring_all(force=True)
-        check(all(result.values()), "sim_bootstrap.enable_wiring_all", str(result))
-    except Exception as exc:
-        # 兜底：若上游未修复 "instruments 内字符串注释键" 导致
-        # register_all_from_registry 崩溃的问题，改用净化临时 registry。
-        info("enable_wiring_all failed -> fallback to sanitized registry", repr(exc))
-        stubs = {
-            "pydaqmx": sim_bootstrap.enable(force=True),
-            "pyvisa": sim_bootstrap.enable_visa_stub(force=True),
-            "serial": sim_bootstrap.enable_serial_stub(force=True),
-        }
-        check(all(stubs.values()), "sim_bootstrap stubs enabled", str(stubs))
-        reg_path, dropped = prepare_registry()
-        if dropped:
-            info("registry sanitized copy in use",
-                 f"dropped={dropped}; tmp={reg_path}")
-        ok = sim_bootstrap.enable_wiring(force=True, registry_path=reg_path)
-        check(bool(ok), "sim_bootstrap.enable_wiring (fallback)",
-              f"registry_path={reg_path}")
+    result = sim_bootstrap.enable_wiring_all(force=True)
+    check(all(result.values()), "sim_bootstrap.enable_wiring_all", str(result))
 
     from sim import wiring
     w = wiring.get_wiring()

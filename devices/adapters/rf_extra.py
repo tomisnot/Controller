@@ -631,15 +631,15 @@ class _RFAdapterBase(SetpointPort):
         return backend.query(cmd, timeout=timeout)
 
     def _lookup_registry_address(self) -> Tuple[Optional[str], Optional[int]]:
+        """从本设备说明书（DEVICE_META.connection）读 ip/port 兜底（t118）。
+
+        失败（无连接声明/无 ip）时返回 (None, None)，由类默认兜底。
+        """
         try:
-            reg_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-            with open(reg_path, "r", encoding="utf-8") as f:
-                registry = json.load(f)
-            info = registry.get("instruments", {}).get(self.DEVICE_NAME, {})
-            if not isinstance(info, dict):
-                return None, None
-            ip = info.get("ip")
-            port = info.get("port")
+            from bridge.device_discovery import connection_of
+            conn = connection_of(type(self), self.DEVICE_NAME) or {}
+            ip = conn.get("ip")
+            port = conn.get("port")
             if ip and port and str(ip).upper() != "TBD":
                 return str(ip), int(port)
         except Exception:
@@ -965,15 +965,15 @@ class AddressingXYAdapter(SetpointPort):
         backend.write(cmd)
 
     def _lookup_registry_address(self) -> Tuple[Optional[str], Optional[int]]:
+        """从本设备说明书（DEVICE_META.connection）读 ip/port 兜底（t118）。
+
+        失败（无连接声明/无 ip）时返回 (None, None)，由类默认兜底。
+        """
         try:
-            reg_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-            with open(reg_path, "r", encoding="utf-8") as f:
-                registry = json.load(f)
-            info = registry.get("instruments", {}).get(self.DEVICE_NAME, {})
-            if not isinstance(info, dict):
-                return None, None
-            ip = info.get("ip")
-            port = info.get("port")
+            from bridge.device_discovery import connection_of
+            conn = connection_of(type(self), self.DEVICE_NAME) or {}
+            ip = conn.get("ip")
+            port = conn.get("port")
             if ip and port and str(ip).upper() != "TBD":
                 return str(ip), int(port)
         except Exception:

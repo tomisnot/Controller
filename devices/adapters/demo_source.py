@@ -418,17 +418,12 @@ class DemoSourceAdapter(SetpointPort):
         backend.drain_once()      # 消费本次响应的第一个 OK
 
     def _lookup_registry_address(self) -> Tuple[Optional[str], Optional[int]]:
-        """从 sim/instrument_registry.json 读地址兜底（与 RF 族一致）。"""
+        """从本设备说明书（DEVICE_META.connection）读地址兜底（t118，与 RF 族一致）。"""
         try:
-            import json
-            reg_path = os.path.join(_ROOT, "sim", "instrument_registry.json")
-            with open(reg_path, "r", encoding="utf-8") as f:
-                registry = json.load(f)
-            info = registry.get("instruments", {}).get(self.DEVICE_NAME, {})
-            if not isinstance(info, dict):
-                return None, None
-            ip = info.get("ip")
-            port = info.get("port")
+            from bridge.device_discovery import connection_of
+            conn = connection_of(type(self), self.DEVICE_NAME) or {}
+            ip = conn.get("ip")
+            port = conn.get("port")
             if ip and port and str(ip).upper() != "TBD":
                 return str(ip), int(port)
         except Exception:  # noqa: BLE001
