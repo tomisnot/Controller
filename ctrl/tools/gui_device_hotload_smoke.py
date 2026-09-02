@@ -123,7 +123,7 @@ def main() -> int:
         if os.path.isfile(BAK):
             shutil.copy2(BAK, EOM)
             os.remove(BAK)
-        diff = subprocess.run(["git", "diff", "--", "devices/adapters/eom.py"],
+        diff = subprocess.run(["git", "diff", "--", "ctrl/devices/adapters/eom.py"],
                               capture_output=True, text=True, cwd=_ROOT)
         check("树还原：git diff eom.py 为空", diff.stdout.strip() == "")
 

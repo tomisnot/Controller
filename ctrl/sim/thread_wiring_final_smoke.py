@@ -147,7 +147,7 @@ def test_ramp_logic_in_config():
 
 def test_thread_dispatch_uses_migrator():
     """确认线程 configInstru dispatch 使用 _migrator.config()"""
-    with open("experiment/ThreadRunExperiment16_Le_withelectrode.py", encoding="utf-8") as f:
+    with open("ctrl/experiment/ThreadRunExperiment16_Le_withelectrode.py", encoding="utf-8") as f:
         src = f.read()
 
     # EOM Frequency 用 migrator
@@ -169,7 +169,7 @@ def test_thread_dispatch_uses_migrator():
 
 def test_eom_ramp_in_dispatch():
     """EOM Frequency dispatch 使用 ramp=True"""
-    with open("experiment/ThreadRunExperiment16_Le_withelectrode.py", encoding="utf-8") as f:
+    with open("ctrl/experiment/ThreadRunExperiment16_Le_withelectrode.py", encoding="utf-8") as f:
         src = f.read()
 
     # 检查 Blue Frequency 配置块包含 ramp=True

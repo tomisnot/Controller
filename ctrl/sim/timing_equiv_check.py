@@ -43,7 +43,7 @@ def load_adapter_timing():
                        full_details: [(param_name, {aliases,type,unit,timing})], ...}]
     """
     import importlib, inspect
-    adapters_dir = _ROOT / "devices/adapters"
+    adapters_dir = _ROOT / "ctrl/devices/adapters"
     results = []
 
     for py_file in sorted(adapters_dir.glob("*.py")):
@@ -109,7 +109,7 @@ def extract_config_instru_keys():
 
     Returns set of strings (param names like "Blue Frequency", "RB1 amp", etc.)
     """
-    source = _ROOT / "experiment/ThreadRunExperiment16_Le_withelectrode.py"
+    source = _ROOT / "ctrl/experiment/ThreadRunExperiment16_Le_withelectrode.py"
     text = source.read_text(encoding="utf-8")
 
     # We know from analysis: configInstru dispatches these keys

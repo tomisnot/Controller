@@ -188,7 +188,7 @@ def main() -> int:
 
     # D8 黑-box
     import ast
-    src = (_ROOT / "gui/widgets/awg_page_ui.py").read_text(encoding="utf-8")
+    src = (_ROOT / "ctrl/gui/widgets/awg_page_ui.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     forbidden = []
     for node in ast.walk(tree):

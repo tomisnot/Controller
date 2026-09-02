@@ -32,8 +32,8 @@ except Exception:
 def main() -> int:
     ap = argparse.ArgumentParser(prog="hotload_cli",
                                  description="设备整包热加载（CLI 演示/自检）")
-    ap.add_argument("file", nargs="?", help="devices/adapters/<stem>.py 路径")
-    ap.add_argument("--module", help="模块全名（如 devices.adapters.eom）")
+    ap.add_argument("file", nargs="?", help="ctrl/devices/adapters/<stem>.py 路径")
+    ap.add_argument("--module", help="模块全名（如 ctrl.devices.adapters.eom）")
     ap.add_argument("--list-changed", action="store_true",
                     help="按 mtime/大小快照列出相对上次快照变更过的设备包")
     args = ap.parse_args()
