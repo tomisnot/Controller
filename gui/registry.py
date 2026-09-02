@@ -8,11 +8,13 @@ gui.registry — GUI 窗口清单与工厂（R31 G2 引入）
 - 不做版本切换语义（只剩一个版本）
 - 不强行接线 ControlExp_v20（它的 initTab 逻辑保持不动）
 
-窗口分类：
+窗口分类（P2 后现状）：
 - GUI 主窗口：gui/windows/ — QtWidgets.QWidget，BaseWindow 子类
+  （停用窗口 AddInstruments8/AddLoops11/Calibrations/Schlag 已下沉
+  gui/windows/legacy/，不登记）
 - DAO 面板：gui/dao/ — QtWidgets.QWidget（构造签名复杂，暂不 BaseWindow 化）
-- AWG 窗口：devices/awg/WindowAWG_with_Siglent_Cheng.py — 独立窗口
-- VSG 窗口：devices/vsg/ — 独立窗口（sim 模式暂不启用）
+- AWG/VSG 老直连窗口：devices/awg/legacy/、devices/vsg/legacy/（P2-2 整目录
+  归档，不登记；活动 AWG/VSG 走 gui/widgets 新页体系）
 
 约定：
 - WINDOWS 字典 key：逻辑名称（字符串）
@@ -28,45 +30,25 @@ from __future__ import annotations
 # 格式：逻辑名 -> "module.path:ClassName"
 # module.path 不含 .py，以 . 分隔（如 gui.dao.DAOControl_1）
 #
-# 活跃（ControlExp_v20 实际实例化）：
+# 活动（ControlExp_v20 实际实例化 / C6 设备管理页）：
 #   DAOControl   → gui.dao.DAOControl_1.ControlDAO
 #   WindowDelayGenerator → gui.windows.WindowDelayGenerator_v2_Cheng.DelayGenratorWindow
-#   AddInstruments → gui.windows.WindowAddInstruments8_kj1_withelectrode.AddInstrumentsWindow
-#   AddLoops      → gui.windows.WindowAddLoops11_Le_withelectrode.AddLoopsWindow
-#   Calibration   → gui.windows.WindowCalibrations_v2_Cheng.CalibrationWindow
-#   Schlag        → gui.windows.WindowSchlag_Cheng.Schlag_window
 #   CountIterations → gui.common.CountIterations_Cheng.IterationsControl
 #   CountIterationsSL → gui.common.CountIterations_Cheng.IterationsSL
 #   DialogExpName → gui.common.DialogExpName_Cheng.TestDialog
+#   DeviceWindow/DevicePanel → C6 设备管理窗口（gui.device_window/device_panel）
 #
-# 归档（BaseWindow 已对齐，暂不使用；保留作历史记录）：
-#   DAOControl_Cheng    → 已废弃（被 DAOControl_1 取代）
-#   AOPanel_Cheng      → 已废弃（被 AOPanel_1 取代）
-#   DOPanel_Cheng      → 已废弃（被 DOPanel_1 取代）
-#   WindowAddLoops9_kj  → 已废弃（被 WindowAddLoops11 取代）
-#   WindowAddInstruments8_Qianjiao_Le → 已废弃（被 AddInstruments8_kj1 取代）
-#
-# AWG 窗口（devices/awg/）：
-#   AWG_with_Siglent → devices.awg.WindowAWG_with_Siglent_Cheng.AWG_window
-#   AWG_AOM_Addressing → devices.awg.AWG_AOM_Addressing_Cheng.AWG_window
-#   AWG_singleAddressing → devices.awg.AWG_singleAddressing_Cheng.AWG_window
-#   AWG_singleAddressing_250MHz → devices.awg.AWG_singleAddressing_250MHz_Cheng.AWG_window
-#   AWG_SP_MW → devices.awg.AWG_SP_MW_Cheng.AWG_window
-#   AWG_SP_MW_DC → devices.awg.AWG_SP_MW_DC_Cheng.AWG_window
-#   AWG_PD_MW → devices.awg.AWG_PD_MW_Cheng.AWG_window
-#
-# VSG 窗口（devices/vsg/）：
-#   VSG_SinolinkSLVS44A → devices.vsg.VSG_SinolinkSLVS44A_Tab_Le_v1.VSG_Tab（active）
-#   VSG_KSWVSG02 → devices.vsg.legacy.VSG_KSWVSG02_Tab_guo_kj.VSG_Tab（legacy）
-#   VSG_SMM100A → devices.vsg.legacy.VSG_SMM100A_Tab_Cheng.AWG_window（legacy）
+# 已归档（不登记；恢复走 legacy 目录 dotted 包路径，不复活登记条目）：
+#   P2-1：AddInstruments8/AddLoops11/Calibrations/Schlag → gui/windows/legacy/
+#   P2-2：devices/awg 老 AWG 直连窗口 + devices/vsg 老 VSG 直连窗口
+#         → devices/awg/legacy/、devices/vsg/legacy/
 
 WINDOWS = {
     # ---- GUI 主窗口（gui/windows/，BaseWindow 子类）----
-    "AddInstruments":    "gui.windows.WindowAddInstruments8_kj1_withelectrode.AddInstrumentsWindow",
-    "AddLoops":         "gui.windows.WindowAddLoops11_Le_withelectrode.AddLoopsWindow",
-    "Calibration":      "gui.windows.WindowCalibrations_v2_Cheng.CalibrationWindow",
+    # P2-1（t11）已把停用的 AddInstruments8 / AddLoops11 / Calibrations / Schlag
+    # 下沉 gui/windows/legacy/ —— 从登记表移除（无运行时消费方；恢复走 legacy
+    # dotted 路径或直接 import，不复活登记条目）。
     "WindowDelayGenerator": "gui.windows.WindowDelayGenerator_v2_Cheng.DelayGenratorWindow",
-    "Schlag":           "gui.windows.WindowSchlag_Cheng.Schlag_window",
 
     # ---- DAO 面板（gui/dao/）----
     "DAOControl":       "gui.dao.DAOControl_1.ControlDAO",
@@ -78,20 +60,8 @@ WINDOWS = {
     "CountIterationsSL": "gui.common.CountIterations_Cheng.IterationsSL",
     "DialogExpName":     "gui.common.DialogExpName_Cheng.TestDialog",
 
-    # ---- AWG 窗口（devices/awg/，sim 模式暂不实例化）----
-    "AWG_with_Siglent":             "devices.awg.WindowAWG_with_Siglent_Cheng.AWG_window",
-    "AWG_AOM_Addressing":           "devices.awg.AWG_AOM_Addressing_Cheng.AWG_window",
-    "AWG_AOM_Addressing_Cheng_1":  "devices.awg.AWG_AOM_Addressing_Cheng_1.AWG_window",
-    "AWG_singleAddressing":          "devices.awg.AWG_singleAddressing_Cheng.AWG_window",
-    "AWG_singleAddressing_250MHz":   "devices.awg.AWG_singleAddressing_250MHz_Cheng.AWG_window",
-    "AWG_SP_MW":                    "devices.awg.AWG_SP_MW_Cheng.AWG_window",
-    "AWG_SP_MW_DC":                 "devices.awg.AWG_SP_MW_DC_Cheng.AWG_window",
-    "AWG_PD_MW":                    "devices.awg.AWG_PD_MW_Cheng.AWG_window",
-
-    # ---- VSG 窗口（devices/vsg/，sim 模式暂不实例化）----
-    "VSG_SinolinkSLVS44A":  "devices.vsg.VSG_SinolinkSLVS44A_Tab_Le_v1.VSG_Tab",
-    "VSG_KSWVSG02":         "devices.vsg.legacy.VSG_KSWVSG02_Tab_guo_kj.VSG_Tab",
-    "VSG_SMM100A":          "devices.vsg.legacy.VSG_SMM100A_Tab_Cheng.AWG_window",
+    # P2-2（t12）：devices/awg 与 devices/vsg 老直连窗口整目录归档至各族 legacy/，
+    # 登记条目一并移除（原 get_window 无任何 AWG/VSG 调用点——inert 条目）。
 
     # ---- C6：设备管理窗口（纯新增，独立于主实验流程）----
     "DeviceWindow":     "gui.device_window.DeviceOverviewWindow",

@@ -6,7 +6,9 @@ _ROOT = os.path.dirname(os.path.abspath(__file__))
 _CATEGORY_DIRS = [
     "main", "experiment", "experiment/archive",
     "gui/windows", "gui/dao", "gui/common",
-    "devices/awg", "devices/vsg", "devices/pulse", "devices/analog", "devices/legacy",
+    # P2-2（t12）：devices/awg|vsg|pulse|analog 老直连窗口/驱动已整目录归档到
+    # 各族 legacy/（裸名链随迁；legacy 目录不入 sys.path = 归档即离线，恢复时
+    # 以 dotted 包路径或重新注册接入）；此处只保留活动分类目录。
     "waveforms", "params", "lib", "tools", "legacy", "sim",
     # vendored 第三方搜索根：PyDAQmx / serial / pulsestreamer / barbutils / TheImagingSourceCamera
     "vendor",
