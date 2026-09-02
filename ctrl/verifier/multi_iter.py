@@ -27,10 +27,10 @@ from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 
-from sim.sim_bootstrap import enable_wiring_all
+from ctrl.sim.sim_bootstrap import enable_wiring_all
 enable_wiring_all(force=True)
 
-from sim.wiring import get_wiring
+from ctrl.sim.wiring import get_wiring
 from .instr_driver import REPRESENTATIVE_OPS, run_path_a
 
 

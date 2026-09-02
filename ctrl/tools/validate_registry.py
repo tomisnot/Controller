@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent  # tools/ 的上级 = 项目根
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent  # tools/ 的上级 = 项目根
 
 
 def _display(level: str, strict: bool) -> str:
@@ -78,10 +78,10 @@ def check_discovery_self_consistent(rep: "Report") -> None:
     """D1/D2/D3/D5：发现器非空 + 登记名可构造 + cmd_table/COMMAND_PATTERNS 自洽。"""
     try:
         sys.path.insert(0, str(PROJECT_ROOT))
-        from bridge.device_discovery import (connection_of,
+        from ctrl.bridge.device_discovery import (connection_of,
                                              discover_adapter_classes,
                                              discover_device_registrations)
-        from devices.adapters.protocols import PROTOCOLS
+        from ctrl.devices.adapters.protocols import PROTOCOLS
     except Exception as exc:  # noqa: BLE001
         rep.emit("D0.import", "FAIL",
                  f"发现器/协议表不可导入: {type(exc).__name__}: {exc}")
@@ -179,8 +179,8 @@ def check_param_specs(rep: "Report") -> None:
     """
     try:
         sys.path.insert(0, str(PROJECT_ROOT))
-        from bridge.core import _AdapterFactory, _prepopulate_factory
-        from bridge.ports import DevicePort as _BasePort
+        from ctrl.bridge.core import _AdapterFactory, _prepopulate_factory
+        from ctrl.bridge.ports import DevicePort as _BasePort
         _prepopulate_factory()
     except Exception as exc:  # noqa: BLE001
         rep.emit("P0.import", "WARN",

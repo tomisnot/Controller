@@ -27,7 +27,7 @@ import sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SIM_MODE", "1")
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 try:
@@ -35,16 +35,16 @@ try:
 except Exception:
     pass
 
-from sim import sim_bootstrap  # noqa: E402
+from ctrl.sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)   # 主程序同款启动链
 
 from PyQt5 import QtWidgets  # noqa: E402
-from sim import wiring as wiring_mod  # noqa: E402
-from bridge.core import get_bridge  # noqa: E402
-from bridge.spec import load_specs  # noqa: E402
-from gui.device_page import DevicePage  # noqa: E402
+from ctrl.sim import wiring as wiring_mod  # noqa: E402
+from ctrl.bridge.core import get_bridge  # noqa: E402
+from ctrl.bridge.spec import load_specs  # noqa: E402
+from ctrl.gui.device_page import DevicePage  # noqa: E402
 
-EOM = os.path.join(_ROOT, "devices", "adapters", "eom.py")
+EOM = os.path.join(_ROOT, "ctrl", "devices", "adapters", "eom.py")
 BAK = EOM + ".t87guibak"
 PASS = []
 

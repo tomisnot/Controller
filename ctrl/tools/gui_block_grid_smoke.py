@@ -24,19 +24,19 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SIM_MODE", "1")
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 # 必须在 import PyQt5 / bridge 之前启用 sim wiring（与 verifier/driver.py 同款）
-from sim import sim_bootstrap  # noqa: E402
+from ctrl.sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_wiring_all(force=True)
 
 from PyQt5 import QtWidgets  # noqa: E402
 
-from bridge.core import get_bridge  # noqa: E402
-from bridge.spec import load_specs  # noqa: E402
-from gui.device_page import DevicePage  # noqa: E402
+from ctrl.bridge.core import get_bridge  # noqa: E402
+from ctrl.bridge.spec import load_specs  # noqa: E402
+from ctrl.gui.device_page import DevicePage  # noqa: E402
 
 PASS = []
 
@@ -50,7 +50,7 @@ def check(name: str, cond: bool):
 TEMP_UI_SRC = '''# -*- coding: utf-8 -*-
 """t49 冒烟临时设备 UI 模块（热加载用例）。"""
 from PyQt5 import QtWidgets
-from gui.base_device_ui import DeviceUIBase
+from ctrl.gui.base_device_ui import DeviceUIBase
 
 
 class DemoDeviceUI(DeviceUIBase):
@@ -117,7 +117,7 @@ def main() -> int:
         if body is None:
             bodies_ok = False
             break
-        from gui.widgets.launcher_ui import LauncherUI
+        from ctrl.gui.widgets.launcher_ui import LauncherUI
         if isinstance(body, LauncherUI):
             continue  # launcher 块：合法 body（打开窗口按钮+快捷参数行）
         if getattr(body, "_body_widget", None) is None:
@@ -128,7 +128,7 @@ def main() -> int:
             rows_gt0 += 1
     check("展开块 body 渲染不崩（模板有 body widget / launcher 合法）", bodies_ok)
     # t59：参数行数 = 适配器声明数（零兜底）——有声明设备行>0，无声明设备空表+占位
-    from gui.base_device_ui import DeviceUIBase as _DUIBase
+    from ctrl.gui.base_device_ui import DeviceUIBase as _DUIBase
     declared_ok = 0
     for _n in page._registry.keys():
         _b = page.body(_n)
@@ -202,7 +202,7 @@ def main() -> int:
 
     # ── 8. P3b 指示灯操作接线：断连 → 折叠禁用 → 重连 → 展开可编辑 ──
     # 目标选"工厂可重建"的 connected 设备（NI_DAQ 等特殊设备 engine 无适配器类，不可重建）
-    from bridge.core import _AdapterFactory as _AF
+    from ctrl.bridge.core import _AdapterFactory as _AF
     conn_names = [
         k for k, b in page._ordered
         if b.indicator.state() == "connected"
@@ -239,8 +239,8 @@ def main() -> int:
     check("恢复后设备仍 connected", page.block(target).indicator.state() == "connected")
 
     # ── 9. P4b AWG/VSG 特殊启动器块（设计 §6，蓝图 #7 例外） ──
-    from gui.device_page import is_launcher_device
-    from gui.widgets.launcher_ui import LauncherUI
+    from ctrl.gui.device_page import is_launcher_device
+    from ctrl.gui.widgets.launcher_ui import LauncherUI
 
     launcher_names = [k for k in specs.keys() if is_launcher_device(k, specs[k])]
     # t116：统一路由按 kind=complex——VSG_KSWVSG02 未登记（legacy）→ simple→模板，
@@ -298,7 +298,7 @@ def main() -> int:
 
     # ── 10. P4b 布局打磨：列数上限封顶（宽屏 >MAX_GRID_COLS 时封顶） + t63 收紧凑终值 ──
     # t63 终值：BLOCK_MIN_WIDTH=80 / MAX_GRID_COLS=9（用户指定紧凑网格）。以下断言读常量不硬编码。
-    from gui.device_page import BLOCK_MIN_WIDTH as _BMW, MAX_GRID_COLS as _MGC
+    from ctrl.gui.device_page import BLOCK_MIN_WIDTH as _BMW, MAX_GRID_COLS as _MGC
     page.scroll.resize(900, 600)
     page.relayout()
     narrow_cols = page._cols
@@ -406,7 +406,7 @@ def main() -> int:
     import json as _json
     import tempfile as _tempfile
     from PyQt5 import QtCore as _QtCore, QtGui as _QtGui
-    import gui.device_page as _dp_mod
+    import ctrl.gui.device_page as _dp_mod
     _reg_names = list(page._registry.keys())
     check("默认显示序 = registry 序（首位一致）", page._grid_names()[0] == _reg_names[0])
 
@@ -474,7 +474,7 @@ def main() -> int:
     # ── 14. t86 S1 参数快照 保存/加载（说明书驱动 + 旧格式兼容） ──
     import json as _json2
     import tempfile as _tmp2
-    from gui.param_persistence import (convert_legacy_rows, save_snapshot,
+    from ctrl.gui.param_persistence import (convert_legacy_rows, save_snapshot,
                                        load_snapshot)
     # 14a. 保存→载入往返（设备级 + 页面级）
     _blue = page.body("BlueEOM")
@@ -498,7 +498,7 @@ def main() -> int:
           _dev.get("BlueEOM", {}).get("power") == -3.0)
     check("14d 旧格式转换无未识别", len(_unrec) == 0)
     # 14e. 自定义页钩子可覆写（save_snapshot/load_snapshot）
-    from gui.base_device_ui import DeviceUIBase as _DUI2
+    from ctrl.gui.base_device_ui import DeviceUIBase as _DUI2
     class _CustomSnap(_DUI2):
         skip_footer = True
         def save_snapshot(self):
@@ -524,8 +524,8 @@ def main() -> int:
     check("14g 载入后提交→绿", "d4edda" in (_fc.styleSheet() or ""))
 
     # ── 15. t89 S3 independent 型设备入口块（Detector/trapCamera/SLM） ──
-    from devices.independent import INDEPENDENT_DEVICES as _IND, status_probe
-    from gui.widgets.independent_ui import IndependentUI as _IndUI
+    from ctrl.devices.independent import INDEPENDENT_DEVICES as _IND, status_probe
+    from ctrl.gui.widgets.independent_ui import IndependentUI as _IndUI
     _ind_names = [n for n, _ in page._independent_blocks]
     check("15a independent 块 3 个（Detector/trapCamera/SLM）",
           set(_ind_names) == {"Detector", "trapCamera", "SLM"})

@@ -32,11 +32,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 # 1) enable_wiring_all 必须在任何 import 之前
-from sim.sim_bootstrap import enable_wiring_all   # sim 包内
+from ctrl.sim.sim_bootstrap import enable_wiring_all   # sim 包内
 enable_wiring_all(force=True)
 
 # 2) 拿到 wiring 入口
-from sim.wiring import get_wiring
+from ctrl.sim.wiring import get_wiring
 _wiring = get_wiring()
 assert _wiring is not None, "enable_wiring_all 之后 get_wiring() 必须非空"
 
@@ -140,7 +140,7 @@ def run_path_b(ops: List[InstrDriverSpec] = REPRESENTATIVE_OPS
     """TCP 路径：ScpiTCPClient → ScpiTCPServer → Engine。
     返回 (log, warnings) — warnings 列出未路由 / TCP 失败的 device。
     """
-    from sim.scpi_engine import ScpiTCPClient
+    from ctrl.sim.scpi_engine import ScpiTCPClient
     eng = _wiring.get_engine()
 
     warnings: List[str] = []

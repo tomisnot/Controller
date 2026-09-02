@@ -18,22 +18,22 @@ import os
 import sys
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent
+_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SIM_MODE", "1")
 
-from sim import sim_bootstrap  # noqa: E402
+from ctrl.sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)
 
 from PyQt5 import QtCore, QtGui, QtWidgets  # noqa: E402
 
-from bridge.core import get_bridge  # noqa: E402
-from gui.widgets.awg_page_ui import AWGPageUI  # noqa: E402
-from gui.widgets.awg_dock_card import AWGCard, AWGDockContent  # noqa: E402
-from gui.waveform_register import scan_waveforms  # noqa: E402
+from ctrl.bridge.core import get_bridge  # noqa: E402
+from ctrl.gui.widgets.awg_page_ui import AWGPageUI  # noqa: E402
+from ctrl.gui.widgets.awg_dock_card import AWGCard, AWGDockContent  # noqa: E402
+from ctrl.gui.waveform_register import scan_waveforms  # noqa: E402
 
 PASS: list = []
 
@@ -53,7 +53,7 @@ def main() -> int:
     # ── t109：真实装配顺序（未 open bridge）——复现原空白场景 → 修复后非空 ──
     # main/ControlExp_v20.py：AWGPageUI 创建（L1305）早于 DevicePage 的 bridge.open
     # （L1465）——awg_card_devices 必须自愈（_prepopulate_factory 幂等），否则 0 dock 空白
-    from gui.widgets.awg_page_ui import awg_card_devices as _acd
+    from ctrl.gui.widgets.awg_page_ui import awg_card_devices as _acd
     _names_noopen = _acd()
     check("T1 未 open 时 awg_card_devices 非空（≥3）", len(_names_noopen) >= 3,
           f"n={len(_names_noopen)}")
@@ -77,7 +77,7 @@ def main() -> int:
     cards = page._cards
 
     # D1 卡片 = QFrame（AWGCard）+ 边框 QSS
-    from gui.widgets.awg_dock_card import AWGCard
+    from ctrl.gui.widgets.awg_dock_card import AWGCard
     check("D1 卡片为 QFrame（AWGCard，≥3）",
           len(cards) >= 3 and all(isinstance(c, AWGCard) for c in cards.values()),
           f"n={len(cards)}")

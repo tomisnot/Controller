@@ -19,7 +19,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 os.environ.setdefault("SIM_MODE", "1")
@@ -38,10 +38,10 @@ def main() -> int:
                     help="按 mtime/大小快照列出相对上次快照变更过的设备包")
     args = ap.parse_args()
 
-    from sim import sim_bootstrap
+    from ctrl.sim import sim_bootstrap
     sim_bootstrap.enable_all(force=True)
-    from bridge.core import get_bridge
-    from bridge.device_hotload import reload_adapter_package, scan_changed_packages
+    from ctrl.bridge.core import get_bridge
+    from ctrl.bridge.device_hotload import reload_adapter_package, scan_changed_packages
 
     if args.list_changed:
         changed = scan_changed_packages()

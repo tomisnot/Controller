@@ -22,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SIM_MODE", "1")
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 try:
@@ -30,14 +30,14 @@ try:
 except Exception:
     pass
 
-from sim import sim_bootstrap  # noqa: E402
+from ctrl.sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)   # 主程序同款全量链（t62）
 
 from PyQt5 import QtWidgets  # noqa: E402
-from bridge.core import get_bridge  # noqa: E402
-from bridge.ports import Waveform  # noqa: E402
-from gui.base_device_ui import ScientificLineEdit  # noqa: E402
-from gui.widgets.vsg_page_ui import VSGPageUI  # noqa: E402
+from ctrl.bridge.core import get_bridge  # noqa: E402
+from ctrl.bridge.ports import Waveform  # noqa: E402
+from ctrl.gui.base_device_ui import ScientificLineEdit  # noqa: E402
+from ctrl.gui.widgets.vsg_page_ui import VSGPageUI  # noqa: E402
 
 DEV = "VSG_SinolinkSLVS44A"
 PASS = []
@@ -87,7 +87,7 @@ def main() -> int:
           f"last={getattr(log_f[-1], 'value', None) if log_f else None}")
     # 引擎侧核值（sim 无 CW 查询回读模型=known gap pending_fixes"get 缓存化"，
     # 值到达的唯一真证=引擎收到命令）
-    from sim import wiring as wiring_mod
+    from ctrl.sim import wiring as wiring_mod
     w = wiring_mod.get_wiring()
     eng_cmds = [e.get("cmd", "") for e in w.get_command_log(DEV)] if w else []
     freq_cmd = [c for c in eng_cmds if "FREQuency:CW" in c and "6800000000" in c]
@@ -154,7 +154,7 @@ def main() -> int:
 
     # ── 黑盒纪律：逐行扫真实 import（不受文档/注释文字干扰；
     #    上一版全文 grep 会被 docstring 里的"不 import socket/pyvisa"字样误伤） ──
-    page_path = os.path.join(_ROOT, "gui", "widgets", "vsg_page_ui.py")
+    page_path = os.path.join(_ROOT, "ctrl", "gui", "widgets", "vsg_page_ui.py")
     src = open(page_path, encoding="utf-8").read()
     bad_imports = []
     for ln in src.splitlines():
