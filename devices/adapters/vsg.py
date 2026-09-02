@@ -51,6 +51,7 @@ from bridge.ports import DevicePort, DeviceStatus, WaveformPort, Waveform
 from bridge.connection import get_manager
 # t82 R2：socket 后端连接失效自动重连+单次重试
 from devices.adapters._conn_retry import run_with_reconnect
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -234,8 +235,8 @@ class VSGAdapter(WaveformPort):
         "iq_state":       dict(aliases=("iq",),        type="enum",  options=("ON","OFF")),
         "output_state":   dict(aliases=("outp",),      type="enum",  options=("ON","OFF")),
     }
-    # 复杂设备命令模式：IQ/ARB/WSEGment 上传流程序列
-    COMMAND_PATTERNS = [
+    # 复杂设备命令模式：IQ/ARB/WSEGment 上传流程序列（doc-only）
+    UPLOAD_FLOW = [
         "SOURce:BB:ARBitrary:STATe OFF",  # 关闭旧 ARB
         "SOURce:IQ:STATe 0",              # 关闭 IQ
         "SOURce1:FREQuency:CW <freq>",    # 设载波频率
@@ -244,6 +245,9 @@ class VSGAdapter(WaveformPort):
         "SOURce:BB:ARBitrary:WSEGment:...",  # WSEGment 配置
         "SOURce:BB:ARBitrary:STATe ON",   # 开启 ARB
     ]
+    # t118 S1：协议声明（单一事实源）——VSG SLVS44A registry cmd_table=vsg_slvs44a
+    CMD_TABLE: str = "vsg_slvs44a"
+    COMMAND_PATTERNS: Any = PROTOCOLS["vsg_slvs44a"]
     # 旧声明保留（兼容层 fallback）
     _SUPPORTED_PARAMS: Tuple[str, ...] = (
         "frequency", "power", "arb_state", "iq_state", "output_state",
@@ -522,7 +526,10 @@ class SM100AAdapter(VSGAdapter):
     DEVICE_NAME = "VSG_RohdeSchwarz_SMM100A"
     DEFAULT_IP = "192.168.1.28"
     DEFAULT_PORT = 5025
-    # t68 P0b-3：SM100A 无 iq_state（继承基类 COMMAND_PATTERNS）
+    # t118：registry cmd_table=keysight_awg（SMM100A 走 keysight_awg 表）
+    CMD_TABLE: str = "keysight_awg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
+    # t68 P0b-3：SM100A 无 iq_state（继承基类 UPLOAD_FLOW）
     _PARAMS: Dict[str, dict] = {
         "frequency":      dict(aliases=("freq",),      type="float", unit="Hz",     timing=True),
         "power":          dict(aliases=("pow",),       type="float", unit="dBm",    timing=False),

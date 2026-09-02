@@ -62,6 +62,7 @@ from bridge.ports import DevicePort, DeviceStatus, SetpointPort
 from bridge.connection import get_manager
 # t82 R2：socket 后端连接失效自动重连+单次重试
 from devices.adapters._conn_retry import run_with_reconnect
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -332,6 +333,9 @@ class _RFAdapterBase(SetpointPort):
     DEVICE_META: Dict[str, Any] = dict(
         connection=dict(driver="socket", ip="", port=5025, channel=None),
     )
+    # t118 S1：协议声明（单一事实源）——RF 族默认 siglent_sdg（registry cmd_table）
+    CMD_TABLE: str = "siglent_sdg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["siglent_sdg"]
 
     def __init__(
         self,
@@ -646,6 +650,9 @@ class CoolmotAOMAdapter(_RFAdapterBase):
     DEVICE_META = dict(
         connection=dict(driver="socket", ip="192.168.1.11", port=5025, channel="C1"),
     )
+    # t118：registry cmd_table=siglent_sdg_md（MDWV 调制命令）
+    CMD_TABLE: str = "siglent_sdg_md"
+    COMMAND_PATTERNS: Any = PROTOCOLS["siglent_sdg_md"]
 
 
 class CoolpushAOMAdapter(_RFAdapterBase):
@@ -662,6 +669,9 @@ class CoolpushAOMAdapter(_RFAdapterBase):
     DEVICE_META = dict(
         connection=dict(driver="socket", ip="192.168.1.11", port=5025, channel="C2"),
     )
+    # t118：registry cmd_table=siglent_sdg_md（MDWV 调制命令）
+    CMD_TABLE: str = "siglent_sdg_md"
+    COMMAND_PATTERNS: Any = PROTOCOLS["siglent_sdg_md"]
 
 
 class RepumpAdapter(_RFAdapterBase):

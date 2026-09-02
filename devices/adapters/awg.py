@@ -58,6 +58,7 @@ from bridge.ports import DevicePort, DeviceStatus, WaveformPort, Waveform
 from bridge.connection import get_manager
 # t82 R2：socket 后端连接失效自动重连+单次重试
 from devices.adapters._conn_retry import run_with_reconnect
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -254,12 +255,15 @@ class SiglentSDGAdapter(WaveformPort):
         "output_state":   dict(aliases=("outp",),        type="enum",  options=("ON","OFF")),
         "waveform_type":  dict(aliases=("wvtp",),        type="enum",  options=("SINE","DC","RAMP","PULSE","ARB")),
     }
-    # 复杂设备命令模式：波形上传流程序列（Python list of str/元组）
-    COMMAND_PATTERNS = [
+    # 复杂设备命令模式：波形上传流程序列（doc-only，引擎表另见 COMMAND_PATTERNS）
+    UPLOAD_FLOW = [
         "{ch}:BSWV WVTP,ARB",
         '{ch}:WVDT WAVENAME,<name>,FREQ,<f>,AMPL,<a>,OFST,<o>,PHASE,<p>,WAVEDATA,<data>',
         "{ch}:ARWV NAME,<name>",
     ]
+    # t118 S1：协议声明（单一事实源）——Siglent AWG 族 registry cmd_table=siglent_sdg
+    CMD_TABLE: str = "siglent_sdg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["siglent_sdg"]
     # 旧声明保留（兼容层 fallback；_declared_param_names() 有 _PARAMS 时不读此属性）
     _SUPPORTED_PARAMS: Tuple[str, ...] = (
         "frequency", "voltage", "offset", "phase",
@@ -586,6 +590,9 @@ class BlueAWGAdapter(SiglentSDGAdapter):
     DEFAULT_IP = "192.168.1.22"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
+    # t118：registry cmd_table=keysight_awg（AWGGenerator 引擎表）
+    CMD_TABLE: str = "keysight_awg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
 
 
 class BlueAWGAdapter_CH2(SiglentSDGAdapter):
@@ -635,6 +642,9 @@ class AWGVxAdapter(SiglentSDGAdapter):
     DEFAULT_IP = ""
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
+    # t118：registry cmd_table=keysight_awg（Vx/Vy/Vz 走 keysight 引擎表）
+    CMD_TABLE: str = "keysight_awg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
 
 
 class AWGVyAdapter(SiglentSDGAdapter):
@@ -644,6 +654,9 @@ class AWGVyAdapter(SiglentSDGAdapter):
     DEFAULT_IP = ""
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
+    # t118：registry cmd_table=keysight_awg
+    CMD_TABLE: str = "keysight_awg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
 
 
 class AWGVzAdapter(SiglentSDGAdapter):
@@ -653,6 +666,9 @@ class AWGVzAdapter(SiglentSDGAdapter):
     DEFAULT_IP = ""
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 2
+    # t118：registry cmd_table=keysight_awg
+    CMD_TABLE: str = "keysight_awg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
 
 
 class RamanModAWGAdapter(SiglentSDGAdapter):

@@ -53,6 +53,7 @@ if _ROOT not in sys.path:
 
 from bridge.connection import get_manager
 from bridge.ports import DevicePort, DeviceStatus, SetpointPort
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +248,10 @@ class ElectrodeAdapter(SetpointPort):
         "V8offset(V111)": dict(aggregate=dict(slot="offsets", label="V111")),
     }
     _COMPOSITE_BULK: Dict[str, str] = {"method": "apply_axis_voltages"}
+
+    # t118 S1：协议声明（单一事实源）——3D 电极走 Siglent SDG（C{ch}:BSWV WVTP,DC）
+    CMD_TABLE: str = "siglent_sdg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["siglent_sdg"]
 
     @staticmethod
     def apply_axis_voltages(axes, offsets) -> None:

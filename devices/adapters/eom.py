@@ -59,6 +59,7 @@ from bridge.ports import DevicePort, DeviceStatus, SetpointPort
 from bridge.connection import get_manager
 # t82 R2：socket 后端连接失效自动重连+单次重试
 from devices.adapters._conn_retry import run_with_reconnect
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -356,6 +357,9 @@ class _EOMAdapterBase(SetpointPort):
         "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
         "power":     dict(aliases=("pow",), type="float", unit="dBm", timing=True),
     }
+    # t118 S1：协议声明（单一事实源）——引擎按此重建 keysight_eom 命令表
+    CMD_TABLE: str = "keysight_eom"
+    COMMAND_PATTERNS: Any = PROTOCOLS["keysight_eom"]
 
     def __init__(
         self,

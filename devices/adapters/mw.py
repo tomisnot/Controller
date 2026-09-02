@@ -49,6 +49,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from bridge.ports import DevicePort, DeviceStatus, SetpointPort
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +135,9 @@ class _MWBase(SetpointPort):
     _PARAMS: Dict[str, dict] = {
         "frequency": dict(aliases=("freq",), type="float", unit="Hz", timing=True),
     }
+    # t118 S1：协议声明（单一事实源）——MW 族按 registry cmd_table=keysight_awg
+    CMD_TABLE: str = "keysight_awg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
 
     def __init__(self, address: Optional[str] = None, **kwargs: Any) -> None:
         if not self.device_name:

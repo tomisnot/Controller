@@ -44,6 +44,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from bridge.ports import DevicePort, DeviceStatus, SetpointPort
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -276,6 +277,9 @@ class DemoSourceAdapter(SetpointPort):
     # 登记名（发现器解析顺序：DEVICE_NAMES → DEVICE_META.name → DEVICE_NAME）
     # 多台设备复用一类时在此元组加登记名即可（如 ("DemoSource", "DemoSource2")）。
     DEVICE_NAMES: Tuple[str, ...] = ("DemoSource",)
+    # t118 S1：协议声明（单一事实源）——DemoSource registry cmd_table=demo_source
+    CMD_TABLE: str = "demo_source"
+    COMMAND_PATTERNS: Any = PROTOCOLS["demo_source"]
 
     def __init__(
         self,

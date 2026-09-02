@@ -25,6 +25,7 @@ if _ROOT not in sys.path:
 
 from bridge.ports import DevicePort, DeviceStatus, SerialPort
 from bridge.connection import get_manager
+from devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -207,6 +208,9 @@ class FreezingPulseAdapter(SerialPort):
     }
     # t69 P1a：登记名（SCPI 引擎名）——发现器据此装配
     DEVICE_NAMES = ("FreezingPulse",)
+    # t118 S1：协议声明（单一事实源）——KDT259420 串口协议
+    CMD_TABLE: str = "kdt259420"
+    COMMAND_PATTERNS: Any = PROTOCOLS["kdt259420"]
 
     def __init__(
         self,

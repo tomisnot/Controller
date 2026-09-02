@@ -61,6 +61,7 @@ if _ROOT not in sys.path:
 
 from bridge.ports import DevicePort, DeviceStatus, SetpointPort
 from bridge.connection import get_manager
+from devices.adapters.protocols import PROTOCOLS
 # t82 R2：socket 后端连接失效自动重连+单次重试
 from devices.adapters._conn_retry import run_with_reconnect
 
@@ -317,6 +318,9 @@ class _RFAdapterBase(SetpointPort):
     DEVICE_META: Dict[str, Any] = dict(
         connection=dict(driver="socket", ip="", port=5025, channel=None),
     )
+    # t118 S1：协议声明（单一事实源）——RF extra 族默认 siglent_sdg
+    CMD_TABLE: str = "siglent_sdg"
+    COMMAND_PATTERNS: Any = PROTOCOLS["siglent_sdg"]
 
     def __init__(
         self,
@@ -723,6 +727,9 @@ class RB1Adapter(_RFAdapterBase):
     DEVICE_META = dict(
         connection=dict(driver="socket", ip="192.168.1.23", port=5025, channel="C1"),
     )
+    # t118：registry cmd_table=siglent_sdg_md（MDWV 调制命令）
+    CMD_TABLE: str = "siglent_sdg_md"
+    COMMAND_PATTERNS: Any = PROTOCOLS["siglent_sdg_md"]
 
 
 class RB2Adapter(_RFAdapterBase):
@@ -794,6 +801,9 @@ class AddressingXYAdapter(SetpointPort):
     DEVICE_META = dict(
         connection=dict(driver="socket", ip="192.168.1.7", port=5025, channel=None),
     )
+    # t118：registry cmd_table=addressing_xy（XADJUST/YADJUST 自定义协议）
+    CMD_TABLE: str = "addressing_xy"
+    COMMAND_PATTERNS: Any = PROTOCOLS["addressing_xy"]
 
     def __init__(
         self,
