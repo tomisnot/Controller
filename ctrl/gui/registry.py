@@ -44,28 +44,28 @@ from __future__ import annotations
 #         → devices/awg/legacy/、devices/vsg/legacy/
 
 WINDOWS = {
-    # ---- GUI 主窗口（gui/windows/，BaseWindow 子类）----
+    # ---- GUI 主窗口（gui/windows/，BaseWindow 子类；P3: 包路径 ctrl.gui.*）----
     # P2-1（t11）已把停用的 AddInstruments8 / AddLoops11 / Calibrations / Schlag
     # 下沉 gui/windows/legacy/ —— 从登记表移除（无运行时消费方；恢复走 legacy
     # dotted 路径或直接 import，不复活登记条目）。
-    "WindowDelayGenerator": "gui.windows.WindowDelayGenerator_v2_Cheng.DelayGenratorWindow",
+    "WindowDelayGenerator": "ctrl.gui.windows.WindowDelayGenerator_v2_Cheng.DelayGenratorWindow",
 
     # ---- DAO 面板（gui/dao/）----
-    "DAOControl":       "gui.dao.DAOControl_1.ControlDAO",
-    "AOPanel":          "gui.dao.AOPanel_1.PanelAO",
-    "DOPanel":          "gui.dao.DOPanel_1.PanelDO",
+    "DAOControl":       "ctrl.gui.dao.DAOControl_1.ControlDAO",
+    "AOPanel":          "ctrl.gui.dao.AOPanel_1.PanelAO",
+    "DOPanel":          "ctrl.gui.dao.DOPanel_1.PanelDO",
 
     # ---- Common（gui/common/）----
-    "CountIterations":   "gui.common.CountIterations_Cheng.IterationsControl",
-    "CountIterationsSL": "gui.common.CountIterations_Cheng.IterationsSL",
-    "DialogExpName":     "gui.common.DialogExpName_Cheng.TestDialog",
+    "CountIterations":   "ctrl.gui.common.CountIterations_Cheng.IterationsControl",
+    "CountIterationsSL": "ctrl.gui.common.CountIterations_Cheng.IterationsSL",
+    "DialogExpName":     "ctrl.gui.common.DialogExpName_Cheng.TestDialog",
 
     # P2-2（t12）：devices/awg 与 devices/vsg 老直连窗口整目录归档至各族 legacy/，
     # 登记条目一并移除（原 get_window 无任何 AWG/VSG 调用点——inert 条目）。
 
     # ---- C6：设备管理窗口（纯新增，独立于主实验流程）----
-    "DeviceWindow":     "gui.device_window.DeviceOverviewWindow",
-    "DevicePanel":      "gui.device_panel.DevicePanel",
+    "DeviceWindow":     "ctrl.gui.device_window.DeviceOverviewWindow",
+    "DevicePanel":      "ctrl.gui.device_panel.DevicePanel",
 }
 
 

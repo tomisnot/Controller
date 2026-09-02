@@ -22,14 +22,14 @@ _QUERY_DEFAULT = os.environ.get("DAQ_FAKE_VISA_QUERY_DEFAULT", "0.0")
 
 
 def _try_route_to_engine(address: str):
-    """查询 sim.wiring 是否已安装且能路由此 address。
+    """查询 ctrl.sim.wiring 是否已安装且能路由此 address。
 
     返回 (engine, device_name) 或 (None, None)。
     异常一律吞掉并返 None（保证 t1 no-op 行为不被破坏）。
     """
     try:
-        # sim.wiring 在 controller 根目录的 sim 包内；避免循环 import 用 sys.modules 探测
-        wiring_mod = __import__("sim.wiring", fromlist=["get_wiring"])
+        # P3: wiring 在 ctrl/sim 包内；避免循环 import 用 __import__ 探测
+        wiring_mod = __import__("ctrl.sim.wiring", fromlist=["get_wiring"])
         w = wiring_mod.get_wiring()
     except Exception:
         return None, None

@@ -33,7 +33,7 @@ def _orig_create_connection():
 
 def _socket_is_patched() -> bool:
     """检测 socket.create_connection 是否被 patch。"""
-    return socket.create_connection.__module__ == "sim.wiring" or \
+    return socket.create_connection.__module__ == "ctrl.sim.wiring" or \
            socket.create_connection.__name__ == "_patched_create_connection"
 
 

@@ -109,8 +109,8 @@ def main() -> int:
     connected = sum(1 for s in st.values() if getattr(s, "connected", False))
     print(f"      分布: connected={connected} / total={len(st)}")
 
-    # ── D6 新设备目录自动识别（临时模块，清理兜底）──
-    tmp_path = Path(_ROOT) / "devices" / "adapters" / "zz_discovery_demo.py"
+    # ── D6 新设备目录自动识别（临时模块，清理兜底；P3: 适配器包在 ctrl/devices）──
+    tmp_path = Path(_ROOT) / "ctrl" / "devices" / "adapters" / "zz_discovery_demo.py"
     demo_src = '''
 # -*- coding: utf-8 -*-
 """t69 演示：新设备说明书齐备 → 扫描即登记（冒烟临时模块，运行后删除）。"""
@@ -125,7 +125,7 @@ class ZzDemoAdapter(SetpointPort):
         tmp_path.write_text(demo_src, encoding="utf-8")
         # 重新扫描（新模块进入发现范围）
         import importlib
-        mod = importlib.import_module("devices.adapters.zz_discovery_demo")
+        mod = importlib.import_module("ctrl.devices.adapters.zz_discovery_demo")
         classes2 = discover_adapter_classes()
         disc2 = discover_device_registrations()
         check("D6a 新设备目录加入即被识别",
@@ -136,8 +136,8 @@ class ZzDemoAdapter(SetpointPort):
     finally:
         # 清理：删文件 + sys.modules 摘除（无残留）
         tmp_path.unlink(missing_ok=True)
-        sys.modules.pop("devices.adapters.zz_discovery_demo", None)
-        sys.modules.pop("devices.adapters", None)  # 触发包重载（下次扫描重列）
+        sys.modules.pop("ctrl.devices.adapters.zz_discovery_demo", None)
+        sys.modules.pop("ctrl.devices.adapters", None)  # 触发包重载（下次扫描重列）
     classes3 = discover_adapter_classes()
     check("D6c 删除后消失（无残留）",
           "ZzDemoAdapter" not in classes3 and "ZzDemoDevice" not in
