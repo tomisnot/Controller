@@ -448,6 +448,22 @@
             "scpi_family": "VSG_KSWVSG02",
             "role": "K&S VSG (legacy/备选)",
             "status": "legacy"
+        },
+
+        "_comment_t117_DemoSource_section": "===== t117 演示新设备从零接入（docs/device_onboarding.md 配套）=====",
+        "DemoSource": {
+            "_comment": "t117 演示信号源 DemoSource（192.168.9.99:5025 socket；frequency/power；kind=simple）",
+            "mode": "fake",
+            "driver": "socket",
+            "engine_name": "DemoSource",
+            "ip": "192.168.9.99",
+            "port": 5025,
+            "sim_port": 0,
+            "cmd_table": "demo_source",
+            "scpi_family": "DEMOSOURCE",
+            "role": "Demo RF source (t117 onboarding demo)",
+            "config_method": "FREQ <Hz> / POW <dBm>",
+            "protocol": "FREQ <val>Hz\\r\\n, POW <val>dBm\\r\\n, *IDN?"
         }
     },
 
@@ -480,7 +496,8 @@
         "CoolpushAOM":    {"ip": "192.168.1.11", "port": 5025},
         "Repump":         {"ip": "192.168.1.2",  "port": 5025},
         "RamanRepump":    {"ip": "192.168.1.2",  "port": 5025},
-        "VSG_SinolinkSLVS44A": {"ip": "192.168.1.27", "port": 5025}
+        "VSG_SinolinkSLVS44A": {"ip": "192.168.1.27", "port": 5025},
+        "DemoSource":     {"ip": "192.168.9.99", "port": 5025}
     },
 
     "_t5_visa_routes": {

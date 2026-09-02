@@ -63,6 +63,7 @@ DEVICE_SMOKES = [
     ("sim/adapter_smoke_rf_extra.py",   "C4E2_SMOKE_RESULT=PASS"),      # t42 RF 后批 ×7
     ("sim/timing_equiv_check.py",       "TIMING_EQUIV_RESULT=PASS"),   # P4 时序接入等价（声明驱动 vs 旧分支）
     ("sim/independent_devices_smoke.py", "INDEPENDENT_DEVICES_SMOKE_RESULT=PASS"),  # t89 S3 independent 入口
+    ("sim/adapter_smoke_demo_source.py", "DEMO_SOURCE_SMOKE_RESULT=PASS"),  # t117 新设备从零接入实证（DemoSource）
 ]
 
 

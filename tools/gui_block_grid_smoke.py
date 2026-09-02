@@ -75,13 +75,13 @@ def main() -> int:
         pass  # sim 下部分设备 open 失败可接受（stub 兜底）
 
     specs = load_specs()
-    check("registry 设备数 = 32", len(specs) == 32)
+    check("registry 设备数 = 33", len(specs) == 33)
 
     page = DevicePage(bridge=bridge, specs=specs, refresh_ms=2000)
 
-    # ── 1. 32 块生成（registry 顺序） ──
+    # ── 1. 33 块生成（registry 顺序） ──
     n_blocks = len(page._blocks)
-    check("设备块生成 = 32", n_blocks == 32)
+    check("设备块生成 = 33", n_blocks == 33)
     order_ok = list(page._blocks.keys()) == list(specs.keys())
     check("块顺序 = registry 顺序", order_ok)
 
@@ -149,7 +149,7 @@ def main() -> int:
     page.collapse_all()
     page.relayout()
     grid_count = page._grid.count()
-    check("网格重排后块数 = 32+independent", grid_count == 32 + len(page._independent_blocks))
+    check("网格重排后块数 = 33+independent", grid_count == 33 + len(page._independent_blocks))
     check("折叠后 body 隐藏", all(not b.content_widget.isVisible() for _k, b in page._ordered))
 
     # ── 7. 热加载全流程（P2a）：载入 → 建块 → 替换 → 删除卸载 ──
@@ -160,12 +160,12 @@ def main() -> int:
     with open(demo_py, "w", encoding="utf-8") as f:
         f.write(TEMP_UI_SRC)
 
-    # 7a. 载入 → 建块 → 插网格（网格总数 = registry 32 + independent 3）
+    # 7a. 载入 → 建块 → 插网格（网格总数 = registry 33 + independent 3）
     _ind_n = len(page._independent_blocks)
     ok_install = page.install_ui_file(demo_py, "DemoDeviceUI")
     check("热加载安装成功", ok_install)
     check("热加载块已注册", "DemoDevice" in page._registry)
-    check("热加载块网格插入（33+independent 块）", page._grid.count() == 33 + _ind_n)
+    check("热加载块网格插入（34+independent 块）", page._grid.count() == 34 + _ind_n)
     body0 = page.body("DemoDevice")
     check("热加载 body 为自定义 UI 类",
           body0 is not None and body0.__class__.__name__ == "DemoDeviceUI")
@@ -177,7 +177,7 @@ def main() -> int:
     check("替换安装成功", ok_again)
     check("替换后仅 1 个 DemoDevice 块",
           len([k for k in page._registry.keys() if k == "DemoDevice"]) == 1)
-    check("替换后网格仍 33+independent 块", page._grid.count() == 33 + _ind_n)
+    check("替换后网格仍 34+independent 块", page._grid.count() == 34 + _ind_n)
     body1 = page.body("DemoDevice")
     check("替换后 body 为新实例", body1 is not body0)
     check("替换后新模块仍在 sys.modules", mod_name0 in sys.modules)
@@ -190,7 +190,7 @@ def main() -> int:
     # 7d. 删除 → 卸载 → sys.modules 无残留
     check("删除卸载成功", page._remove_block("DemoDevice", confirm=False) is True)
     check("删除后块表移除", "DemoDevice" not in page._registry)
-    check("删除后网格回 32+independent", page._grid.count() == 32 + _ind_n)
+    check("删除后网格回 33+independent", page._grid.count() == 33 + _ind_n)
     check("删除后 sys.modules 无残留", mod_name0 not in sys.modules)
 
     # 清理临时目录
@@ -253,9 +253,9 @@ def main() -> int:
     )
     check("launcher 块 body 均为 LauncherUI", launcher_ok)
 
-    # 非 launcher 设备（如 BlueEOM / AWG_electrodes 电极矩阵）仍为模板参数表
+    # 非 launcher 设备（如 BlueEOM / AWG_electrodes 电极矩阵 / DemoSource）仍为模板参数表
     non_launcher = [k for k in specs.keys() if not is_launcher_device(k, specs[k])]
-    check("非 launcher 设备存在（模板表主体）", len(non_launcher) == 25)
+    check("非 launcher 设备存在（模板表主体）", len(non_launcher) == 26)
     templ_ok = all(
         page.body(n) is not None and not isinstance(page.body(n), LauncherUI)
         for n in non_launcher

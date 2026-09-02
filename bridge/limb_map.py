@@ -43,6 +43,7 @@ from devices.adapters.rf_extra import (
     OPAdapter, PushOPAdapter, RB1Adapter, RB2Adapter, RB3Adapter,
     AddressingAdapter, AddressingXYAdapter,
 )
+from devices.adapters.demo_source import DemoSourceAdapter  # t117 演示新设备
 
 
 # ---------------------------------------------------------------------------
@@ -110,6 +111,12 @@ LIMB_ADAPTERS: Dict[str, Tuple[type, Dict[str, Any]]] = {
     "RB3":           (RB3Adapter,           {"channel": 1}),
     "AddressingRF":  (AddressingAdapter,    {"channel": 1}),
     "AddressingXY":  (AddressingXYAdapter,  {}),
+
+    # ── t117 演示新设备（从零接入实证，docs/device_onboarding.md）──
+    # DemoSource：简单信号源（frequency/power，kind=simple，socket 192.168.9.99:5025）
+    # 无 channel/device_name 特异参数——发现器（DEVICE_META/DEVICE_NAMES/_PARAMS）
+    # 扫描即登记，本条目为 S5 等价基线（validate_registry 发现==基线）。
+    "DemoSource":    (DemoSourceAdapter,    {}),
 }
 
 

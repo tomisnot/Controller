@@ -669,6 +669,44 @@ def _kdt259420_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
 
 
 # -----------------------------------------------------------------------------
+# t117 演示新设备：DemoSource 信号源命令表（docs/device_onboarding.md 配套）
+# -----------------------------------------------------------------------------
+def demo_source_table(state: Dict[str, Any] = None) -> List[PatternSpec]:
+    """DemoSource（192.168.9.99:5025, socket）— FREQ / POW / IDN 协议。
+
+    与 devices/adapters/demo_source.py 的命令串一一对应：
+      FREQ <Hz>   → state["freq_hz"]（parse_freq 支持 Hz/kHz/MHz/GHz 后缀）
+      POW <dBm>   → state["pow_dbm"]
+      *IDN?       → RESPOND 身份
+    """
+    return [
+        # 频率：FREQ 100000000Hz / FREQ 100MHz（parse_freq 处理后缀）
+        PatternSpec.make(
+            r"^FREQ\s+(?P<val>[-+0-9.eE]+(?:Hz|kHz|MHz|GHz)?)$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {"freq_hz": parse_freq(m["val"])},
+        ),
+        # 功率：POW -10.5dBm / POW 3.0（parse_voltage 取数值）
+        PatternSpec.make(
+            r"^POW\s+(?P<val>[-+0-9.eE]+)(?:dBm)?$",
+            ActionKind.RECORD,
+            state_key=None,
+            parser=lambda m: {"pow_dbm": parse_voltage(m["val"])},
+        ),
+        # 身份查询
+        PatternSpec.make(
+            r"^\*IDN\?$",
+            ActionKind.RESPOND,
+            responder=lambda st, m: "DemoSource,DS-2000,SN-DEMO-001,1.0",
+        ),
+        # Reset/clear 通用
+        PatternSpec.make(r"^\*RST$", ActionKind.LOG),
+        PatternSpec.make(r"^\*CLS$", ActionKind.LOG),
+    ]
+
+
+# -----------------------------------------------------------------------------
 # 高阶 helper：注册 15 台仪器到 Engine（对齐 instrument_registry.json）
 # -----------------------------------------------------------------------------
 #
@@ -689,6 +727,8 @@ _CMD_TABLE_FACTORIES: Dict[str, tuple] = {
     "addressing_xy":  (_addressing_xy_table, lambda: {}),
     # t35 C2 新增：Freezing Pulse KDT259420 串口协议
     "kdt259420":     (_kdt259420_table,    lambda: {}),
+    # t117 新增：DemoSource 演示信号源（FREQ/POW/IDN）
+    "demo_source":   (demo_source_table,   lambda: {}),
 }
 
 

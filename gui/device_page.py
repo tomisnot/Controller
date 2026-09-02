@@ -1004,7 +1004,7 @@ def _self_test() -> int:
     page = DevicePage(bridge=bridge)
     n = len(page._registry)
     print(f"设备块数量: {n}")
-    assert n == 32, f"应为 32 块，实际 {n}"
+    assert n == 33, f"应为 33 块（t117 新增 DemoSource），实际 {n}"
     assert all(b.is_collapsed() for _k, b in page._ordered), "首次装配应全部折叠（N1）"
     print("=== DevicePage offscreen 自测通过 ===")
     return 0
