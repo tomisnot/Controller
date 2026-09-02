@@ -1,20 +1,20 @@
-#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-tools/gates.py — 统一验证门禁（调试范式 G0-G3）
+ctrl/tools/gates.py — 统一验证门禁（调试范式 G0-G3）
 ================================================
 按 G0 → G1 → G1b → G2 → G3 顺序执行，任一失败即停。
+P3（t13）：文件随 tools/ 迁至 ctrl/tools/；_ROOT 修正为 3 级 dirname（回到项目根）。
 用法（项目根）：
-    python tools/gates.py            # 全部门禁
-    python tools/gates.py --gate G0  # 只跑某一门
-    python tools/gates.py --gate G1b # 只跑设备层回归门
-    python tools/gates.py --no-g3    # 跳过 G3（无 PyQt5 环境）
+    python ctrl/tools/gates.py            # 全部门禁
+    python ctrl/tools/gates.py --gate G0  # 只跑某一门
+    python ctrl/tools/gates.py --gate G1b # 只跑设备层回归门
+    python ctrl/tools/gates.py --no-g3    # 跳过 G3（无 PyQt5 环境）
 
 门禁：
     G0  语法门：全仓库 py_compile
     G1  单元门：模拟引擎自测 + 假 NI 卡自测
     G1b 设备层回归门：设备适配器/桥/等价性冒烟脚本全集（t55 收编，
-        含 registry 结构校验 tools/validate_registry.py）
+        含 registry 结构校验 ctrl/tools/validate_registry.py）
     G2  时序门：真实参数端到端 + 时间线断言
     G3  GUI 冒烟：py310 起主窗口，调用易崩方法零异常
 
@@ -26,7 +26,8 @@ import os
 import subprocess
 import sys
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# P3: 文件在 ctrl/tools/gates.py → 3 级 dirname 回项目根
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PY310 = r"D:\python310\python.exe"  # 装有 PyQt5 的解释器（GUI 冒烟用）
 DEFAULT_PY = sys.executable
 
@@ -39,31 +40,32 @@ EXIT_CODES = {"G0": 1, "G1": 2, "G1b": 2, "G2": 3, "G3": 4}
 #   （无需 -m 回退）；cwd=项目根。
 # - marker 为成功时 stdout 必现的关键字；None = 仅以退出码判据。
 # - 顺序：桥核心 → 等价性 → 各设备族适配器（依赖由浅入深）。
+# P3: 路径前缀改为 ctrl/sim/ 与 ctrl/tools/（文件迁入 ctrl 后）。
 DEVICE_SMOKES = [
-    ("sim/bridge_smoke.py",             "C5A_SMOKE_RESULT=PASS"),       # t40 C5a DeviceBridge 核心
-    ("sim/bridge_visa_smoke.py",        "VISA_BACKEND_SIM_RESULT=PASS"),  # t52 VisaBackend 兼容
-    ("sim/config_bridge_equivalence.py", "C5B_EQUIVALENCE_RESULT=PASS"),  # C5b configInstru 迁移等价
-    ("sim/engine_split_equivalence.py", "D1_EQUIVALENCE_RESULT=PASS"),   # D1 时序引擎拆分等价
-    ("sim/feedback_smoke.py",           "D3_FEEDBACK_SMOKE_RESULT=PASS"),  # D3 photoDiode 反馈闭环
-    ("tools/validate_registry.py",      None),                          # t53 registry 结构校验（exit code 即判据）
-    ("sim/gui_device_smoke.py",         "C6_SMOKE_RESULT=PASS"),        # t44 C6 设备 GUI（需 PyQt5 → py310）
-    ("tools/gui_vsg_page_smoke.py",     "VSG_PAGE_SMOKE_RESULT=PASS"),  # t76 W2 VSG 独立页（需 PyQt5/pyqtgraph → py310）
-    ("tools/gui_awg_page_smoke.py",     "AWG_PAGE_SMOKE_RESULT=PASS"),  # t88 S4 AWG 独立页同构 VSG（需 PyQt5/pyqtgraph → py310）
-    ("sim/socket_retry_smoke.py",       "SOCKET_RETRY_RESULT=PASS"),    # t82 R2 socket 重连+单次重试（10053 根治）
-    ("sim/adapter_smoke_eom.py",        "C4A_SMOKE_RESULT=PASS"),       # t36 激光/EOM 适配器
-    ("sim/adapter_smoke_eom_ramp.py",   "EOM_RAMP_SMOKE_RESULT=PASS"),  # t50 EOM despacito 渐进调频
-    ("sim/adapter_smoke_mw.py",         "C4B_SMOKE_RESULT=PASS"),       # t37 微波适配器 ×3
-    ("sim/adapter_smoke_electrode.py",  "C4B_SMOKE_RESULT=PASS"),       # t37 电极适配器 ×8
-    ("sim/adapter_smoke_serial.py",     "C4C_SMOKE_RESULT=PASS"),       # t38 Arduino/FreezingPulse 串口
-    ("sim/adapter_smoke_ps.py",         "PS_SIM_RESULT=PASS"),          # t49 PulseStreamer JSON-RPC
-    ("sim/adapter_smoke_awg.py",        "C4D_SMOKE_AWG=PASS"),          # t39 AWG 波形适配器
-    ("sim/adapter_smoke_vsg.py",        "C4D_SMOKE_VSG=PASS"),          # t39 VSG 波形适配器
-    ("sim/adapter_smoke_rf.py",         "C4E1_SMOKE_RESULT=PASS"),      # t41 RF 前批 ×6
-    ("sim/adapter_smoke_rb_fsk.py",     "RB_FSK_EQUIVALENCE=PASS"),     # t51 RB1 FSK 桥迁移等价
-    ("sim/adapter_smoke_rf_extra.py",   "C4E2_SMOKE_RESULT=PASS"),      # t42 RF 后批 ×7
-    ("sim/timing_equiv_check.py",       "TIMING_EQUIV_RESULT=PASS"),   # P4 时序接入等价（声明驱动 vs 旧分支）
-    ("sim/independent_devices_smoke.py", "INDEPENDENT_DEVICES_SMOKE_RESULT=PASS"),  # t89 S3 independent 入口
-    ("sim/adapter_smoke_demo_source.py", "DEMO_SOURCE_SMOKE_RESULT=PASS"),  # t117 新设备从零接入实证（DemoSource）
+    ("ctrl/sim/bridge_smoke.py",             "C5A_SMOKE_RESULT=PASS"),       # t40 C5a DeviceBridge 核心
+    ("ctrl/sim/bridge_visa_smoke.py",        "VISA_BACKEND_SIM_RESULT=PASS"),  # t52 VisaBackend 兼容
+    ("ctrl/sim/config_bridge_equivalence.py", "C5B_EQUIVALENCE_RESULT=PASS"),  # C5b configInstru 迁移等价
+    ("ctrl/sim/engine_split_equivalence.py", "D1_EQUIVALENCE_RESULT=PASS"),   # D1 时序引擎拆分等价
+    ("ctrl/sim/feedback_smoke.py",           "D3_FEEDBACK_SMOKE_RESULT=PASS"),  # D3 photoDiode 反馈闭环
+    ("ctrl/tools/validate_registry.py",      None),                          # t53 发现自洽校验（exit code 即判据）
+    ("ctrl/sim/gui_device_smoke.py",         "C6_SMOKE_RESULT=PASS"),        # t44 C6 设备 GUI（需 PyQt5 → py310）
+    ("ctrl/tools/gui_vsg_page_smoke.py",     "VSG_PAGE_SMOKE_RESULT=PASS"),  # t76 W2 VSG 独立页（需 PyQt5/pyqtgraph → py310）
+    ("ctrl/tools/gui_awg_page_smoke.py",     "AWG_PAGE_SMOKE_RESULT=PASS"),  # t88 S4 AWG 独立页同构 VSG（需 PyQt5/pyqtgraph → py310）
+    ("ctrl/sim/socket_retry_smoke.py",       "SOCKET_RETRY_RESULT=PASS"),    # t82 R2 socket 重连+单次重试（10053 根治）
+    ("ctrl/sim/adapter_smoke_eom.py",        "C4A_SMOKE_RESULT=PASS"),       # t36 激光/EOM 适配器
+    ("ctrl/sim/adapter_smoke_eom_ramp.py",   "EOM_RAMP_SMOKE_RESULT=PASS"),  # t50 EOM despacito 渐进调频
+    ("ctrl/sim/adapter_smoke_mw.py",         "C4B_SMOKE_RESULT=PASS"),       # t37 微波适配器 ×3
+    ("ctrl/sim/adapter_smoke_electrode.py",  "C4B_SMOKE_RESULT=PASS"),       # t37 电极适配器 ×8
+    ("ctrl/sim/adapter_smoke_serial.py",     "C4C_SMOKE_RESULT=PASS"),       # t38 Arduino/FreezingPulse 串口
+    ("ctrl/sim/adapter_smoke_ps.py",         "PS_SIM_RESULT=PASS"),          # t49 PulseStreamer JSON-RPC
+    ("ctrl/sim/adapter_smoke_awg.py",        "C4D_SMOKE_AWG=PASS"),          # t39 AWG 波形适配器
+    ("ctrl/sim/adapter_smoke_vsg.py",        "C4D_SMOKE_VSG=PASS"),          # t39 VSG 波形适配器
+    ("ctrl/sim/adapter_smoke_rf.py",         "C4E1_SMOKE_RESULT=PASS"),      # t41 RF 前批 ×6
+    ("ctrl/sim/adapter_smoke_rb_fsk.py",     "RB_FSK_EQUIVALENCE=PASS"),     # t51 RB1 FSK 桥迁移等价
+    ("ctrl/sim/adapter_smoke_rf_extra.py",   "C4E2_SMOKE_RESULT=PASS"),      # t42 RF 后批 ×7
+    ("ctrl/sim/timing_equiv_check.py",       "TIMING_EQUIV_RESULT=PASS"),   # P4 时序接入等价（声明驱动 vs 旧分支）
+    ("ctrl/sim/independent_devices_smoke.py", "INDEPENDENT_DEVICES_SMOKE_RESULT=PASS"),  # t89 S3 independent 入口
+    ("ctrl/sim/adapter_smoke_demo_source.py", "DEMO_SOURCE_SMOKE_RESULT=PASS"),  # t117 新设备从零接入实证（DemoSource）
 ]
 
 
@@ -110,8 +112,8 @@ def g0():
 
 def g1():
     """单元门：模拟引擎自测 + 假 NI 卡自测。"""
-    ok = _run([sys.executable, "-m", "sim.scpi_engine_self_test"])
-    ok = _run([sys.executable, "sim/PyDAQmx_fake_self_test.py"]) and ok
+    ok = _run([sys.executable, "-m", "ctrl.sim.scpi_engine_self_test"])
+    ok = _run([sys.executable, "ctrl/sim/PyDAQmx_fake_self_test.py"]) and ok
     print(f"[G1] -> {'PASS' if ok else 'FAIL'}")
     return ok
 
@@ -174,7 +176,7 @@ def g1b():
 
 def g2():
     """时序门：真实参数端到端 + 时间线断言。"""
-    ok = _run([sys.executable, "-m", "verifier.run_verification",
+    ok = _run([sys.executable, "-m", "ctrl.verifier.run_verification",
                os.path.join("params", "1expParams_test"), "--tag", "gate"])
     print(f"[G2] -> {'PASS' if ok else 'FAIL'}")
     return ok
@@ -182,9 +184,9 @@ def g2():
 
 def g3():
     """GUI 冒烟：py310 起主窗口，调用易崩方法零异常。"""
-    smoke = os.path.join(_ROOT, "sim", "gui_smoke.py")
+    smoke = os.path.join(_ROOT, "ctrl", "sim", "gui_smoke.py")
     if not os.path.isfile(smoke):
-        print("[G3] 缺少 sim/gui_smoke.py（t30 产出），跳过但记为 FAIL")
+        print("[G3] 缺少 ctrl/sim/gui_smoke.py（t30 产出），跳过但记为 FAIL")
         return False
     env = dict(os.environ)
     env["SIM_MODE"] = "1"

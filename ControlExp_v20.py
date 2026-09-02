@@ -4,15 +4,16 @@
 # 把项目根与所有分类目录注册进 sys.path，
 # 使裸名 import（DAOControl_1 / generalFunc / sim_bootstrap …）继续生效
 #
-# 本文件可直接作为入口运行（与 run.py 等价，默认模拟模式）：
-#     python main/ControlExp_v20.py      # 或 IDE 直接运行本文件
-# 路径引导基于 __file__ 绝对路径，不依赖当前工作目录。
+# P3（t13）：本文件已从 main/ 移至项目根，取代 run.py 作为唯一入口
+# （默认模拟模式 SIM_MODE=1；真机显式 SIM_MODE=0）：
+#     python ControlExp_v20.py
+# R8 _ROOT 修正：文件在根 → 只需一级 dirname（原来是 main/ 下的两级）。
 # ============================================================
 import sys, os
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 项目根
+_ROOT = os.path.dirname(os.path.abspath(__file__))  # P3: 根目录（单级）
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
-import path_setup  # noqa: E402  注册所有分类目录
+import path_setup  # noqa: E402  注册所有分类目录（ctrl/ 下）
 # ============================================================
 
 """
@@ -53,17 +54,17 @@ from PyQt5.QtGui import QFont
 # ============================================================
 _SIM_MODE = os.environ.get("SIM_MODE", "1") == "1"  # 默认模拟模式（上线时改回 "0" 或显式 SIM_MODE=0）
 if _SIM_MODE:
-    from sim.sim_bootstrap import enable_all
+    from ctrl.sim.sim_bootstrap import enable_all
     enable_all(force=True)
     # t45 C6: DeviceWindow 仅在 sim 模式下加载（真机零影响）
-    from gui.device_window import DeviceOverviewWindow
+    from ctrl.gui.device_window import DeviceOverviewWindow
     # t53 P4a: DevicePage 设备块页（P1-P3 肢体块体系）——sim 加载，与表格视图可切换
-    from gui.device_page import DevicePage
+    from ctrl.gui.device_page import DevicePage
     # t76 W2: VSG 独立页完整 UI（老面板布局搬运 + 动作全走 bridge）——sim 分支装配，
     # 真机 tab_VSG 维持现状（旧直连面板路径不实例化，真机零影响）
-    from gui.widgets.vsg_page_ui import VSGPageUI
+    from ctrl.gui.widgets.vsg_page_ui import VSGPageUI
     # t88 S4: AWG 独立页完整 UI（VSG 同构）——sim 分支装配，真机零影响
-    from gui.widgets.awg_page_ui import AWGPageUI
+    from ctrl.gui.widgets.awg_page_ui import AWGPageUI
 import PyDAQmx  # 统一符号：sim 模式 = fake, 硬件模式 = nidaqmx 兼容层
 # import nidaqmx as PyDAQmx  # 保留作 fallback 注释
 
@@ -123,7 +124,7 @@ if platform.system() == 'Windows':
 import serial
 
 # t33 B: 框架常量从 gui.config 读取（config.json + ENV 覆盖 + 默认值兜底）
-from gui.config import cfg as _cfg
+from ctrl.gui.config import cfg as _cfg
 
 #Directory where the sequences are stored
 DIR_SEQUENCES = _cfg.path("dir_sequences")
@@ -1295,8 +1296,8 @@ class ExpControl(QtWidgets.QWidget):
             self.initTab_DeviceOverview()
             # t76 W2/t116: tab_VSG 装配 VSG 独立页（统一路由 complex_devices("vsg")，
             # 多 VSG 设备每台一子页；老 initTab_VSG 直连面板已停用 L1278）
-            from bridge.core import get_bridge   # 函数域导入：不扰动模块启动序
-            from bridge.device_discovery import complex_devices
+            from ctrl.bridge.core import get_bridge   # 函数域导入：不扰动模块启动序
+            from ctrl.bridge.device_discovery import complex_devices
             _vsg_devices = complex_devices("vsg")
             self.vsg_pages: Dict[str, VSGPageUI] = {}
             if _vsg_devices:
