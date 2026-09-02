@@ -28,14 +28,14 @@ def oneSLIteration(x, list_params_SL, compteurSL,
     """
     # 直接引用线程模块中的实现
     import sys, os
-    _th = sys.modules.get('experiment.ThreadRunExperiment16_Le_withelectrode')
+    _th = sys.modules.get('ctrl.experiment.ThreadRunExperiment16_Le_withelectrode')
     if _th is not None:
         return _th.oneSLIteration(
             x, list_params_SL, compteurSL,
             timeInstructionDO, timeInstructionAO,
             paramInstru, paramDG, nbSteps)
     # 兜底：若线程未加载，从本文件目录重新导入（延迟加载）
-    from experiment.ThreadRunExperiment16_Le_withelectrode import oneSLIteration as _f
+    from ctrl.experiment.ThreadRunExperiment16_Le_withelectrode import oneSLIteration as _f
     return _f(x, list_params_SL, compteurSL,
                timeInstructionDO, timeInstructionAO,
                paramInstru, paramDG, nbSteps)

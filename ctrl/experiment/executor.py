@@ -16,7 +16,7 @@ import os
 import numpy as np
 import PyDAQmx
 
-from experiment.feedback import FeedbackLoop  # D3: photoDiode feedback
+from ctrl.experiment.feedback import FeedbackLoop  # D3: photoDiode feedback
 
 # 校准请求文件路径（与线程一致）
 DIR_INFO_EXCHANGE = 'D:/Controller_Share/InfoExchange'

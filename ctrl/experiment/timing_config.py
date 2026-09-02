@@ -59,7 +59,7 @@ def _composite_index(bridge: Any) -> Dict[str, Tuple[str, dict]]:
     用类而非实例：电极 V000-V111 只在工厂登记、未必装配进 bridge（registry 无
     Vxxx spec）——类声明读取与静态方法分发不依赖实例。
     """
-    from bridge.core import _AdapterFactory
+    from ctrl.bridge.core import _AdapterFactory
     idx: Dict[str, Tuple[str, dict]] = {}
     for device, (cls, _kwargs) in _AdapterFactory._REGISTRY.items():
         ops = getattr(cls, "_COMPOSITE_OPS", None) or {}
@@ -75,7 +75,7 @@ def _build_composite_args(op: dict, raw: Any) -> dict:
     if not va:
         return args
     convert = op.get("convert")
-    from bridge._migrate import _convert
+    from ctrl.bridge._migrate import _convert
     if isinstance(convert, list):
         # 复合值对（如 Raman [freq, amp]）→ 逐个转换
         if not isinstance(raw, (list, tuple)) or len(raw) < 2:
@@ -91,7 +91,7 @@ def _build_composite_args(op: dict, raw: Any) -> dict:
 def _dispatch_composite(bridge: Any, device: str, op: dict, raw: Any,
                         warn: Callable[[str], None]) -> bool:
     """单发复合：getattr(adapter, method)(**args)；方法缺失 → WARNING 回退。"""
-    from bridge.core import _AdapterFactory
+    from ctrl.bridge.core import _AdapterFactory
     cls = _AdapterFactory._REGISTRY.get(device, (None, None))[0]
     fn = None
     adapter = _adapter(bridge, device)
@@ -109,7 +109,7 @@ def _dispatch_composite(bridge: Any, device: str, op: dict, raw: Any,
 def _dispatch_composite_bulk(bridge: Any, device: str, bucket: dict,
                              warn: Callable[[str], None]) -> None:
     """聚合批量（电极）：_COMPOSITE_BULK.method(axes, offsets)。"""
-    from bridge.core import _AdapterFactory
+    from ctrl.bridge.core import _AdapterFactory
     cls = _AdapterFactory._REGISTRY.get(device, (None, None))[0]
     fn = None
     adapter = _adapter(bridge, device)
@@ -158,7 +158,7 @@ def resolve_timing_entry(key: str, bridge: Any
         return (device, canonical, "", False)   # SI 值直传，无旧单位转换
 
     # ② 旧 paramInstru 名 → _PARAM_MAP（bridge/_migrate）
-    from bridge._migrate import _PARAM_MAP
+    from ctrl.bridge._migrate import _PARAM_MAP
     entry = _PARAM_MAP.get(key)
     if entry is None or isinstance(entry, str):
         return None   # None=[MIGRATE-LATER] stub；str=旧 COMPOSITE/FSK（t85 起走 _COMPOSITE_OPS）
@@ -187,7 +187,7 @@ def config_timing_declared(paramInstru: list, migrator: Any,
         return set()
     warn = warn or (lambda m: print(f"[timing_declared] WARNING: {m}"))
 
-    from bridge._migrate import _PARAM_MAP
+    from ctrl.bridge._migrate import _PARAM_MAP
 
     composite_idx = _composite_index(bridge)
     agg_buckets: Dict[str, dict] = {}   # device -> {"axes": [...], "offsets": {}}

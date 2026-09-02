@@ -14,10 +14,10 @@ import os
 import socket
 import sys
 import serial
-from bridge.core import get_bridge  # t43: DeviceBridge for configInstru migration
-from bridge._migrate import get_migrator  # t43: migration helper
-from experiment.scheduler import ExperimentScheduler  # D2: scheduler wiring
-from experiment.executor import TimingExecutor  # D2: executor wiring
+from ctrl.bridge.core import get_bridge  # t43: DeviceBridge for configInstru migration
+from ctrl.bridge._migrate import get_migrator  # t43: migration helper
+from ctrl.experiment.scheduler import ExperimentScheduler  # D2: scheduler wiring
+from ctrl.experiment.executor import TimingExecutor  # D2: executor wiring
 
 USUAL_DIR = os.getcwd()
 DUMMY_FILE = USUAL_DIR + '//params//Dummy//dummy.txt'
@@ -682,7 +682,7 @@ class runExperimentThread(QtCore.QThread):
 
         # t80 P4b：声明驱动路径（_PARAMS[timing=True] → bridge.set；新设备连入时序免手写）。
         # 已处理项 = 声明驱动下发完成 → 旧 if-elif 跳过（等价：走与旧分支相同的 migrator.config）
-        from experiment.timing_config import config_timing_declared
+        from ctrl.experiment.timing_config import config_timing_declared
         self._declared_handled = config_timing_declared(
             self.parent.paramInstru, self._migrator)
 
@@ -2444,7 +2444,7 @@ class runExperimentThread(QtCore.QThread):
 
         t85 P4e：委托 electrode 模块函数（verbatim 下沉，声明体系共用）。
         """
-        from devices.adapters.electrode import compute_electrode_voltages as _f
+        from ctrl.devices.adapters.electrode import compute_electrode_voltages as _f
         return _f(Vx, Vy, Vz, self._V_offset)
 
     def _write_electrodes(self, voltages, dry_run=False):
@@ -2452,7 +2452,7 @@ class runExperimentThread(QtCore.QThread):
 
         t85 P4e：委托 electrode 模块函数（verbatim 下沉——声明体系与旧路径同源）。
         """
-        from devices.adapters.electrode import write_electrode_voltages as _f
+        from ctrl.devices.adapters.electrode import write_electrode_voltages as _f
         _f(voltages, dry_run=dry_run)
 
     def set_V(self, Vx, Vy=None, Vz=None):
