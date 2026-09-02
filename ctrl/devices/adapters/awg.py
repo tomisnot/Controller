@@ -50,15 +50,15 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 # 确保项目根在 sys.path（供 bridge / sim 导入）
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.ports import DevicePort, DeviceStatus, WaveformPort, Waveform
-from bridge.connection import get_manager
+from ctrl.bridge.ports import DevicePort, DeviceStatus, WaveformPort, Waveform
+from ctrl.bridge.connection import get_manager
 # t82 R2：socket 后端连接失效自动重连+单次重试
-from devices.adapters._conn_retry import run_with_reconnect
-from devices.adapters.protocols import PROTOCOLS
+from ctrl.devices.adapters._conn_retry import run_with_reconnect
+from ctrl.devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ def _active_wiring() -> Optional[Any]:
     global _WIRING_MOD
     if _WIRING_MOD is None:
         try:
-            from sim import wiring as mod
+            from ctrl.sim import wiring as mod
             _WIRING_MOD = mod
         except ImportError:
             return None

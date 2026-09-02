@@ -367,7 +367,7 @@ class WaveformPort(DevicePort):
 class DigitalIOPort(DevicePort):
     """数字输出端口：NI DAQ DO / Arduino digital。
 
-    对齐 sim/PyDAQmx_fake.py 的 TimelineRecorder 接口。
+    对齐 ctrl/sim/PyDAQmx_fake.py 的 TimelineRecorder 接口。
     """
 
     @abstractmethod
@@ -398,7 +398,7 @@ class DigitalIOPort(DevicePort):
 class AnalogOutputPort(DevicePort):
     """模拟输出端口：NI DAQ AO。
 
-    对齐 sim/PyDAQmx_fake.py 的 AO 写接口。
+    对齐 ctrl/sim/PyDAQmx_fake.py 的 AO 写接口。
     """
 
     @abstractmethod
@@ -430,7 +430,7 @@ class AnalogOutputPort(DevicePort):
 class PulseSequencePort(DevicePort):
     """脉冲序列端口：PulseStreamer。
 
-    数据结构 PulseSequence 对齐 devices/pulse/pulse_streamer_jrpc.py 的
+    数据结构 PulseSequence 对齐 ctrl/devices/pulse/pulse_streamer_jrpc.py 的
     stream(seq, n_runs, final) 调用约定。
     """
 

@@ -38,7 +38,7 @@ import os
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
-_ADAPTER_PKG = "devices.adapters"
+_ADAPTER_PKG = "ctrl.devices.adapters"
 
 
 class ReloadResult:
@@ -75,7 +75,7 @@ def _resolve_module(file_path: str,
     """(module 全名, 文件路径)。二者给其一。"""
     if module_name:
         stem = module_name.split(".")[-1]
-        path = os.path.join(_repo_root(), "devices", "adapters", f"{stem}.py")
+        path = os.path.join(_repo_root(), "ctrl", "devices", "adapters", f"{stem}.py")
         return module_name, os.path.normpath(path)
     stem = os.path.splitext(os.path.basename(file_path))[0]
     return f"{_ADAPTER_PKG}.{stem}", os.path.normpath(file_path)
@@ -83,7 +83,7 @@ def _resolve_module(file_path: str,
 
 def _module_owned_names(module_name: str) -> List[str]:
     """当前工厂登记中，类属于该模块的设备名集合。"""
-    from bridge.core import _AdapterFactory
+    from ctrl.bridge.core import _AdapterFactory
     return [n for n, (c, _kw) in _AdapterFactory._REGISTRY.items()
             if getattr(c, "__module__", "") == module_name]
 
@@ -116,8 +116,8 @@ def _load_new_module(full_name: str, path: str,
         return None, f"模块执行失败: {type(exc).__name__}: {exc}"
 
     try:
-        from bridge.ports import DevicePort
-        from bridge.device_discovery import declared_names
+        from ctrl.bridge.ports import DevicePort
+        from ctrl.bridge.device_discovery import declared_names
         ok = any(
             isinstance(obj, type)
             and getattr(obj, "__module__", "") == full_name
@@ -152,7 +152,7 @@ def _rollback(full_name: str, old_mod: Optional[Any],
         importlib.invalidate_caches()
     except Exception:
         pass
-    from bridge.core import _AdapterFactory
+    from ctrl.bridge.core import _AdapterFactory
     for name, (cls, kwargs) in old_registry.items():
         _AdapterFactory._REGISTRY[name] = (cls, dict(kwargs))
     for name in was_live:
@@ -182,7 +182,7 @@ def reload_adapter_package(
     bridge: Any = None,
 ) -> ReloadResult:
     """热重载一个设备包（devices/adapters/<stem>.py）。同进程生效。"""
-    from bridge.core import _AdapterFactory, get_bridge as _get_bridge
+    from ctrl.bridge.core import _AdapterFactory, get_bridge as _get_bridge
 
     if file_path is None and module_name is None:
         return ReloadResult(False, detail="需给 file_path 或 module_name 之一")
@@ -212,7 +212,7 @@ def reload_adapter_package(
 
     # ── ② 新代说明书 → 登记派生 ──
     try:
-        from bridge.device_discovery import discover_device_registrations
+        from ctrl.bridge.device_discovery import discover_device_registrations
         all_regs = discover_device_registrations()
     except Exception as exc:  # noqa: BLE001
         _rollback(full_name, old_mod, old_registry, was_live, bridge)
@@ -265,7 +265,7 @@ def scan_changed_packages(adapters_dir: Optional[str] = None) -> List[str]:
     快照记录在进程内（_SNAPSHOTS）；首次调用 = 建基线返回 []。
     显式入口（菜单/API 指定文件）不依赖本函数——此为"自动发现更新"的轻量实现。
     """
-    d = adapters_dir or os.path.join(_repo_root(), "devices", "adapters")
+    d = adapters_dir or os.path.join(_repo_root(), "ctrl", "devices", "adapters")
     changed: List[str] = []
     for fn in sorted(os.listdir(d)):
         if not fn.endswith(".py") or fn.startswith("_"):

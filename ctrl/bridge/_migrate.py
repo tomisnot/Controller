@@ -2,7 +2,7 @@
 bridge/_migrate.py — configInstru → DeviceBridge 迁移辅助
 
 使用方式（在 ThreadRunExperiment16 中）：
-    from bridge._migrate import get_migrator
+    from ctrl.bridge._migrate import get_migrator
     migrator = get_migrator()
     ...
     self._migrator.config("Blue Frequency", 1420.0)   # MHz → bridge.set("frequency", 1420e6, "Hz")
@@ -32,7 +32,7 @@ _ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
 if _ROOT not in _sys.path:
     _sys.path.insert(0, _ROOT)
 
-from bridge.core import get_bridge
+from ctrl.bridge.core import get_bridge
 
 
 # ---------------------------------------------------------------------------

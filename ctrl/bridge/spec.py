@@ -181,7 +181,7 @@ def load_specs(
     Raises:
         RuntimeError: 发现器不可用（适配器包解析失败）
     """
-    from bridge.device_discovery import (connection_of, discover_device_registrations,
+    from ctrl.bridge.device_discovery import (connection_of, discover_device_registrations,
                                          resolved_spec_name)
 
     regs = discover_device_registrations()

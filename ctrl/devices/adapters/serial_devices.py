@@ -19,13 +19,13 @@ from typing import Any, Dict, Optional, Union
 
 # 确保项目根在 sys.path（供 bridge / stubs 导入）
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.ports import DevicePort, DeviceStatus, SerialPort
-from bridge.connection import get_manager
-from devices.adapters.protocols import PROTOCOLS
+from ctrl.bridge.ports import DevicePort, DeviceStatus, SerialPort
+from ctrl.bridge.connection import get_manager
+from ctrl.devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------

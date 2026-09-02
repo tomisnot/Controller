@@ -27,7 +27,7 @@ visa 连接策略：
 黑盒纪律：不 import 线程/窗口；不改任何现有文件；独立可测。
 
 用法：
-    from devices.adapters.mw import MWCarrierAdapter, MWGenerator1Adapter
+    from ctrl.devices.adapters.mw import MWCarrierAdapter, MWGenerator1Adapter
     a = MWCarrierAdapter()          # 默认 GPIB::19
     a.open()
     a.set("frequency", 7.39e9)      # → visa.write('FREQ 7390.0 MHz')
@@ -44,12 +44,12 @@ from typing import Any, Dict, Optional, Union
 
 # 确保项目根在 sys.path（供 bridge / stub 导入）
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.ports import DevicePort, DeviceStatus, SetpointPort
-from devices.adapters.protocols import PROTOCOLS
+from ctrl.bridge.ports import DevicePort, DeviceStatus, SetpointPort
+from ctrl.devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------

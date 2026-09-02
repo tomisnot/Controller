@@ -42,7 +42,7 @@ import inspect
 import pkgutil
 from typing import Any, Dict, List, Optional, Tuple
 
-_ADAPTER_PKG = "devices.adapters"
+_ADAPTER_PKG = "ctrl.devices.adapters"
 
 
 def discover_adapter_classes() -> Dict[str, type]:
@@ -51,8 +51,8 @@ def discover_adapter_classes() -> Dict[str, type]:
     收集条件：DevicePort 子类、非基类本身、类名不以 '_' 开头
     （_EOMAdapterBase/_RFAdapterBase/_MWBase 等抽象基类被排除）。
     """
-    from bridge.ports import DevicePort
-    import devices.adapters as pkg
+    from ctrl.bridge.ports import DevicePort
+    import ctrl.devices.adapters as pkg
 
     classes: Dict[str, type] = {}
     for modinfo in pkgutil.iter_modules(pkg.__path__):
@@ -121,7 +121,7 @@ def _accepts_param(cls: type, param: str) -> bool:
 def _electrode_label_names() -> List[str]:
     """电极 labels 协调：ElectrodeAdapter 服务的 V000-V111（registry/默认表）。"""
     try:
-        from devices.adapters.electrode import _registry_labels
+        from ctrl.devices.adapters.electrode import _registry_labels
         return list(_registry_labels().keys())
     except Exception:  # noqa: BLE001
         return []
@@ -203,7 +203,7 @@ def device_kind(name):
     读适配器 DEVICE_META.kind；未登记/未声明 → "simple"（默认模板参数表）。
     """
     try:
-        from bridge.core import _AdapterFactory, _prepopulate_factory
+        from ctrl.bridge.core import _AdapterFactory, _prepopulate_factory
         _prepopulate_factory()      # 幂等：装配顺序无关
         entry = _AdapterFactory._REGISTRY.get(name)
         if entry is not None:
@@ -212,7 +212,7 @@ def device_kind(name):
     except Exception:
         pass
     try:
-        from devices.independent import is_independent
+        from ctrl.devices.independent import is_independent
         if is_independent(name):
             return "independent"
     except Exception:
@@ -234,7 +234,7 @@ def device_page(name):
 def complex_devices(page):
     """某独立页应装配的 complex 设备清单（如 page="awg" → 全部 AWG）。"""
     try:
-        from bridge.core import _AdapterFactory, _prepopulate_factory
+        from ctrl.bridge.core import _AdapterFactory, _prepopulate_factory
         _prepopulate_factory()
         out = []
         for n in _AdapterFactory._REGISTRY:

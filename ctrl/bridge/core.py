@@ -9,7 +9,7 @@ DeviceBridge 负责：
 5. **状态汇总**：DeviceState dict（name → DeviceState）
 
 使用示例：
-    from bridge.core import get_bridge
+    from ctrl.bridge.core import get_bridge
     b = get_bridge()
     b.open()                            # 装配 + 打开全部适配器
     b.set("BlueEOM", "frequency", 1420e6)      # SetpointPort
@@ -44,8 +44,8 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 if TYPE_CHECKING:
-    from bridge.ports import DevicePort, DeviceStatus, Waveform, WaveformPort, SetpointPort
-    from bridge.spec import DeviceSpec, DeviceState
+    from ctrl.bridge.ports import DevicePort, DeviceStatus, Waveform, WaveformPort, SetpointPort
+    from ctrl.bridge.spec import DeviceSpec, DeviceState
 
 # ---------------------------------------------------------------------------
 # NormalizedCommand — 标准命令记录
@@ -160,7 +160,7 @@ class _AdapterFactory:
 
         # 3. 兜底：socket SCPI
         if adapter_cls is None:
-            from bridge.ports import DeviceStatus
+            from ctrl.bridge.ports import DeviceStatus
             adapter_cls = _NullAdapter
 
         # 合并：spec 地址信息 > 预登记 extra_kwargs（避免硬编码与 registry 漂移）
@@ -246,7 +246,7 @@ class _NullAdapter:
         pass
 
     def status(self) -> "DeviceStatus":
-        from bridge.ports import DeviceStatus
+        from ctrl.bridge.ports import DeviceStatus
         return DeviceStatus(connected=True)
 
     def set(self, param: str, value: Any, unit: str = "") -> None:
@@ -297,7 +297,7 @@ class DeviceBridge:
             specs:     {name: DeviceSpec} dict（来自 load_specs）。None=从 registry 加载。
             sim_mode: 是否运行在 sim 模式（影响适配器行为）
         """
-        from bridge.spec import load_specs
+        from ctrl.bridge.spec import load_specs
         self._specs: Dict[str, "DeviceSpec"] = specs if specs is not None else load_specs()
         self._sim_mode = sim_mode
 
@@ -401,8 +401,8 @@ class DeviceBridge:
         adapter: "DevicePort",
     ) -> "DeviceState":
         """从适配器 DeviceStatus 构建 DeviceState（不递归）。"""
-        from bridge.spec import DeviceState
-        from bridge.ports import DeviceStatus
+        from ctrl.bridge.spec import DeviceState
+        from ctrl.bridge.ports import DeviceStatus
 
         ds: DeviceStatus = adapter.status()
         return DeviceState(
@@ -809,7 +809,7 @@ class DeviceBridge:
             已卸载/未装配设备返回 connected=False 的 DeviceState（不崩）。
         """
         self.assemble()
-        from bridge.spec import DeviceState
+        from ctrl.bridge.spec import DeviceState
         if name is not None:
             with self._adapters_lock:
                 if name in self._removed or name not in self._adapters:
@@ -912,7 +912,7 @@ def _prepopulate_factory() -> None:
     if _AdapterFactory._REGISTRY:
         return  # 已填充
 
-    from bridge.device_discovery import discover_device_registrations
+    from ctrl.bridge.device_discovery import discover_device_registrations
 
     # ① 说明书驱动登记（发现器扫描适配器类读 DEVICE_NAMES/DEVICE_META/_PARAMS）
     discovered = discover_device_registrations()

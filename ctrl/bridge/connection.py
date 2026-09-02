@@ -11,7 +11,7 @@ ConnectionManager 是连接生命周期管理器：
 - sim-mode 透明：读 instrument_registry 的 driver 字段，走 sim 路由
 
 使用方式：
-    from bridge.connection import ConnectionManager, get_manager
+    from ctrl.bridge.connection import ConnectionManager, get_manager
 
     mgr = get_manager()
     mgr.register("BlueEOM", driver="socket", ip="192.168.1.19", port=5025)
@@ -24,7 +24,7 @@ ConnectionManager 是连接生命周期管理器：
 参考文献：
     docs/device_layer_design.md §2, §4
     docs/device_inventory.md 附录 C2（临时 socket 泛滥）
-    sim/wiring.py（sim-mode 路由）
+    ctrl/sim/wiring.py（sim-mode 路由）
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 if TYPE_CHECKING:
-    from bridge.ports import DevicePort
+    from ctrl.bridge.ports import DevicePort
 
 # ---------------------------------------------------------------------------
 # 连接后端接口（Protocol，不导入 ports 以避免循环依赖）
@@ -94,7 +94,7 @@ class VisaBackend:
             import visa  # real pyvisa
             rm = visa.ResourceManager()
         except ImportError:
-            from sim.stubs_pyvisa import StubInstrument, StubResourceManager
+            from ctrl.sim.stubs_pyvisa import StubInstrument, StubResourceManager
             rm = StubResourceManager()
         self._resource = rm.open_resource(self.address)
         if hasattr(self._resource, "read_termination"):
@@ -180,7 +180,7 @@ class SocketBackend:
     def write(self, data: str) -> None:
         """发数据；连接失效 → 自动重连一次并重试（t83 R3，10053 根治通用后端）。"""
         with self._lock:
-            from devices.adapters._conn_retry import run_with_reconnect
+            from ctrl.devices.adapters._conn_retry import run_with_reconnect
             run_with_reconnect(self, self._write_once, data,
                                log_tag=f"[SocketBackend:{self.ip}:{self.port}]")
 
@@ -220,7 +220,7 @@ class SocketBackend:
     def query(self, cmd: str, timeout: float = 2.0) -> str:
         """发送查询并读应答；连接失效（含 read 阶段）→ 自动重连一次重试（t83b）。"""
         with self._lock:
-            from devices.adapters._conn_retry import run_with_reconnect
+            from ctrl.devices.adapters._conn_retry import run_with_reconnect
             return run_with_reconnect(self, self._query_once, cmd, timeout,
                                       log_tag=f"[SocketBackend:{self.ip}:{self.port}]")
 
@@ -253,7 +253,7 @@ class SerialBackend:
         try:
             import serial
         except ImportError:
-            from sim.stubs_pyserial import DummySerial
+            from ctrl.sim.stubs_pyserial import DummySerial
             self._ser = DummySerial(port=self.port, baudrate=self.baudrate, timeout=self.timeout)
             return
         self._ser = serial.Serial(self.port, self.baudrate, timeout=self.timeout)
@@ -351,7 +351,7 @@ class ConnectionManager:
         if not driver:
             # t118：说明书单一事实源 —— spec.driver/ip/port/serial_port
             try:
-                from bridge.spec import get_spec
+                from ctrl.bridge.spec import get_spec
                 spec = get_spec(name)
             except Exception:  # noqa: BLE001
                 spec = None

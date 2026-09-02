@@ -31,7 +31,7 @@ devices/adapters/electrode.py — 3D 电极 SetpointPort 适配器（C4b）
 黑盒纪律：不 import 线程/窗口；不改任何现有文件；独立可测。
 
 用法：
-    from devices.adapters.electrode import ElectrodeAdapter
+    from ctrl.devices.adapters.electrode import ElectrodeAdapter
     a = ElectrodeAdapter("V101")
     a.open()
     a.set("voltage", 0.163)        # → 'C1:BSWV WVTP,DC,OFST,0.163'
@@ -47,13 +47,13 @@ from typing import Any, Dict, Optional, Union
 
 # 确保项目根在 sys.path（供 bridge / sim 导入）
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.connection import get_manager
-from bridge.ports import DevicePort, DeviceStatus, SetpointPort
-from devices.adapters.protocols import PROTOCOLS
+from ctrl.bridge.connection import get_manager
+from ctrl.bridge.ports import DevicePort, DeviceStatus, SetpointPort
+from ctrl.devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +191,7 @@ def _active_wiring() -> Optional[Any]:
     global _WIRING_MOD
     if _WIRING_MOD is None:
         try:
-            from sim import wiring
+            from ctrl.sim import wiring
         except Exception:
             return None
         _WIRING_MOD = wiring
@@ -244,7 +244,7 @@ class ElectrodeAdapter(SetpointPort):
     @staticmethod
     def apply_axis_voltages(axes, offsets) -> None:
         """[t85 复合批量] 三轴(mV)+offsets(mV) → 8 电极批量写（模块函数 verbatim）。"""
-        from devices.adapters.electrode import write_axis_voltages
+        from ctrl.devices.adapters.electrode import write_axis_voltages
         write_axis_voltages(float(axes[0]), float(axes[1]), float(axes[2]), offsets or {})
 
     def __init__(

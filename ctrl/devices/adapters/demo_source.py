@@ -38,12 +38,12 @@ from typing import Any, Dict, Optional, Tuple, Union
 
 # 确保项目根在 sys.path（供 bridge / sim 导入）
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.ports import DevicePort, DeviceStatus, SetpointPort
-from devices.adapters.protocols import PROTOCOLS
+from ctrl.bridge.ports import DevicePort, DeviceStatus, SetpointPort
+from ctrl.devices.adapters.protocols import PROTOCOLS
 
 
 # ---------------------------------------------------------------------------
@@ -89,7 +89,7 @@ def _greeting_device(name: str) -> bool:
     if not name:
         return False
     try:
-        from sim import wiring as _mod
+        from ctrl.sim import wiring as _mod
         w = _mod.get_wiring()
         if w is None:
             return False
@@ -419,7 +419,7 @@ class DemoSourceAdapter(SetpointPort):
     def _lookup_registry_address(self) -> Tuple[Optional[str], Optional[int]]:
         """从本设备说明书（DEVICE_META.connection）读地址兜底（t118，与 RF 族一致）。"""
         try:
-            from bridge.device_discovery import connection_of
+            from ctrl.bridge.device_discovery import connection_of
             conn = connection_of(type(self), self.DEVICE_NAME) or {}
             ip = conn.get("ip")
             port = conn.get("port")

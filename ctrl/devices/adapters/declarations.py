@@ -26,12 +26,12 @@ import sys
 from typing import Any, Dict, Optional
 
 _HERE = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
-_ROOT = __import__("os").path.dirname(__import__("os").path.dirname(_HERE))
+_ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.ports import DevicePort, DeviceStatus
-from devices.adapters.protocols import PROTOCOLS
+from ctrl.bridge.ports import DevicePort, DeviceStatus
+from ctrl.devices.adapters.protocols import PROTOCOLS
 
 
 class _DeclarationPort(DevicePort):
@@ -121,7 +121,7 @@ def _electrode_labels() -> Dict[str, Dict[str, Any]]:
     与旧 registry AWG_electrodes.labels 等价（label → ip/channel/engine_name；
     port 恒 5025）。
     """
-    from devices.adapters.electrode import _DEFAULT_LABELS
+    from ctrl.devices.adapters.electrode import _DEFAULT_LABELS
     out: Dict[str, Dict[str, Any]] = {}
     for label, info in _DEFAULT_LABELS.items():
         out[label] = {

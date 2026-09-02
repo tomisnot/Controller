@@ -26,17 +26,17 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 # 确保项目根在 sys.path
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.ports import (
+from ctrl.bridge.ports import (
     DevicePort,
     DeviceStatus,
     PulseSequence,
     PulseSequencePort,
 )
-from bridge.connection import get_manager
+from ctrl.bridge.connection import get_manager
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +223,7 @@ class PulseStreamerAdapter(PulseSequencePort):
         bsrv = self._bootstrap_server
         bport = self._bootstrap_port
         if bsrv is not None and bport > 0:
-            from sim.pulse_streamer_stub import PulseStreamerState as _PSS
+            from ctrl.sim.pulse_streamer_stub import PulseStreamerState as _PSS
             state = getattr(bsrv, "state", None)
             if isinstance(state, _PSS):
                 self._stub_server = bsrv
@@ -233,7 +233,7 @@ class PulseStreamerAdapter(PulseSequencePort):
                 return
 
         # ── 优先级 2：创建独立 local stub ──
-        from sim.pulse_streamer_stub import (
+        from ctrl.sim.pulse_streamer_stub import (
             PulseStreamerJSONRPCServer,
             PulseStreamerState,
         )
