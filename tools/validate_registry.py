@@ -515,17 +515,22 @@ def check_param_specs(rep: "Report") -> List[Tuple[str, str, str]]:
 # ---------------------------------------------------------------------------
 
 def check_discovery_equivalence(rep: "Report") -> List[Tuple[str, str, str]]:
-    """S5: 发现器结果（说明书驱动）键集/类映射 == LIMB_ADAPTERS（装配基线）。
+    """S5: 发现结果 ⊇ 装配基线（limb_map）+ 新增均为声明型 registry 设备。
 
-    新设备说明书（DEVICE_META/DEVICE_NAMES/_PARAMS）缺失或名字漂移 → FAIL
-    （防"加了适配器却未登记"与"登记名与声明名不一致"两类回归）。
-    kwargs 的行为等价由 G1b 适配器冒烟运行时把关（本校验只管键集+类映射）。
+    t118 S2 起：registry 顶层无适配器的设备（NI_DAQ/DG535×2/AWG_electrodes/
+    VSG_KSWVSG02）以"声明型适配器"（devices/adapters/declarations.py）补齐——
+    发现器结果 = 装配基线 + 声明迁入设备（超集合法）。校验语义：
+      1. limb 基线每个名字仍在 discovery 且类映射一致（无漂移/漏登记）；
+      2. discovery − limb 的每个名字都必须带连接声明（DEVICE_META.connection /
+         connections 解析非 None）——否则是"说明书缺失却多出来"的意外登记；
+      3. kwargs 的行为等价由 G1b 适配器冒烟运行时把关。
+    （S4 将删除 limb_map，本检查改为"发现自洽"。）
     """
     out: List[Tuple[str, str, str]] = []
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-        from bridge.device_discovery import (discover_device_registrations,
-                                             compare_with_baseline)
+        from bridge.device_discovery import (connection_of,
+                                             discover_device_registrations)
         from bridge.limb_map import LIMB_ADAPTERS
     except Exception as exc:  # noqa: BLE001
         out.append((_WARN, "S5.discovery_import",
@@ -536,16 +541,36 @@ def check_discovery_equivalence(rep: "Report") -> List[Tuple[str, str, str]]:
     except Exception as exc:  # noqa: BLE001
         out.append((_FAIL, "S5.discovery", f"发现器异常: {type(exc).__name__}: {exc}"))
         return out
-    diffs = compare_with_baseline(disc, LIMB_ADAPTERS)
-    if diffs:
-        for d in diffs[:20]:
-            out.append((_FAIL, "S5.discovery", d))
-        out.append((_FAIL, "S5.summary",
-                    f"发现结果与装配基线不一致（{len(diffs)} 项）——说明书缺失/名字漂移"))
+    # 1) limb 基线 ⊆ discovery 且类一致
+    n_fail = 0
+    for n in sorted(LIMB_ADAPTERS):
+        entry = disc.get(n)
+        if entry is None:
+            out.append((_FAIL, "S5.discovery",
+                        f"基线设备 {n} 不在发现结果（说明书缺失/名字漂移）"))
+            n_fail += 1
+        elif entry[0] is not LIMB_ADAPTERS[n][0]:
+            out.append((_FAIL, "S5.discovery",
+                        f"类不一致: {n}: discovery={entry[0].__name__} "
+                        f"vs baseline={LIMB_ADAPTERS[n][0].__name__}"))
+            n_fail += 1
+    if n_fail == 0:
+        out.append(("PASS", "S5.baseline",
+                    f"装配基线 {len(LIMB_ADAPTERS)} 项全部在发现结果且类映射一致"))
+    # 2) 多余登记必须是声明型 registry 设备（带连接说明书）
+    extra = sorted(set(disc) - set(LIMB_ADAPTERS))
+    bad_extra = [n for n in extra if connection_of(disc[n][0], n) is None]
+    if bad_extra:
+        for n in bad_extra:
+            out.append((_FAIL, "S5.extra",
+                        f"多余登记 {n} 无连接声明（既不在基线又非 registry 声明设备）"))
     else:
-        out.append(("PASS", "S5.discovery",
-                    f"说明书发现 == 装配基线（{len(disc)} 项，类映射一致）"))
-        out.append(("PASS", "S5.summary", "扫描发现 + 自动装配与 limb_map 等价"))
+        out.append(("PASS", "S5.extra",
+                    f"多余登记 {len(extra)} 项均为声明型 registry 设备"
+                    f"（{sorted(extra)}）" if extra else "无多余登记"))
+        out.append(("PASS", "S5.summary",
+                    f"说明书发现 {len(disc)} 项（基线 {len(LIMB_ADAPTERS)} + "
+                    f"声明迁入 {len(extra)}）——扫描自动装配等价"))
     return out
 
 

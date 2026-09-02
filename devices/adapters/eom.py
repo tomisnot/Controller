@@ -677,6 +677,10 @@ class BlueEOMAdapter(_EOMAdapterBase):
     DEVICE_NAME = "BlueEOM"
     DEFAULT_IP = "192.168.1.19"
     DEFAULT_PORT = 5025
+    # t118 S2：连接说明书（单一事实源，替代 registry 条目；spec/引擎/wiring 派生）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.19", port=5025, channel=None),
+    )
 
 
 class RedEOMAdapter(_EOMAdapterBase):
@@ -688,6 +692,10 @@ class RedEOMAdapter(_EOMAdapterBase):
     DEVICE_NAME = "RedEOM"
     DEFAULT_IP = "192.168.1.45"
     DEFAULT_PORT = 5025
+    # t118 S2：连接说明书（单一事实源，替代 registry 条目）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.45", port=5025, channel=None),
+    )
 
 
 class RamanEOMAdapter(_EOMAdapterBase):
@@ -704,6 +712,10 @@ class RamanEOMAdapter(_EOMAdapterBase):
     DEVICE_NAME = "RamanEOM"
     DEFAULT_IP = "192.168.1.16"
     DEFAULT_PORT = 2000
+    # t118 S2：连接说明书（单一事实源；RamanEOM 走 :2000——与旧 registry 一致）
+    DEVICE_META = dict(
+        connection=dict(driver="socket", ip="192.168.1.16", port=2000, channel=None),
+    )
     # t66：基类 frequency/power + modulation（旧版 paramInstru "Raman modulation"
     # 即 SL 时序键——timing=True；ON/OFF 枚举，GUI 渲染 combobox）
     _PARAMS: Dict[str, dict] = {

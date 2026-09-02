@@ -593,6 +593,16 @@ class BlueAWGAdapter(SiglentSDGAdapter):
     # t118：registry cmd_table=keysight_awg（AWGGenerator 引擎表）
     CMD_TABLE: str = "keysight_awg"
     COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
+    # t118 S2：连接说明书（单一事实源）——connections 按名声明：仅 AWGGenerator
+    # 是 registry/spec 设备（pyvisa USB）；AWG_BlueAOM 为 registry 外 AWG 页卡片
+    # （无 spec/引擎派生，构造走 DEFAULT_IP 兜底）。
+    DEVICE_META = dict(
+        kind="complex",
+        connections={
+            "AWGGenerator": dict(
+                driver="pyvisa", address="USB0::0x0957::0x5407::MY53700323::0::INSTR"),
+        },
+    )
 
 
 class BlueAWGAdapter_CH2(SiglentSDGAdapter):
@@ -603,6 +613,8 @@ class BlueAWGAdapter_CH2(SiglentSDGAdapter):
     DEFAULT_IP = "192.168.1.22"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 2
+    # t118 S2：registry 外 AWG 页卡片——显式无连接声明（不进 spec/引擎派生）
+    DEVICE_META = dict(kind="complex", connection=None)
 
 
 class AddressingAWGAdapter(SiglentSDGAdapter):
@@ -613,6 +625,8 @@ class AddressingAWGAdapter(SiglentSDGAdapter):
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 2
+    # t118 S2：registry 外 AWG 页卡片——显式无连接声明
+    DEVICE_META = dict(kind="complex", connection=None)
 
 
 class SPMWAWGAdapter(SiglentSDGAdapter):
@@ -623,6 +637,8 @@ class SPMWAWGAdapter(SiglentSDGAdapter):
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
+    # t118 S2：registry 外 AWG 页卡片——显式无连接声明
+    DEVICE_META = dict(kind="complex", connection=None)
 
 
 class PDMWAWGAdapter(SiglentSDGAdapter):
@@ -633,6 +649,8 @@ class PDMWAWGAdapter(SiglentSDGAdapter):
     DEFAULT_IP = "192.168.1.25"
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
+    # t118 S2：registry 外 AWG 页卡片——显式无连接声明
+    DEVICE_META = dict(kind="complex", connection=None)
 
 
 class AWGVxAdapter(SiglentSDGAdapter):
@@ -645,6 +663,11 @@ class AWGVxAdapter(SiglentSDGAdapter):
     # t118：registry cmd_table=keysight_awg（Vx/Vy/Vz 走 keysight 引擎表）
     CMD_TABLE: str = "keysight_awg"
     COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
+    # t118 S2：连接说明书（pyvisa GPIB0::10，channel 1——与旧 registry 一致）
+    DEVICE_META = dict(
+        kind="complex",
+        connection=dict(driver="pyvisa", address="GPIB0::10::INSTR", channel=1),
+    )
 
 
 class AWGVyAdapter(SiglentSDGAdapter):
@@ -657,6 +680,13 @@ class AWGVyAdapter(SiglentSDGAdapter):
     # t118：registry cmd_table=keysight_awg
     CMD_TABLE: str = "keysight_awg"
     COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
+    # t118 S2：连接说明书（pyvisa USB0::0x0957::0x2C07，channel 1）
+    DEVICE_META = dict(
+        kind="complex",
+        connection=dict(
+            driver="pyvisa", address="USB0::0x0957::0x2C07::MY52810696::0::INSTR",
+            channel=1),
+    )
 
 
 class AWGVzAdapter(SiglentSDGAdapter):
@@ -669,6 +699,13 @@ class AWGVzAdapter(SiglentSDGAdapter):
     # t118：registry cmd_table=keysight_awg
     CMD_TABLE: str = "keysight_awg"
     COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
+    # t118 S2：连接说明书（pyvisa USB0::0x0957::0x2C07 同机 CH2）
+    DEVICE_META = dict(
+        kind="complex",
+        connection=dict(
+            driver="pyvisa", address="USB0::0x0957::0x2C07::MY52810696::0::INSTR",
+            channel=2),
+    )
 
 
 class RamanModAWGAdapter(SiglentSDGAdapter):
@@ -678,3 +715,8 @@ class RamanModAWGAdapter(SiglentSDGAdapter):
     DEFAULT_IP = ""
     DEFAULT_PORT = 5025
     DEFAULT_CHANNEL = 1
+    # t118 S2：连接说明书（registry 一致：ip 待定 TBD，端口 5025）
+    DEVICE_META = dict(
+        kind="complex",
+        connection=dict(driver="socket", ip="TBD", port=5025, channel=None),
+    )

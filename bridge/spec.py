@@ -1,22 +1,23 @@
 """
 bridge/spec.py — DeviceSpec / DeviceState 数据结构 + load_specs()
 
-DeviceSpec：静态元数据，从 instrument_registry.json 加载
+DeviceSpec：静态元数据，从**适配器说明书**派生（t118：registry 单一事实源）
 DeviceState：运行时状态，由适配器维护，桥接层汇总
+
+派生源（说明书 = devices/adapters/*.py 类内声明）：
+  - 设备集与连接：DEVICE_META.connection / DEVICE_META.connections
+    （有连接声明的登记名 = 旧 instrument_registry.json 顶层 instruments）
+  - 协议：CMD_TABLE / COMMAND_PATTERNS（sim 引擎命令表派生）
+  - 参数：_PARAMS（GUI 模板/时序）
 
 设计依据：
     docs/device_layer_design.md §4
     docs/device_inventory.md（设备盘点表）
     docs/bridge_param_names.md（统一参数名规范）
-
-本模块不修改任何现有文件，纯新增。
 """
 
 from __future__ import annotations
 
-import json
-import os
-import pathlib
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -27,22 +28,19 @@ from typing import Any, Dict, List, Optional
 
 @dataclass(frozen=True)
 class DeviceSpec:
-    """设备静态规格（从 instrument_registry.json 加载）。
+    """设备静态规格（从适配器说明书派生，t118）。
 
-    所有字段由 JSON 直接填充；不支持的字段存入 extra。
-    frozen=True 保证不可变，适配器只读不写。
-
-    字段说明（向后兼容 instrument_registry.json v1.1）：
-        name            设备逻辑名（唯一标识）
+    字段兼容旧 instrument_registry.json v1.2 语义（GUI/时序消费不变）：
+        name            设备逻辑名（唯一标识；别名已展开，如 Arduino→synchroArduino）
         mode            "fake" | "real" — fake 走模拟层，real 走真机
         driver          "PyDAQmx_fake" | "pyvisa" | "socket" | "DummySerial" |
                         "PulseStreamer" | "Serial" — sim 路由依据
-        engine_name     SCPI 引擎内设备名（socket/ visa 注册时用）
+        engine_name     SCPI 引擎内设备名（非 SCPI 驱动 = None）
         address         VISA 地址（GPIB::N / USB0::... / TCPIP::...）
         ip              TCP IP 地址（socket 设备）
         port            TCP 端口（socket 设备）
-        cmd_table       SCPI 命令表键名（"keysight_awg" / "siglent_sdg" / ...）
-        scpi_family     设备 SCPI 族（"KEYSIGHT" / "SDG2042X" / ...）
+        cmd_table       协议族键名（PROTOCOLS：keysight_awg / siglent_sdg / ...）
+        scpi_family     设备 SCPI 族（兼容字段）
         channel         主通道编号（AWG_Vx/Vy/Vz 等单通道设备）
         unit            参数默认单位（如 "mV"）
         channels        通道数（如 DG535 有 8 通道）
@@ -67,43 +65,6 @@ class DeviceSpec:
     baudrate: int = 0
     labels: Dict[str, Any] = field(default_factory=dict)
     extra: Dict[str, Any] = field(default_factory=dict)
-
-    @classmethod
-    def from_json(cls, name: str, info: Dict[str, Any]) -> "DeviceSpec":
-        """从 instrument_registry.json 的单个 instrument 条目构造 DeviceSpec。
-
-        所有 registry 字段都被接收；未知字段存入 extra 向后兼容。
-        """
-        KNOWN_FIELDS = {
-            "name", "mode", "driver", "engine_name",
-            "address", "ip", "port", "cmd_table", "scpi_family",
-            "channel", "unit", "channels",
-            "serial_port", "baudrate", "labels",
-        }
-        # JSON 内部字段（注释/元数据/别名）不传入 dataclass
-        _INTERNAL_KEYS = {
-            "_comment", "_alias_for", "_purpose", "_version",
-            "_author", "_date", "_design_doc",
-            "_comment_t35_C2_section", "_comment_t35_C2_scope",
-            "_comment_VSG_section", "_comment_VSG_note",
-        }
-        # 把 _alias_for 展开为 name（alias 指向的逻辑名）
-        if "_alias_for" in info:
-            resolved_name = info["_alias_for"]
-        else:
-            resolved_name = name
-
-        known = {}
-        extra = {}
-        for k, v in info.items():
-            if k == "name":
-                continue  # resolved separately below
-            if k in KNOWN_FIELDS:
-                known[k] = v
-            elif k not in _INTERNAL_KEYS and not k.startswith("_"):
-                extra[k] = v
-
-        return cls(name=resolved_name, **known, extra=extra)
 
     def __repr__(self) -> str:
         return (f"DeviceSpec(name={self.name!r}, mode={self.mode!r}, "
@@ -158,65 +119,83 @@ class DeviceState:
 
 
 # ---------------------------------------------------------------------------
-# load_specs — 批量加载
+# load_specs — 从适配器说明书派生（t118 S2：registry 单一事实源）
 # ---------------------------------------------------------------------------
 
-_DEFAULT_REGISTRY_PATH: Optional[str] = None
+# 不进 SCPI 引擎的驱动（engine_name 保持 None——旧 registry 同语义）
+_NON_SCPI_DRIVERS = {"PyDAQmx_fake", "DummySerial"}
+
+# connection 说明书中直接映射 DeviceSpec 字段的键
+_CONN_FIELDS = {
+    "driver", "address", "ip", "port", "scpi_family", "channel", "unit",
+    "channels", "serial_port", "baudrate", "labels",
+}
 
 
-def _default_registry_path() -> str:
-    """返回默认 registry 路径（在 bridge 包外调用时自动推断）。
+def _spec_from_manual(name: str, cls: type, conn: Dict[str, Any]) -> DeviceSpec:
+    """由说明书（DEVICE_META.connection / 类 CMD_TABLE）构造 DeviceSpec。
 
-    使用 pathlib 避免 os.path.dirname 在非 ASCII 路径上的编码问题。
+    conn 字段语义与旧 registry instrument 条目对齐；未识别键入 extra。
     """
-    global _DEFAULT_REGISTRY_PATH
-    if _DEFAULT_REGISTRY_PATH:
-        return _DEFAULT_REGISTRY_PATH
-    import bridge as _bridge_mod
-    _bridge_path = pathlib.Path(_bridge_mod.__file__).resolve()
-    _root = _bridge_path.parent.parent
-    _DEFAULT_REGISTRY_PATH = str(_root / "sim" / "instrument_registry.json")
-    return _DEFAULT_REGISTRY_PATH
+    driver = str(conn.get("driver", "") or "")
+    spec_kwargs: Dict[str, Any] = dict(
+        mode="fake",  # 旧 registry default_mode="fake"（hardware 由 config 驱动）
+        driver=driver,
+        engine_name=None if driver in _NON_SCPI_DRIVERS else name,
+        address=str(conn.get("address", "") or ""),
+        ip=str(conn.get("ip", "") or ""),
+        port=int(conn["port"]) if conn.get("port") else 0,
+        cmd_table=getattr(cls, "CMD_TABLE", None) or "",
+        scpi_family=str(conn.get("scpi_family", "") or ""),
+        channel=conn.get("channel") or 0,
+        unit=str(conn.get("unit", "") or ""),
+        channels=int(conn["channels"]) if conn.get("channels") else 0,
+        serial_port=str(conn.get("serial_port", "") or ""),
+        baudrate=int(conn["baudrate"]) if conn.get("baudrate") else 0,
+    )
+    labels = conn.get("labels")
+    if isinstance(labels, dict):
+        spec_kwargs["labels"] = dict(labels)
+    extra = {k: v for k, v in conn.items()
+             if k not in _CONN_FIELDS and k != "labels"}
+    return DeviceSpec(name=name, extra=extra, **spec_kwargs)
 
 
 def load_specs(
-    registry_path: Optional[str] = None,
     skip_names: Optional[List[str]] = None,
+    sim_mode: Optional[bool] = None,
 ) -> Dict[str, DeviceSpec]:
-    """从 instrument_registry.json 加载所有设备规格。
+    """从适配器说明书派生所有设备规格（不再读 JSON）。
+
+    spec 设备集 = 发现器登记名中**带连接声明**（DEVICE_META.connection /
+    DEVICE_META.connections 按名解析）的名字——与旧 instrument_registry.json
+    顶层 instruments（33 台）一一对应；registry 外设备（AWG 页卡片 / 电极
+    labels V000-V111 / PushOP / AddressingRF 等）无连接声明 → 不进 spec。
 
     Args:
-        registry_path: JSON 文件路径（默认自动推断 sim/instrument_registry.json）
-        skip_names:     要跳过的设备名列表（默认跳过 NI_DAQ 内部设备标记行）
+        skip_names:  要跳过的设备名列表
+        sim_mode:    兼容参数（保留；mode 语义与旧 registry default_mode 一致）
     Returns:
-        {device_name: DeviceSpec} 字典
+        {device_name: DeviceSpec}
 
     Raises:
-        FileNotFoundError:  registry 文件不存在
-        json.JSONDecodeError: JSON 解析失败
+        RuntimeError: 发现器不可用（适配器包解析失败）
     """
-    if registry_path is None:
-        registry_path = _default_registry_path()
-    if not os.path.isfile(registry_path):
-        raise FileNotFoundError(f"registry not found: {registry_path}")
+    from bridge.device_discovery import (connection_of, discover_device_registrations,
+                                         resolved_spec_name)
 
-    with open(registry_path, "r", encoding="utf-8") as f:
-        registry = json.load(f)
-
+    regs = discover_device_registrations()
     skip = set(skip_names or [])
-    # 默认跳过无意义的顶层 key（下划线开头或纯注释）
-    skip.update(k for k in registry if k.startswith("_"))
-    # 跳过 instruments 内的注释字符串 key（如 _comment_t35_C2_section）
-    skip.update(k for k in registry.get("instruments", {}) if isinstance(registry["instruments"][k], str))
-
     result: Dict[str, DeviceSpec] = {}
-    instruments = registry.get("instruments", {})
-    for name, info in instruments.items():
-        if name in skip:
+    for name, (cls, _kwargs) in regs.items():
+        conn = connection_of(cls, name)
+        if conn is None:
+            continue  # 无连接声明（registry 外设备）——不进 spec
+        resolved = resolved_spec_name(cls, name)
+        if resolved in skip or name in skip:
             continue
-        spec = DeviceSpec.from_json(name, info)
+        spec = _spec_from_manual(resolved, cls, conn)
         result[spec.name] = spec
-
     return result
 
 

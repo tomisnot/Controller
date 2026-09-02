@@ -76,23 +76,11 @@ _MAX_VOLT = 10.0  # legacy MAX_V = 10000 mV → ±10V（Hi-Z）
 
 
 def _registry_labels() -> Dict[str, Dict[str, str]]:
-    """从 instrument_registry.json (AWG_electrodes.labels) 读电极映射。"""
-    try:
-        from bridge.spec import load_specs
-        specs = load_specs()
-        awg = specs.get("AWG_electrodes")
-        if awg is not None and awg.labels:
-            out: Dict[str, Dict[str, str]] = {}
-            for label, info in awg.labels.items():
-                if isinstance(info, dict):
-                    out[label] = {
-                        "ip": str(info.get("ip", "")),
-                        "channel": str(info.get("channel", "")),
-                    }
-            if out:
-                return out
-    except Exception:
-        pass
+    """电极 label 表（t118：说明书单一事实源 = 本模块 _DEFAULT_LABELS）。
+
+    旧实现经 load_specs 读 AWG_electrodes.labels（registry JSON）——JSON 删除后
+    spec 的 labels 正由本表派生，直接读本表即可（避免 load_specs↔discovery 循环）。
+    """
     return dict(_DEFAULT_LABELS)
 
 

@@ -226,7 +226,9 @@ class VSGAdapter(WaveformPort):
     DEVICE_META = dict(
         name="VSG_SinolinkSLVS44A",
         kind="complex",       # IQ/ARB 波形编辑
-        connection=dict(driver="socket", ip="192.168.1.27", port=5025, channel=1),
+        # t118 S2：连接说明书（单一事实源）。channel 不在此声明：registry 顶层
+        # 无 channel 字段（DEFAULT_CHANNEL=1 兜底构造），spec.channel 保持 0。
+        connection=dict(driver="socket", ip="192.168.1.27", port=5025),
     )
     _PARAMS: Dict[str, dict] = {
         "frequency":      dict(aliases=("freq",),      type="float", unit="Hz",     timing=True),
@@ -529,6 +531,13 @@ class SM100AAdapter(VSGAdapter):
     # t118：registry cmd_table=keysight_awg（SMM100A 走 keysight_awg 表）
     CMD_TABLE: str = "keysight_awg"
     COMMAND_PATTERNS: Any = PROTOCOLS["keysight_awg"]
+    # t118 S2：连接说明书（单一事实源，替代 registry 条目；pyvisa USB TMC）
+    DEVICE_META = dict(
+        name="VSG_RohdeSchwarz_SMM100A",
+        kind="complex",
+        connection=dict(
+            driver="pyvisa", address="USB0::0x0AAD::0x0277::101586::0::INSTR"),
+    )
     # t68 P0b-3：SM100A 无 iq_state（继承基类 UPLOAD_FLOW）
     _PARAMS: Dict[str, dict] = {
         "frequency":      dict(aliases=("freq",),      type="float", unit="Hz",     timing=True),

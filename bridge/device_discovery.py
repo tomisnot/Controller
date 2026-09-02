@@ -121,6 +121,46 @@ def _electrode_label_names() -> List[str]:
         return []
 
 
+def _class_meta(cls: type) -> Dict[str, Any]:
+    """类自身声明的 DEVICE_META（不沿 MRO——子类未覆写即视为无声明）。"""
+    return cls.__dict__.get("DEVICE_META") or {}
+
+
+def connection_of(cls: type, name: str) -> Optional[Dict[str, Any]]:
+    """解析某登记名的连接说明书（t118 单一事实源）。
+
+    解析规则（只读类自身 DEVICE_META，不沿 MRO）：
+      1. DEVICE_META["connections"] 存在 → 返回 connections[name]（未列名 = 无连接）
+      2. DEVICE_META["connection"] 键存在 → 返回其值（显式 None = 无连接声明）
+      3. 均无 → None（registry 外设备：不进 spec/engine/wiring 派生，如
+         AWG_BlueAOM/AWG_RedAOM/AddressingAWG/SPMW_AWG/PDM_AWG/PushOP/AddressingRF
+         与电极 labels V000-V111）
+
+    有连接声明的登记名 = "registry 等价设备"（旧 instrument_registry.json 顶层
+    instruments）：DeviceSpec / sim 引擎注册 / wiring 路由全部据此派生。
+    """
+    meta = _class_meta(cls)
+    conns = meta.get("connections")
+    if isinstance(conns, dict):
+        return conns.get(name)
+    if "connection" in meta:
+        return meta.get("connection")
+    return None
+
+
+def resolved_spec_name(cls: type, name: str) -> str:
+    """登记名 → DeviceSpec 逻辑名（t118：DEVICE_META.alias_for 别名展开）。
+
+    与旧 JSON `_alias_for` 语义一致：Arduino → synchroArduino（发现器仍报
+    "Arduino"，spec/页面用别名 synchroArduino——旧 load_specs 行为）。
+    """
+    meta = _class_meta(cls)
+    alias = meta.get("alias_for")
+    if alias and isinstance(alias, str):
+        return alias
+    return name
+
+
 def discover_device_registrations(
     specs: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Tuple[type, Dict[str, Any]]]:
@@ -138,8 +178,7 @@ def discover_device_registrations(
             kwargs: Dict[str, Any] = {}
             if _accepts_param(cls, "device_name"):
                 kwargs["device_name"] = name
-            meta = cls.__dict__.get("DEVICE_META") or {}
-            conn = meta.get("connection") or {}
+            conn = connection_of(cls, name) or {}
             ch = conn.get("channel")
             if ch is not None and _accepts_param(cls, "channel"):
                 kwargs["channel"] = ch

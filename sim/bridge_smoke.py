@@ -123,7 +123,8 @@ _known_devices = {
 
 
 def _load_specs() -> dict:
-    specs = load_specs(registry_path=_REGISTRY_PATH)
+    # t118 S2：load_specs 改从适配器说明书派生（不再读 registry JSON）
+    specs = load_specs()
     return {k: v for k, v in specs.items() if k in _known_devices}
 
 

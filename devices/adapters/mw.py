@@ -276,6 +276,10 @@ class MWCarrierAdapter(_MWBase):
     device_name = "MWCarrier"
     address = "GPIB::19"
     cmd_template = "FREQ {mhz} MHz"
+    # t118 S2：连接说明书（单一事实源，替代 registry 条目；pyvisa GPIB）
+    DEVICE_META = dict(
+        connection=dict(driver="pyvisa", address="GPIB::19", channel=None),
+    )
 
 
 class MWGenerator1Adapter(_MWBase):
@@ -284,6 +288,10 @@ class MWGenerator1Adapter(_MWBase):
     device_name = "MWGenerator_1"
     address = "GPIB::23"
     cmd_template = "FREQ {mhz}e6"
+    # t118 S2：连接说明书（单一事实源）
+    DEVICE_META = dict(
+        connection=dict(driver="pyvisa", address="GPIB::23", channel=None),
+    )
 
 
 class MWGenerator2Adapter(_MWBase):
@@ -292,3 +300,7 @@ class MWGenerator2Adapter(_MWBase):
     device_name = "MWGenerator_2"
     address = "GPIB::24"
     cmd_template = "FREQ {mhz}e6"
+    # t118 S2：连接说明书（单一事实源）
+    DEVICE_META = dict(
+        connection=dict(driver="pyvisa", address="GPIB::24", channel=None),
+    )

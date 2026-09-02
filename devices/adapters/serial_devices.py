@@ -54,6 +54,14 @@ class ArduinoSyncAdapter(SerialPort):
     }
     # t69 P1a：登记名（SCPI 引擎名）——发现器据此装配
     DEVICE_NAMES = ("Arduino",)
+    # t118 S2：连接说明书（单一事实源）——alias_for：spec/页面用 synchroArduino
+    # （与旧 registry `_alias_for` 语义一致）；driver=DummySerial → 不进 sim 引擎；
+    # COM3/115200 与构造默认一致（旧 registry "port":"COM3" 为字段怪癖，不入 spec.port）
+    DEVICE_META = dict(
+        alias_for="synchroArduino",
+        connection=dict(driver="DummySerial", serial_port="COM3", baudrate=115200,
+                        channel=None),
+    )
 
     def __init__(
         self,
@@ -211,6 +219,11 @@ class FreezingPulseAdapter(SerialPort):
     # t118 S1：协议声明（单一事实源）——KDT259420 串口协议
     CMD_TABLE: str = "kdt259420"
     COMMAND_PATTERNS: Any = PROTOCOLS["kdt259420"]
+    # t118 S2：连接说明书（单一事实源，替代 registry 条目；Serial COM5）
+    DEVICE_META = dict(
+        connection=dict(driver="Serial", serial_port="COM5", baudrate=115200,
+                        channel=None),
+    )
 
     def __init__(
         self,

@@ -677,10 +677,8 @@ class PushOPAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.31"
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
-    # t67：连接三元信息（与 OPAdapter 同 IP 不同通道）
-    DEVICE_META = dict(
-        connection=dict(driver="socket", ip="192.168.1.31", port=5025, channel="C1"),
-    )
+    # t118 S2：registry 外设备（同机 C1 逻辑通道，非顶层 spec）——显式无连接声明
+    DEVICE_META = dict(connection=None)
 
 
 class RB1Adapter(_RFAdapterBase):
@@ -774,10 +772,8 @@ class AddressingAdapter(_RFAdapterBase):
     DEFAULT_IP = "192.168.1.24"
     DEFAULT_PORT = 5025
     CHANNEL = "C1"
-    # t67：连接三元信息
-    DEVICE_META = dict(
-        connection=dict(driver="socket", ip="192.168.1.24", port=5025, channel="C1"),
-    )
+    # t118 S2：registry 外设备（同机 C1 逻辑通道，非顶层 spec）——显式无连接声明
+    DEVICE_META = dict(connection=None)
 
 
 class AddressingXYAdapter(SetpointPort):

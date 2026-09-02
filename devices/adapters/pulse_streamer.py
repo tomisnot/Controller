@@ -125,6 +125,12 @@ class PulseStreamerAdapter(PulseSequencePort):
     # （GUI _declared_param_names()=[] → 设备页占位，与迁移前一致）。
     # t69 P1a：登记名（SCPI 引擎名）——发现器据此装配
     DEVICE_NAMES = ("PulseStreamer",)
+    # t118 S2：连接说明书（单一事实源，替代 registry 条目；JSON-RPC over TCP）
+    DEVICE_META = dict(
+        kind="simple",
+        connection=dict(driver="PulseStreamer", ip="192.168.1.5", port=8050,
+                        channel=None),
+    )
 
     def __init__(
         self,
