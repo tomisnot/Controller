@@ -33,7 +33,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -97,7 +97,7 @@ def main() -> int:
     check(all(result.values()), "sim_bootstrap.enable_all(force=True)",
           str(result))
 
-    from sim import wiring
+    from ctrl.sim import wiring
     w = wiring.get_wiring()
     check(w is not None, "wiring installed")
     if w is None:
@@ -110,7 +110,7 @@ def main() -> int:
           f"names={[n for n in eng.names() if 'Demo' in n]}")
 
     # 2) 类默认构造（registry 地址兜底）
-    from devices.adapters.demo_source import DemoSourceAdapter
+    from ctrl.devices.adapters.demo_source import DemoSourceAdapter
 
     check(DemoSourceAdapter.DEVICE_NAME == "DemoSource",
           "DEVICE_NAME == DemoSource")
@@ -196,7 +196,7 @@ def main() -> int:
           "别名 freq 也进引擎状态")
 
     # 8) 统一路由：device_kind / device_page
-    from bridge.device_discovery import device_kind, device_page, complex_devices
+    from ctrl.bridge.device_discovery import device_kind, device_page, complex_devices
     check(device_kind("DemoSource") == "simple",
           "device_kind('DemoSource') == simple")
     check(device_page("DemoSource") == "instruments",
@@ -208,8 +208,8 @@ def main() -> int:
     # 9) 生产路径：bridge 真实装配（get_bridge → adapter → set → 引擎）
     print("-" * 72)
     print("production path: bridge 真实装配")
-    from bridge.core import get_bridge as _get_bridge
-    from bridge.core import _AdapterFactory, _prepopulate_factory
+    from ctrl.bridge.core import get_bridge as _get_bridge
+    from ctrl.bridge.core import _AdapterFactory, _prepopulate_factory
     _prepopulate_factory()
     check("DemoSource" in _AdapterFactory._REGISTRY,
           "工厂 _REGISTRY 含 DemoSource",
@@ -238,7 +238,7 @@ def main() -> int:
     # 10) 时序接入：timing_config 直接名声明驱动识别
     print("-" * 72)
     print("timing 接入（experiment/timing_config.py）")
-    from experiment.timing_config import resolve_timing_entry
+    from ctrl.experiment.timing_config import resolve_timing_entry
     r = resolve_timing_entry("DemoSource:frequency", br)
     check(r == ("DemoSource", "frequency", "", False),
           "resolve_timing_entry('DemoSource:frequency') 声明驱动",
@@ -251,7 +251,7 @@ def main() -> int:
     # 11) 两阶段提交闭环（ParamRegistry，零 Qt 依赖）
     print("-" * 72)
     print("两阶段提交闭环（gui/param_registry.ParamRegistry）")
-    from gui.param_registry import ParamRegistry
+    from ctrl.gui.param_registry import ParamRegistry
 
     class _FakeRow:
         """假行容器：模拟 QWidget.styleSheet（黄/绿/红断言用）。"""
@@ -337,7 +337,7 @@ def main() -> int:
     print("GUI 模板参数表（PyQt5 可用时）")
     try:
         from PyQt5 import QtWidgets  # noqa: F401
-        from gui.base_device_ui import DeviceUIBase
+        from ctrl.gui.base_device_ui import DeviceUIBase
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
         ui = DeviceUIBase("DemoSource", spec=None, bridge=br)
         rows = list(getattr(ui, "_param_rows", []) or [])

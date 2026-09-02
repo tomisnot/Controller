@@ -11,17 +11,17 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 os.environ["SIM_MODE"] = "1"
 
 # ── ① 主程序启动：enable_all（含 wiring）──
-from sim.sim_bootstrap import enable_all, enable_wiring, _WIRING_DONE, _is_sim_mode
+from ctrl.sim.sim_bootstrap import enable_all, enable_wiring, _WIRING_DONE, _is_sim_mode
 res = enable_all(force=True)
 print("enable_all =", {k: v for k, v in res.items()})
 print("  _WIRING_DONE =", _WIRING_DONE)
 
 # ── ② 检查 wiring 实例与路由 ──
-from sim import wiring as wiring_mod
+from ctrl.sim import wiring as wiring_mod
 w = wiring_mod.get_wiring()
 print("  wiring.get_wiring() =", "None" if w is None else "INSTALLED")
 if w is not None:
@@ -44,7 +44,7 @@ if w is not None:
 
 # ── ③ import PyDAQmx（fake）+ bridge ──
 import PyDAQmx  # noqa: F401
-from bridge.core import get_bridge
+from ctrl.bridge.core import get_bridge
 bridge = get_bridge(sim_mode=True)
 try:
     bridge.open()

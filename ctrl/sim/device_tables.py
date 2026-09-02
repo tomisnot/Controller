@@ -35,10 +35,10 @@ from __future__ import annotations
 import re as _re
 from typing import Any, Dict, List, Optional
 
-from sim.scpi_engine import ActionKind, Engine, PatternSpec
+from ctrl.sim.scpi_engine import ActionKind, Engine, PatternSpec
 
 # 协议声明源（设备说明书侧；import 失败 = 适配器包损坏，让调用方尽早暴露）
-from devices.adapters.protocols import PROTOCOLS, get_parser, make_responder
+from ctrl.devices.adapters.protocols import PROTOCOLS, get_parser, make_responder
 
 # 不进 SCPI 引擎的驱动（与旧 register_all_from_registry SKIP 语义一致）
 _SKIP_DRIVERS = {"PyDAQmx_fake", "DummySerial", "PulseStreamer"}
@@ -190,7 +190,7 @@ _CMD_TABLE_FACTORIES: Dict[str, tuple] = {
 def _specs_with_cmd_table(specs: Optional[Dict[str, Any]] = None):
     """从 spec（缺省 load_specs）取"引擎应注册"的设备（driver 非跳过 + cmd_table 非空）。"""
     if specs is None:
-        from bridge.spec import load_specs
+        from ctrl.bridge.spec import load_specs
         specs = load_specs()
     out = []
     for spec in specs.values():
@@ -233,7 +233,7 @@ def register_all_from_registry(engine: Engine,
 
 def register_3d_electrode_devices(engine: Engine) -> None:
     """电极 labels V000-V111 逐个注册（说明书 = electrode 模块 label 表）。"""
-    from devices.adapters.electrode import _DEFAULT_LABELS
+    from ctrl.devices.adapters.electrode import _DEFAULT_LABELS
     for label, info in _DEFAULT_LABELS.items():
         if engine.has(label):
             continue

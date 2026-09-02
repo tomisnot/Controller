@@ -21,7 +21,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -66,7 +66,7 @@ def main() -> int:
     print("-" * 72)
 
     try:
-        from bridge.spec import load_specs, get_spec
+        from ctrl.bridge.spec import load_specs, get_spec
         specs = load_specs()
         check(len(specs) > 0, "load_specs() returned non-empty dict",
               f"count={len(specs)}")
@@ -82,7 +82,7 @@ def main() -> int:
               f"spec={spec!r}" if spec else "")
 
     try:
-        from bridge.core import get_bridge
+        from ctrl.bridge.core import get_bridge
         bridge = get_bridge(sim_mode=True)
         bridge.open()
         check(True, "bridge.open() succeeded")
@@ -113,7 +113,7 @@ def main() -> int:
         return 1
 
     try:
-        from gui.device_window import DeviceOverviewWindow
+        from ctrl.gui.device_window import DeviceOverviewWindow
         from PyQt5.QtCore import Qt
 
         window = DeviceOverviewWindow()
@@ -166,7 +166,7 @@ def main() -> int:
     print("-" * 72)
 
     try:
-        from gui.device_panel import DevicePanel
+        from ctrl.gui.device_panel import DevicePanel
 
         panel = DevicePanel("BlueEOM")
         check(panel is not None, "DevicePanel('BlueEOM') constructed")
@@ -245,7 +245,7 @@ def main() -> int:
     print("-" * 72)
 
     try:
-        from gui.registry import get_window, WINDOWS, list_windows
+        from ctrl.gui.registry import get_window, WINDOWS, list_windows
 
         check("DeviceWindow" in WINDOWS, "WINDOWS contains 'DeviceWindow'")
         check("DevicePanel" in WINDOWS, "WINDOWS contains 'DevicePanel'")

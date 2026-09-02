@@ -32,23 +32,23 @@ import time
 import urllib.request
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from sim.scpi_engine import (
+from ctrl.sim.scpi_engine import (
     Engine, PatternSpec, ActionKind,
     ScpiTCPServer, ScpiTCPClient,
     parse_freq, parse_voltage,
 )
 # t118 S3：命令表从适配器说明书派生（sim/device_tables.py 机械构建）
-from sim.device_tables import (
+from ctrl.sim.device_tables import (
     siglent_sdg_table, keysight_awg_table, dg535_table, keysight_eom_table,
     register_all, register_mw_carrier, register_delay_generators,
     register_awg_voltage, register_eom_devices,
     register_all_from_registry,
 )
-from sim.pulse_streamer_stub import (
+from ctrl.sim.pulse_streamer_stub import (
     PulseStreamerJSONRPCServer, PulseStreamerState,
 )
 
@@ -260,7 +260,7 @@ def test_register_all_from_registry():
     assert "BlueEOM" in names
     assert "RamanModAWG" in names
     # 期望数 = spec（说明书派生 33 台）− NI_DAQ − synchroArduino − PulseStreamer
-    from bridge.spec import load_specs
+    from ctrl.bridge.spec import load_specs
     specs = load_specs()
     expected = sum(1 for s in specs.values()
                    if s.driver not in ("PyDAQmx_fake", "DummySerial", "PulseStreamer")
@@ -717,7 +717,7 @@ def test_parse_freq_unit_suffixes():
     print("  三形式 100MHz/100e6/100000000Hz == 1e8 + GHZ/MHZ/KHZ/UHZ/HZ 全后缀 OK")
 
     # 引擎端到端：siglent FRQ 命令真正写入状态且无 parse_error
-    from sim.device_tables import siglent_sdg_table
+    from ctrl.sim.device_tables import siglent_sdg_table
     eng = Engine()
     eng.register("SDG", siglent_sdg_table(), state={})
     eng.write("SDG", "C1:BSWV FRQ,1420000000Hz")

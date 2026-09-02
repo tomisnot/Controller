@@ -12,7 +12,7 @@ THREAD_WIRING_FINAL_RESULT=PASS（0 失败）
 """
 
 import sys, os
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -22,7 +22,7 @@ if _ROOT not in sys.path:
 
 def test_config_signature():
     """migrator.config() accepts ramp keyword"""
-    from bridge._migrate import _Migrator
+    from ctrl.bridge._migrate import _Migrator
     import inspect
     sig = inspect.signature(_Migrator.config)
     params = list(sig.parameters.keys())
@@ -36,7 +36,7 @@ def test_config_signature():
 
 def test_migrate_later_cleared():
     """所有 [MIGRATE-LATER] 键现在都有 bridge 路径"""
-    from bridge._migrate import _PARAM_MAP
+    from ctrl.bridge._migrate import _PARAM_MAP
 
     keys_to_check = [
         "RB1 FSK carrier",
@@ -60,7 +60,7 @@ def test_migrate_later_cleared():
 
 def test_fsk_carrier_composite():
     """FSK_CARRIER: raw MHz → carrier_hz*1e6, hop=100e6"""
-    from bridge._migrate import _PARAM_MAP
+    from ctrl.bridge._migrate import _PARAM_MAP
     entry = _PARAM_MAP["RB1 FSK carrier"]
     assert entry == "FSK_CARRIER", f"Expected FSK_CARRIER, got {entry}"
     print("  [PASS] RB1 FSK carrier -> FSK_CARRIER (special string)")
@@ -68,7 +68,7 @@ def test_fsk_carrier_composite():
 
 def test_fsk_hop_composite():
     """FSK_HOP: raw MHz → hop_hz*1e6"""
-    from bridge._migrate import _PARAM_MAP
+    from ctrl.bridge._migrate import _PARAM_MAP
     entry = _PARAM_MAP["RB1 FSK hop"]
     assert entry == "FSK_HOP", f"Expected FSK_HOP, got {entry}"
     print("  [PASS] RB1 FSK hop -> FSK_HOP (special string)")
@@ -80,7 +80,7 @@ def test_fsk_hop_composite():
 
 def test_eom_frequency_mapping():
     """EOM Frequency: device=(BlueEOM/RedEOM), param=frequency, hint=MHz_Hz"""
-    from bridge._migrate import _PARAM_MAP
+    from ctrl.bridge._migrate import _PARAM_MAP
     for key in ["Blue Frequency", "Red Frequency"]:
         entry = _PARAM_MAP[key]
         assert isinstance(entry, tuple), f"{key}: expected tuple, got {entry}"
@@ -93,7 +93,7 @@ def test_eom_frequency_mapping():
 
 def test_eom_amplitude_mapping():
     """EOM amplitude: device=BlueEOM/RedEOM, param=power, hint=dBm"""
-    from bridge._migrate import _PARAM_MAP
+    from ctrl.bridge._migrate import _PARAM_MAP
     for key in ["Blue amplitude", "Red amplitude"]:
         entry = _PARAM_MAP[key]
         assert isinstance(entry, tuple), f"{key}: expected tuple, got {entry}"
@@ -110,7 +110,7 @@ def test_eom_amplitude_mapping():
 
 def test_convert_mhz_hz():
     """MHz_Hz: raw × 1e6"""
-    from bridge._migrate import _convert
+    from ctrl.bridge._migrate import _convert
     result = _convert(295.0, "MHz_Hz")
     assert result == 295e6, f"Expected 295e6, got {result}"
     print("  [PASS] _convert(295.0, MHz_Hz) = 295e6")
@@ -118,7 +118,7 @@ def test_convert_mhz_hz():
 
 def test_convert_dbmi():
     """dBm: ×1 (no conversion)"""
-    from bridge._migrate import _convert
+    from ctrl.bridge._migrate import _convert
     for val in [0.0, 5.0, 10.0, -10.0]:
         result = _convert(val, "dBm")
         assert result == val, f"Expected {val}, got {result}"
@@ -132,7 +132,7 @@ def test_convert_dbmi():
 def test_ramp_logic_in_config():
     """ramp=True 时，_ramp 临时设为 True（检查源码逻辑）"""
     import inspect
-    from bridge._migrate import _Migrator
+    from ctrl.bridge._migrate import _Migrator
     src = inspect.getsource(_Migrator.config)
     # ramp flag passed to adapter._ramp
     assert "ramp" in src, "ramp not in config() source"

@@ -3,13 +3,13 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 os.environ["SIM_MODE"] = "1"
 
-from sim import sim_bootstrap
+from ctrl.sim import sim_bootstrap
 sim_bootstrap.enable_wiring_all(force=True)
 
-from bridge.core import get_bridge
+from ctrl.bridge.core import get_bridge
 
 b = get_bridge(sim_mode=True)
 b.open()
@@ -60,7 +60,7 @@ ok2, msg2 = b.reconnect("BlueEOM")
 check(ok2 is False, f"reconnect(未装配) 返回错误态 -> {(ok2, msg2)}")
 
 # 7) attach + reconnect 成功
-from devices.adapters.eom import BlueEOMAdapter
+from ctrl.devices.adapters.eom import BlueEOMAdapter
 ok3, msg3 = b.attach_adapter("BlueEOM", BlueEOMAdapter)
 check(ok3, f"attach 应成功: {msg3}")
 ok4, msg4 = b.reconnect("BlueEOM")

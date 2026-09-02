@@ -24,16 +24,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent
+_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 os.environ.setdefault("SIM_MODE", "1")
 
-from sim import sim_bootstrap  # noqa: E402
+from ctrl.sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)
 
-from bridge.device_discovery import (  # noqa: E402
+from ctrl.bridge.device_discovery import (  # noqa: E402
     discover_adapter_classes, discover_device_registrations,
 )
 
@@ -53,7 +53,7 @@ def main() -> int:
     # ── D1 扫描自洽 ──
     classes = discover_adapter_classes()
     check("D1a 扫描到适配器类 ≥ 25", len(classes) >= 25)
-    from bridge.ports import DevicePort
+    from ctrl.bridge.ports import DevicePort
     all_port = all(issubclass(c, DevicePort) for c in classes.values())
     check("D1b 全部为 DevicePort 子类", all_port)
     disc = discover_device_registrations()
@@ -62,7 +62,7 @@ def main() -> int:
 
     # ── D2 电极 labels 协调 ──
     import re
-    from devices.adapters.electrode import ElectrodeAdapter
+    from ctrl.devices.adapters.electrode import ElectrodeAdapter
     electrodes = {n: c for n, (c, _k) in disc.items() if re.match(r"V\d{3}$", n)}
     check("D2a 电极 8 名登记（V000-V111）", set(electrodes) == {
         "V000", "V001", "V010", "V011", "V100", "V101", "V110", "V111"})
@@ -70,7 +70,7 @@ def main() -> int:
           all(c is ElectrodeAdapter for c in electrodes.values()))
 
     # ── D3 AWG 额外登记 ──
-    from devices.adapters.awg import (BlueAWGAdapter, BlueAWGAdapter_CH2,
+    from ctrl.devices.adapters.awg import (BlueAWGAdapter, BlueAWGAdapter_CH2,
                                       AddressingAWGAdapter, SPMWAWGAdapter,
                                       PDMWAWGAdapter)
     check("D3a BlueAWGAdapter 双登记（AWGGenerator/AWG_BlueAOM）",
@@ -92,7 +92,7 @@ def main() -> int:
           rb2 is not None and rb2[1].get("channel") == "C2")
 
     # ── D5 运行时装配（真实路径）──
-    from bridge.core import get_bridge, _AdapterFactory, _prepopulate_factory
+    from ctrl.bridge.core import get_bridge, _AdapterFactory, _prepopulate_factory
     _prepopulate_factory()
     check("D5a _REGISTRY 键集 == 发现器登记（说明书单源）",
           set(_AdapterFactory._REGISTRY) == set(disc))
@@ -114,7 +114,7 @@ def main() -> int:
     demo_src = '''
 # -*- coding: utf-8 -*-
 """t69 演示：新设备说明书齐备 → 扫描即登记（冒烟临时模块，运行后删除）。"""
-from bridge.ports import SetpointPort
+from ctrl.bridge.ports import SetpointPort
 class ZzDemoAdapter(SetpointPort):
     DEVICE_NAMES = ("ZzDemoDevice",)
     DEVICE_META = dict(kind="simple", connection=dict(

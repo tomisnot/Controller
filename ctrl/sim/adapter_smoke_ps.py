@@ -25,16 +25,16 @@ import unittest
 
 # Ensure project root in sys.path
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from bridge.ports import PulseSequence
-from devices.adapters.pulse_streamer import (
+from ctrl.bridge.ports import PulseSequence
+from ctrl.devices.adapters.pulse_streamer import (
     PulseStreamerAdapter,
     _encode_sequence,
 )
-from sim.pulse_streamer_stub import PulseStreamerState
+from ctrl.sim.pulse_streamer_stub import PulseStreamerState
 
 
 def _ok(msg):

@@ -21,7 +21,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -82,7 +82,7 @@ def main() -> int:
         ok = sim_bootstrap.enable_wiring(force=True)
         check(bool(ok), "sim_bootstrap.enable_wiring (fallback)")
 
-    from sim import wiring
+    from ctrl.sim import wiring
     w = wiring.get_wiring()
     check(w is not None, "wiring installed")
     if w is None:
@@ -96,7 +96,7 @@ def main() -> int:
     print("-" * 72)
     print("VisaBackend direct test (StubInstrument)")
 
-    from bridge.connection import VisaBackend
+    from ctrl.bridge.connection import VisaBackend
 
     # 用 MWGenerator_1 的 GPIB::23 地址（registry 中有路由）
     # 注意：MWGenerator_1 注册为 keysight_awg 命令表，但裸 FREQ {val}e6
@@ -195,7 +195,7 @@ def main() -> int:
     print("-" * 72)
     print("ConnectionManager visa backend integration")
 
-    from bridge.connection import get_manager
+    from ctrl.bridge.connection import get_manager
     mgr = get_manager()
 
     # 注册 MWGenerator_1 为 visa 后端

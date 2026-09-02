@@ -45,7 +45,7 @@ from __future__ import annotations
 import os
 import sys
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -118,7 +118,7 @@ def old_fre2_sequence(hop_mhz: float) -> list[str]:
 # ---------------------------------------------------------------------------
 def new_fre1_sequence(carrier_hz: float, hop_hz: float) -> list[str]:
     """通过 bridge + RB1Adapter 捕获新 set_fsk_sequence 命令。"""
-    from bridge.core import get_bridge
+    from ctrl.bridge.core import get_bridge
 
     bridge = get_bridge(sim_mode=True)
     bridge.open()
@@ -145,7 +145,7 @@ def new_fre1_sequence(carrier_hz: float, hop_hz: float) -> list[str]:
 
 def new_fre2_sequence(hop_hz: float) -> list[str]:
     """通过 bridge + RB1Adapter 捕获新 set_hop_freq 命令。"""
-    from bridge.core import get_bridge
+    from ctrl.bridge.core import get_bridge
 
     bridge = get_bridge(sim_mode=True)
     bridge.open()
@@ -216,9 +216,9 @@ def main() -> int:
     print("\n--- Test 3: bridge._migrate 路径 ---")
 
     # Reset the migrator singleton so string entries are re-cached
-    import bridge._migrate as _mig
+    import ctrl.bridge._migrate as _mig
     _mig._MIGRATOR = None
-    from bridge._migrate import get_migrator
+    from ctrl.bridge._migrate import get_migrator
     migrator = get_migrator()
 
     # is_migratable

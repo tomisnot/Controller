@@ -23,7 +23,7 @@ import sys
 import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 os.environ.setdefault("SIM_MODE", "1")
@@ -32,7 +32,7 @@ try:
 except Exception:
     pass
 
-from devices.adapters._conn_retry import (  # noqa: E402
+from ctrl.devices.adapters._conn_retry import (  # noqa: E402
     is_connection_failure, run_with_reconnect,
 )
 
@@ -143,10 +143,10 @@ def unit_part():
 # ---------------------------------------------------------------------------
 def integration_part():
     print("── [B] 集成：enable_all 链 + 真设备死连接恢复 ──")
-    from sim import sim_bootstrap
+    from ctrl.sim import sim_bootstrap
     sim_bootstrap.enable_all(force=True)
-    from sim import wiring as wiring_mod
-    from bridge.core import get_bridge
+    from ctrl.sim import wiring as wiring_mod
+    from ctrl.bridge.core import get_bridge
 
     bridge = get_bridge(sim_mode=True)
     bridge.open()
@@ -188,7 +188,7 @@ def integration_part():
     # 问候复位证据：Coolmot 重连后其引擎命令日志含新 DEVICE 会话（值核对已证）
     # ── [B2] 通用 SocketBackend（t83 R3：electrode/CM 默认后端，非五族）──
     print("── [B2] 通用 SocketBackend 重连接线（t83 R3）──")
-    from bridge.connection import SocketBackend
+    from ctrl.bridge.connection import SocketBackend
     gs = SocketBackend("127.0.0.1", 1)
     try:
         gs.write("x")

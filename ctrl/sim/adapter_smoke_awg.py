@@ -21,7 +21,7 @@ import os
 import sys
 
 # 确保项目根在 sys.path
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -29,10 +29,10 @@ if _ROOT not in sys.path:
 import sim_bootstrap
 sim_bootstrap.enable_wiring_all(force=True)  # 挂载 socket patch → ScpiTCPServer
 
-from bridge.connection import reset_manager
-from bridge.ports import Waveform
+from ctrl.bridge.connection import reset_manager
+from ctrl.bridge.ports import Waveform
 
-from devices.adapters.awg import SiglentSDGAdapter
+from ctrl.devices.adapters.awg import SiglentSDGAdapter
 
 
 def _main() -> int:
@@ -42,7 +42,7 @@ def _main() -> int:
     reset_manager()
 
     # 获取 SCPI 引擎
-    from sim.wiring import get_wiring
+    from ctrl.sim.wiring import get_wiring
     wiring = get_wiring()
     if wiring is None:
         print("  [FAIL] wiring not installed — enable_wiring_all(force=True) may have failed")
@@ -55,7 +55,7 @@ def _main() -> int:
     # 因此需要手动注册到 engine。
     # 注意：siglent_sdg_table() 每次调用返回新表（无共享状态问题）。
     # -------------------------------------------------------------------------
-    from sim.device_tables import siglent_sdg_table
+    from ctrl.sim.device_tables import siglent_sdg_table
 
     BLUE_AWG_NAME = "BlueAWG"
     BLUE_AWG_IP = "192.168.1.22"
@@ -204,7 +204,7 @@ if __name__ == "__main__":
 
     # 清理
     try:
-        from sim.wiring import uninstall
+        from ctrl.sim.wiring import uninstall
         uninstall()
     except Exception:
         pass

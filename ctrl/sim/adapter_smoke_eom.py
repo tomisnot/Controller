@@ -23,7 +23,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -89,7 +89,7 @@ def main() -> int:
     result = sim_bootstrap.enable_wiring_all(force=True)
     check(all(result.values()), "sim_bootstrap.enable_wiring_all", str(result))
 
-    from sim import wiring
+    from ctrl.sim import wiring
     w = wiring.get_wiring()
     check(w is not None, "wiring installed")
     if w is None:
@@ -104,8 +104,8 @@ def main() -> int:
         routed = w.name_from_socket_target(ip, port) == dev
         info(f"socket route {ip}:{port} -> {dev}", f"routed={routed}")
 
-    from bridge.connection import get_manager
-    from devices.adapters.eom import (
+    from ctrl.bridge.connection import get_manager
+    from ctrl.devices.adapters.eom import (
         BlueEOMAdapter, RedEOMAdapter, RamanEOMAdapter,
     )
 

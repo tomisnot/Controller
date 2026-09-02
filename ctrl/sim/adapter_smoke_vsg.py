@@ -21,7 +21,7 @@ import os
 import sys
 
 # 确保项目根在 sys.path
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -29,10 +29,10 @@ if _ROOT not in sys.path:
 import sim_bootstrap
 sim_bootstrap.enable_wiring_all(force=True)  # 挂载 socket patch → ScpiTCPServer
 
-from bridge.connection import reset_manager
-from bridge.ports import Waveform
+from ctrl.bridge.connection import reset_manager
+from ctrl.bridge.ports import Waveform
 
-from devices.adapters.vsg import VSGAdapter
+from ctrl.devices.adapters.vsg import VSGAdapter
 
 
 def _main() -> int:
@@ -42,7 +42,7 @@ def _main() -> int:
     reset_manager()
 
     # 获取 SCPI 引擎
-    from sim.wiring import get_wiring
+    from ctrl.sim.wiring import get_wiring
     wiring = get_wiring()
     if wiring is None:
         print("  [FAIL] wiring not installed")
@@ -59,7 +59,7 @@ def _main() -> int:
 
     # 确保 VSG 在 engine 中注册（instrument_registry.json v1.2 已有条目，
     # 但若未注册则动态添加）
-    from sim.device_tables import vsg_slvs44a_table
+    from ctrl.sim.device_tables import vsg_slvs44a_table
     if not engine.has(VSG_NAME):
         engine.register(VSG_NAME, vsg_slvs44a_table(), state={"freq_cw_ch1": 0.0})
         print(f"  VSG registered in engine: {VSG_NAME}")
@@ -188,7 +188,7 @@ if __name__ == "__main__":
 
     # 清理
     try:
-        from sim.wiring import uninstall
+        from ctrl.sim.wiring import uninstall
         uninstall()
     except Exception:
         pass

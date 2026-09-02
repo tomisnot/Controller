@@ -10,11 +10,11 @@ sim/feedback_smoke.py — D3 photoDiode 反馈闭环冒烟测试
 """
 
 import sys, os
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from experiment.feedback import FeedbackLoop
+from ctrl.experiment.feedback import FeedbackLoop
 
 # Mock parent（ExpControl 替代）
 class _MockParent:

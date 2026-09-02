@@ -35,7 +35,7 @@ import sys
 import tempfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 os.environ["SIM_MODE"] = "1"
@@ -75,8 +75,8 @@ def run() -> int:
 
     _bootstrap_wiring()
 
-    from sim import wiring
-    from devices.adapters.mw import (
+    from ctrl.sim import wiring
+    from ctrl.devices.adapters.mw import (
         MWCarrierAdapter,
         MWGenerator1Adapter,
         MWGenerator2Adapter,

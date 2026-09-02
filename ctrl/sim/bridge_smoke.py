@@ -28,7 +28,7 @@ import sys
 import tempfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -46,7 +46,7 @@ if hasattr(sys.stdout, "reconfigure"):
 import sim_bootstrap
 sim_bootstrap.enable_wiring_all(force=True)
 
-from bridge.connection import reset_manager
+from ctrl.bridge.connection import reset_manager
 reset_manager()
 
 # ---------------------------------------------------------------------------
@@ -70,7 +70,7 @@ def info(msg: str) -> None:
 # Step 2: 获取 engine 并注册测试设备
 # ---------------------------------------------------------------------------
 
-from sim import wiring as _wiring_mod
+from ctrl.sim import wiring as _wiring_mod
 _wiring = _wiring_mod.get_wiring()
 _engine = _wiring.engine
 
@@ -85,7 +85,7 @@ def _ensure_engine_device(name: str, table_fn, state: dict = None) -> None:
 # Step 3: 加载 specs（使用清理后的 registry）
 # ---------------------------------------------------------------------------
 
-from bridge.spec import load_specs
+from ctrl.bridge.spec import load_specs
 
 _known_devices = {
     "BlueEOM", "RedEOM",
@@ -114,7 +114,7 @@ def _load_specs() -> dict:
 # ---------------------------------------------------------------------------
 
 def _reset_bridge() -> None:
-    import bridge.core as _core
+    import ctrl.bridge.core as _core
     with _core._BRIDGE_LOCK:
         _core._BRIDGE = None
 
@@ -131,7 +131,7 @@ def run() -> bool:
 
     # 0. 注册关键设备到 engine（wiring 路由需要）
     # MW adapters use VISA stubs → stubs_pyvisa → wiring → engine.
-    from sim.device_tables import siglent_sdg_table, keysight_eom_table, keysight_awg_table, vsg_slvs44a_table
+    from ctrl.sim.device_tables import siglent_sdg_table, keysight_eom_table, keysight_awg_table, vsg_slvs44a_table
 
     _engine_registrations = {
         "BlueEOM":             (keysight_eom_table(), {}),
@@ -157,7 +157,7 @@ def run() -> bool:
 
     # 1. get_bridge() 单例
     print("\n[2/8] Single-instance semantics...")
-    from bridge.core import get_bridge, DeviceBridge
+    from ctrl.bridge.core import get_bridge, DeviceBridge
     b1 = get_bridge(specs=specs, sim_mode=True)
     b2 = get_bridge()
     check(b1 is b2, "get_bridge() returns same instance")
@@ -193,14 +193,14 @@ def run() -> bool:
     b.set("BlueEOM", "power", -10.0)
 
     # 4b. ElectrodeAdapter 直接测试（V101 在 registry 中为 nested label，bridge 无法装配）
-    from devices.adapters.electrode import ElectrodeAdapter
+    from ctrl.devices.adapters.electrode import ElectrodeAdapter
     ea = ElectrodeAdapter(device_name="V101")
     ea.open()
     ea.set("voltage", 0.163)
     ea.close()
 
     # 4c. MWCarrier/MWGenerator 直接测试（验证适配器层可独立工作）
-    from devices.adapters.mw import MWCarrierAdapter
+    from ctrl.devices.adapters.mw import MWCarrierAdapter
     mw = MWCarrierAdapter()
     mw.open()
     mw.set("frequency", 7.39e9)
@@ -230,7 +230,7 @@ def run() -> bool:
     # 5. upload_waveform() + trigger()
     print("\n[6/8] upload_waveform() + trigger() dispatch...")
 
-    from bridge.ports import Waveform
+    from ctrl.bridge.ports import Waveform
 
     wf = Waveform(
         name="test_bridge_wf",

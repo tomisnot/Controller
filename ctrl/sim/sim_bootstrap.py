@@ -35,7 +35,7 @@ from typing import Optional
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 # 项目根（sim 的父目录）——顶层运行脚本（python sim/xxx.py）时项目根不在
 # sys.path，`from sim import ...` 需要它；t62 enable_all=全量后必须可解析。
-_ROOT = os.path.dirname(_THIS_DIR)
+_ROOT = os.path.dirname(os.path.dirname(_THIS_DIR))
 
 
 def _ensure_sim_package_path() -> None:
@@ -67,7 +67,7 @@ def _import_pulse_streamer_stub():
     if _THIS_DIR not in sys.path:
         sys.path.insert(0, _THIS_DIR)
     _ensure_sim_package_path()
-    from sim import pulse_streamer_stub as _mod
+    from ctrl.sim import pulse_streamer_stub as _mod
     return _mod
 
 
@@ -285,7 +285,7 @@ def enable_wiring(force: bool = False,
         # 延迟 import 避免循环（sim 目录是 package）；_ensure_sim_package_path
         # 保证顶层运行脚本（python sim/xxx.py）也能解析 sim 包（t62）
         _ensure_sim_package_path()
-        from sim import wiring
+        from ctrl.sim import wiring
     except ImportError as e:
         if force:
             raise
@@ -301,7 +301,7 @@ def disable_wiring() -> None:
     global _WIRING_DONE
     try:
         _ensure_sim_package_path()
-        from sim import wiring
+        from ctrl.sim import wiring
         wiring.uninstall()
     except Exception:
         pass

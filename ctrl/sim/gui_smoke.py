@@ -32,7 +32,7 @@ import traceback
 import unittest.mock as mock
 
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -45,7 +45,7 @@ sim_bootstrap.enable_all(force=True)
 
 from PyQt5 import QtCore, QtWidgets  # noqa: E402
 
-_MAIN = os.path.join(_ROOT, "main", "ControlExp_v20.py")
+_MAIN = os.path.join(_ROOT, "ctrl", "main", "ControlExp_v20.py")
 
 
 def _load_control_module():

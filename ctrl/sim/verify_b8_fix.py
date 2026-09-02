@@ -24,16 +24,16 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from sim.scpi_engine import Engine
-from sim.device_tables import register_all_from_registry, PROTOCOLS
+from ctrl.sim.scpi_engine import Engine
+from ctrl.sim.device_tables import register_all_from_registry, PROTOCOLS
 
 
 def main() -> int:
-    from bridge.spec import load_specs
+    from ctrl.bridge.spec import load_specs
     specs = load_specs()
 
     eng = Engine()

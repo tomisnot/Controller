@@ -23,24 +23,24 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent
+_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SIM_MODE", "1")
 
-from sim import sim_bootstrap  # noqa: E402
+from ctrl.sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_all(force=True)
 
 from PyQt5 import QtWidgets  # noqa: E402
 
-from bridge.core import get_bridge  # noqa: E402
-from devices.independent import (  # noqa: E402
+from ctrl.bridge.core import get_bridge  # noqa: E402
+from ctrl.devices.independent import (  # noqa: E402
     INDEPENDENT_DEVICES, status_probe, is_independent,
 )
-from gui.device_page import DevicePage  # noqa: E402
-from gui.widgets.independent_ui import IndependentUI  # noqa: E402
+from ctrl.gui.device_page import DevicePage  # noqa: E402
+from ctrl.gui.widgets.independent_ui import IndependentUI  # noqa: E402
 
 PASS: list = []
 

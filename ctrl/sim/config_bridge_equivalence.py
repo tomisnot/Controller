@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import sys as _sys, os as _os
 
-_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+_ROOT = _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))  # P3: ctrl/sim → 3 级回根
 if _ROOT not in _sys.path:
     _sys.path.insert(0, _ROOT)
 
@@ -33,11 +33,11 @@ enable_wiring_all(force=True)
 
 # t118 S4: ConnectionManager._resolve_backend 回退 load_specs()（说明书派生），
 # FreezingPulse (driver="Serial") 经 spec 解析——不再 load_registry（JSON 已删）
-from bridge.connection import get_manager
+from ctrl.bridge.connection import get_manager
 _mgr = get_manager()
 
-from bridge.core import get_bridge
-from bridge._migrate import get_migrator, _convert, _PARAM_MAP
+from ctrl.bridge.core import get_bridge
+from ctrl.bridge._migrate import get_migrator, _convert, _PARAM_MAP
 
 
 # ---------------------------------------------------------------------------

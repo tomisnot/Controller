@@ -23,15 +23,15 @@ import unittest
 
 # Ensure project root in sys.path
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 # ---- Patch SerialBackend.open() to work around pre-existing bug ----
 # SerialBackend.open() references undefined `timeout` on line 235.
 # Patch it so smoke test uses DummySerial with a default timeout.
-import bridge.connection as _conn_mod
-from sim.stubs_pyserial import DummySerial
+import ctrl.bridge.connection as _conn_mod
+from ctrl.sim.stubs_pyserial import DummySerial
 
 _orig_serialbackend_open = _conn_mod.SerialBackend.open
 
@@ -45,8 +45,8 @@ def _patched_serialbackend_open(self):
 
 _conn_mod.SerialBackend.open = _patched_serialbackend_open
 
-from bridge.connection import reset_manager, get_manager
-from devices.adapters.serial_devices import ArduinoSyncAdapter, FreezingPulseAdapter
+from ctrl.bridge.connection import reset_manager, get_manager
+from ctrl.devices.adapters.serial_devices import ArduinoSyncAdapter, FreezingPulseAdapter
 
 
 def _ok(msg):

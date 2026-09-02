@@ -18,12 +18,12 @@ import sys
 import threading
 import time
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from sim.scpi_engine import Engine
-from sim.device_tables import register_all_from_registry
+from ctrl.sim.scpi_engine import Engine
+from ctrl.sim.device_tables import register_all_from_registry
 
 
 def _orig_create_connection():
@@ -41,7 +41,7 @@ def _socket_is_patched() -> bool:
 
 def test_install_idempotent():
     print("\n[T1] install() 幂等 — 连续调两次，返回同一实例，不泄漏 ...")
-    from sim import wiring
+    from ctrl.sim import wiring
     wiring._wiring = None
     wiring._PATCH_DONE = False
     wiring._ORIG_CREATE_CONNECTION = None
@@ -61,7 +61,7 @@ def test_install_idempotent():
 
 def test_reinstall_cycle():
     print("\n[T2] install→uninstall→reinstall 循环 3 次 ...")
-    from sim import wiring
+    from ctrl.sim import wiring
 
     for i in range(3):
         w = wiring.install()
@@ -89,8 +89,8 @@ def test_reinstall_cycle():
 
 def test_exception_rollback():
     print("\n[T3] 异常路径 — load_specs 抛错 / 注册失败，patch 不生效 ...")
-    from sim import wiring
-    import bridge.spec as _spec_mod
+    from ctrl.sim import wiring
+    import ctrl.bridge.spec as _spec_mod
 
     # 确保干净状态
     wiring._wiring = None
@@ -154,7 +154,7 @@ def test_exception_rollback():
 
 def test_full_wiring_regression():
     print("\n[T4] 回归 — enable_wiring_all → 14 设备 → visa/socket 路由 → disable ...")
-    from sim import wiring
+    from ctrl.sim import wiring
     from sim_bootstrap import enable_wiring_all, disable_wiring, status
 
     # 干净启动（确保上一次测试的残留状态被清理）
@@ -218,7 +218,7 @@ def test_full_wiring_regression():
 
 def test_no_server_leak_on_repeated_install():
     print("\n[T5] 第二次 install 不起新 server（核心 B2 验证） ...")
-    from sim import wiring
+    from ctrl.sim import wiring
     wiring._wiring = None
     wiring._PATCH_DONE = False
     wiring._ORIG_CREATE_CONNECTION = None

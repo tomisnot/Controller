@@ -3,19 +3,19 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 os.environ["SIM_MODE"] = "1"
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from sim import sim_bootstrap
+from ctrl.sim import sim_bootstrap
 sim_bootstrap.enable_wiring_all(force=True)
 
 from PyQt5 import QtWidgets
 app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
-from bridge.core import get_bridge
-from bridge.spec import load_specs
-from gui.device_page import DevicePage
+from ctrl.bridge.core import get_bridge
+from ctrl.bridge.spec import load_specs
+from ctrl.gui.device_page import DevicePage
 
 bridge = get_bridge(sim_mode=True)
 try:
@@ -40,7 +40,7 @@ assert sorted(tr_rows) == sorted(["frequency", "amplitude"]), tr_rows
 print("  [PASS] TrapRF 2 参显示（amplitude）")
 
 print("\n== ② 连接三元信息（同 IP 双通道） ==")
-from devices.adapters.rf_extra import RB2Adapter, RB3Adapter, OPAdapter, PushOPAdapter
+from ctrl.devices.adapters.rf_extra import RB2Adapter, RB3Adapter, OPAdapter, PushOPAdapter
 for cls in (RB2Adapter, RB3Adapter, OPAdapter, PushOPAdapter):
     c = cls.DEVICE_META["connection"]
     print(f"  {cls.__name__}: {c}")
@@ -52,8 +52,8 @@ assert PushOPAdapter.DEVICE_META["connection"]["channel"] == "C1"
 print("  [PASS] 同 IP 双通道 connection 三元（channel 区分）")
 
 print("\n== ③ 别名 resolve（实例路径=真实提交语义） ==")
-from devices.adapters.rf import TrapRFAdapter, CoolmotAOMAdapter
-from devices.adapters.rf_extra import RB1Adapter, AddressingXYAdapter, OPAdapter as OPA
+from ctrl.devices.adapters.rf import TrapRFAdapter, CoolmotAOMAdapter
+from ctrl.devices.adapters.rf_extra import RB1Adapter, AddressingXYAdapter, OPAdapter as OPA
 tr_inst, rb1_inst = TrapRFAdapter(), RB1Adapter()
 xy_inst, op_inst, cm_inst = AddressingXYAdapter(), OPA(), CoolmotAOMAdapter()
 checks = [
@@ -104,7 +104,7 @@ assert not fails, fails
 print("  [PASS] 声明→提交闭环 14 项（含 RB1 FSK 四参；registry 内设备）")
 
 print("\n== ⑤ 缺口设备声明可用性（PushOP/AddressingRF 不装配但可解析） ==")
-from devices.adapters.rf_extra import PushOPAdapter, AddressingAdapter as AddrRF
+from ctrl.devices.adapters.rf_extra import PushOPAdapter, AddressingAdapter as AddrRF
 pu, ar = PushOPAdapter(), AddrRF()
 assert pu._resolve_param("pow") == "power"
 assert ar._resolve_param("freq") == "frequency"

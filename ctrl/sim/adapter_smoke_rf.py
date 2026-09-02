@@ -22,7 +22,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -102,7 +102,7 @@ def main() -> int:
     result = sim_bootstrap.enable_wiring_all(force=True)
     check(all(result.values()), "sim_bootstrap.enable_wiring_all", str(result))
 
-    from sim import wiring
+    from ctrl.sim import wiring
     w = wiring.get_wiring()
     check(w is not None, "wiring installed")
     if w is None:
@@ -130,7 +130,7 @@ def main() -> int:
     # Commands arriving from TrapRF at MovingTweezer's server will be logged
     # under the TrapRF engine (one engine, two device names registered).
     # ---------------------------------------------------------------------------
-    from sim.device_tables import siglent_sdg_table
+    from ctrl.sim.device_tables import siglent_sdg_table
 
     # (engine_device_name, lost_device_name) — register lost into engine
     _SHARED_IP_PAIRS = [
@@ -151,7 +151,7 @@ def main() -> int:
         info(f"shared-server pair: {engine_dev} + {lost_dev}",
              f"both now in engine; check {engine_dev}.get_command_log() for {lost_dev} commands")
 
-    from devices.adapters.rf import (
+    from ctrl.devices.adapters.rf import (
         TrapRFAdapter, MovingTweezerAdapter,
         CoolmotAOMAdapter, CoolpushAOMAdapter,
         RepumpAdapter, RamanRepumpAdapter,
@@ -302,7 +302,7 @@ def main() -> int:
     print("-" * 72)
     print("production path: bridge 真实装配（registry 'C1'/'C2' 形 channel）")
 
-    from bridge.core import get_bridge as _get_bridge
+    from ctrl.bridge.core import get_bridge as _get_bridge
     _br = _get_bridge(sim_mode=True)
     try:
         _br.open()

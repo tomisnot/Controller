@@ -14,7 +14,7 @@ wiring — t5 SCPI 引擎接入层（t118 S3：路由/注册改从适配器说�
    把当前 socket 关联到 Engine 中的具体 device。
 
 用法（被 sim_bootstrap.enable_wiring 调用）：
-    from sim.wiring import Wiring, install, uninstall
+    from ctrl.sim.wiring import Wiring, install, uninstall
     w = install()   # registry_path 参数保留兼容（不再读 JSON）
 
 设计原则：
@@ -34,12 +34,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # 兼容 sim 包外的 import（Controller 根目录 import）
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from sim.scpi_engine import Engine, ScpiTCPServer
-from sim.device_tables import (register_3d_electrode_devices,
+from ctrl.sim.scpi_engine import Engine, ScpiTCPServer
+from ctrl.sim.device_tables import (register_3d_electrode_devices,
                                register_all_from_registry)
 
 
@@ -254,7 +254,7 @@ def install(registry_path: Optional[str] = None,
         return _wiring
 
     # t118 S3：spec 由适配器说明书派生（registry JSON 已删）
-    from bridge.spec import load_specs
+    from ctrl.bridge.spec import load_specs
     specs = load_specs()
 
     # 默认波形根

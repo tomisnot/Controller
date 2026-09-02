@@ -21,7 +21,7 @@ scpi_engine
 - 仅暴露 Engine 类，让 t5 把 `StubInstrument.write` / `.query` 路由过来。
 
 用法（最小）：
-    from sim.scpi_engine import Engine, PatternSpec, ActionKind
+    from ctrl.sim.scpi_engine import Engine, PatternSpec, ActionKind
     eng = Engine()
     eng.register("MWCarrier", [
         PatternSpec.make(r"^FREQ\\s+(?P<freq>[-+0-9.eE]+)$", ActionKind.RECORD,
@@ -130,7 +130,7 @@ class Engine:
         self._unmatched_writes: int = 0
         self._unmatched_queries: int = 0
         self._waveform_root = waveform_root or os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
             "sim_output", "waveforms"
         )
         os.makedirs(self._waveform_root, exist_ok=True)

@@ -20,15 +20,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("SIM_MODE", "1")
 
 _HERE = Path(__file__).resolve().parent
-_ROOT = _HERE.parent
+_ROOT = _HERE.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from sim import sim_bootstrap  # noqa: E402
+from ctrl.sim import sim_bootstrap  # noqa: E402
 sim_bootstrap.enable_wiring_all(force=True)  # noqa: E402
 
-from bridge.core import get_bridge  # noqa: E402
-from bridge._migrate import get_migrator, _PARAM_MAP, _convert  # noqa: E402
+from ctrl.bridge.core import get_bridge  # noqa: E402
+from ctrl.bridge._migrate import get_migrator, _PARAM_MAP, _convert  # noqa: E402
 
 
 # ======================================================================
@@ -263,7 +263,7 @@ def run_equivalence_check():
     # ======================================================================
     # t85 P4e：复合操作等价断言（声明驱动 _COMPOSITE_OPS vs 旧 migrator 复合路径）
     # ======================================================================
-    from experiment.timing_config import config_timing_declared
+    from ctrl.experiment.timing_config import config_timing_declared
     migrator = get_migrator()   # t85：复合等价用真实 migrator（与声明路径同源）
     try:
         bridge.open()
@@ -304,7 +304,7 @@ def run_equivalence_check():
                 nd[0] if nd else "()", "一致" if ok else "不一致"))
 
     # ① RB1 FSK carrier（声明 set_fsk_sequence vs 旧 migrator FSK_CARRIER——同方法同参数）
-    from devices.adapters.rf_extra import RB1Adapter
+    from ctrl.devices.adapters.rf_extra import RB1Adapter
     calls_d, restore_d = _call_recorder(RB1Adapter, "set_fsk_sequence")
     config_timing_declared([["RB1 FSK carrier", 100.0]], migrator)
     restore_d()
@@ -323,7 +323,7 @@ def run_equivalence_check():
     _cmp_calls("RB1 FSK hop", RB1Adapter, "set_hop_freq", calls_d, calls_l)
 
     # ③ Raman modulation（声明 set_modulation 归一化 vs 旧分支意图：adapter.set modulation ON）
-    from devices.adapters.eom import RamanEOMAdapter
+    from ctrl.devices.adapters.eom import RamanEOMAdapter
     calls_d, restore_d = _call_recorder(RamanEOMAdapter, "set_modulation")
     config_timing_declared([["Raman modulation", "1"]], migrator)
     restore_d()
@@ -344,7 +344,7 @@ def run_equivalence_check():
     _cmp_calls("Raman composite", RamanEOMAdapter, "set_frequency_power", calls_d, calls_l)
 
     # ⑤ 电极批量（声明聚合 compute vs 旧 _compute_electrode_voltages）
-    from devices.adapters.electrode import compute_electrode_voltages as _cf
+    from ctrl.devices.adapters.electrode import compute_electrode_voltages as _cf
     axes = [100.0, -50.0, 25.0]
     offsets = {"V001": 10.0}
     handled = config_timing_declared(

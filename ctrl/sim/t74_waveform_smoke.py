@@ -11,15 +11,15 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 os.environ["SIM_MODE"] = "1"
 
-from sim import sim_bootstrap
+from ctrl.sim import sim_bootstrap
 r = sim_bootstrap.enable_wiring_all(force=True)
 print("enable_all(含 wiring):", {k: v for k, v in r.items()})
 
-from bridge.core import get_bridge
-from bridge.ports import Waveform
+from ctrl.bridge.core import get_bridge
+from ctrl.bridge.ports import Waveform
 
 bridge = get_bridge(sim_mode=True)
 try:

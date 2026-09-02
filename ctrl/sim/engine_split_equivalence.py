@@ -13,13 +13,13 @@ D2 接线后 run()/runOneMeasurement() 变为 delegation stub，
 
 import sys, os, inspect, ast
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-_THREAD_FILE = os.path.join(_ROOT, "experiment", "ThreadRunExperiment16_Le_withelectrode.py")
-_SCHEDULER_FILE = os.path.join(_ROOT, "experiment", "scheduler.py")
-_EXECUTOR_FILE = os.path.join(_ROOT, "experiment", "executor.py")
+_THREAD_FILE = os.path.join(_ROOT, "ctrl", "experiment", "ThreadRunExperiment16_Le_withelectrode.py")
+_SCHEDULER_FILE = os.path.join(_ROOT, "ctrl", "experiment", "scheduler.py")
+_EXECUTOR_FILE = os.path.join(_ROOT, "ctrl", "experiment", "executor.py")
 
 
 # -------------------------------------------------------

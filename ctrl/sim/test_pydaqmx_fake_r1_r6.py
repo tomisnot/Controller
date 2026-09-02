@@ -17,7 +17,7 @@ import os
 import sys
 import time
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -182,7 +182,7 @@ def test_regression_self_test():
     print("\n[T5] 回归 — PyDAQmx_fake_self_test 8/8 PASS ...")
     import subprocess
     result = subprocess.run(
-        [sys.executable, os.path.join(_ROOT, "sim", "PyDAQmx_fake_self_test.py")],
+        [sys.executable, os.path.join(_ROOT, "ctrl", "sim", "PyDAQmx_fake_self_test.py")],
         capture_output=True, text=True, timeout=60,
         cwd=_ROOT,
         env={**os.environ,

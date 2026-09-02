@@ -21,7 +21,7 @@ import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(_HERE)
+_ROOT = os.path.dirname(os.path.dirname(_HERE))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
@@ -94,7 +94,7 @@ def main() -> int:
         ok = sim_bootstrap.enable_wiring(force=True)
         check(bool(ok), "wiring installed")
 
-    from sim import wiring
+    from ctrl.sim import wiring
     w = wiring.get_wiring()
     if w is None:
         print("EOM_RAMP_SMOKE_RESULT=FAIL (no wiring)")
@@ -102,8 +102,8 @@ def main() -> int:
     eng = w.get_engine()
     info(f"wiring OK; engine devices={len(eng.names())}")
 
-    from bridge.connection import get_manager
-    from devices.adapters.eom import BlueEOMAdapter
+    from ctrl.bridge.connection import get_manager
+    from ctrl.devices.adapters.eom import BlueEOMAdapter
 
     mgr = get_manager()
     n_adapters_started = 0  # track how many adapters opened during test
