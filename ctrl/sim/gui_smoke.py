@@ -45,7 +45,8 @@ sim_bootstrap.enable_all(force=True)
 
 from PyQt5 import QtCore, QtWidgets  # noqa: E402
 
-_MAIN = os.path.join(_ROOT, "ctrl", "main", "ControlExp_v20.py")
+# P3: ControlExp_v20.py 已在项目根（t13 取代 run.py）
+_MAIN = os.path.join(_ROOT, "ControlExp_v20.py")
 
 
 def _load_control_module():
