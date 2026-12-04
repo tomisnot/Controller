@@ -1,63 +1,34 @@
-# docs/ 文档索引（按主题归档）
+# 新版文档索引
 
-> 生成于 t5：把平铺在 `docs/` 根的 70+ 篇 md 按主题归入子目录，**`_archive/` 与 `detector_survey/` 保持原位未动**。
-> 归类规则：按文件名前缀/语义判断，docstring 中 "docs/xxx.md" 的纯文本引用未改（纯移动）。
+2026-11-13 更新。建设依据为以下四份相互对应的文件：
 
-## 目录地图
+1. [功能需求基线 1.1](nextgen_functional_requirements.md)：105 项能力；包含旧功能覆盖与用户新增的模块化、热更新和 AI 要求。
+2. [架构方案 2.0](nextgen_architecture.md)：稳定主干、可更新区域、版本固定与交接、mecha/CodeAct 责任边界。
+3. [开发任务书 1.1](nextgen_taskbook.md)：13 个工作包、30 个集成场景；M0–M3 的施工顺序。
+4. [覆盖台账](nextgen_coverage.json)：责任包、验收入口、实现与验证状态。规划更新不提升实现完成度。
 
-| 子目录 | 主题 | 篇数 | 典型入口 |
-|--------|------|------|----------|
-| `gui/` | GUI 设计/评审/提案/AWG/VSG 页 | 22 | `gui_design_principles.md`（先看原则） |
-| `device/` | 设备层/桥/适配器/独立设备/onboarding/配置单源化 | 9 | `device_layer_design.md`（架构） |
-| `timing/` | 时序触发链/参数时序清单/各子系统时序评审 | 8 | `timing_summary_final.md`（最终结论） |
-| `detector/` | 探测器通信协议/反馈/ROI/强度相机 | 8 | `detector_summary.md`（一页总览） |
-| `camera/` | 相机 app/SDK/总览/外部库盘点 | 4 | `camera_overview.md` |
-| `study/` | 实验运行时/双机/老仪器/SLM 实验 | 5 | `study_experiment_runtime.md` |
-| `legacy/` | 旧版仪器页（AWG/VSG/DAO/schlag/loops） | 4 | `legacy_page_awg_vsg.md` |
-| `sim/` | 模拟器速通/模拟器 README/sim 诊断 | 3 | `sim_README.md` |
-| `param/` | 参数规格/参数快照持久化 | 2 | `param_spec_sheet.md` |
-| `engine/` | 验证引擎/重构/调试范式/验证设计 | 5 | `verifier_README.md` |
-| `_archive/` | 审计/评审/重构日志/早期文档（**未动**） | 19 | — |
-| `detector_survey/` | 探测器子系统调查（**未动**） | 4 | `E1_camera_subsystem.md` |
+## 已有实现与交接
 
-## docs/ 根留根文档（高频打开/全局规范，不进子目录）
+- [设备管理交接与复用清单](device_management_handoff.md)
+- [设备内核](../ctrl/device_manager/README.md)
+- [可嵌入设备页](../ctrl/device_panel/README.md)
+- [波形编辑器](../ctrl/waveform_editor/README.md)及[专用任务契约](../ctrl/waveform_editor/TASKS.md)
+- [TTL 图案模块](../ctrl/ttl_pattern/README.md)：与设备无关的多通道数字电平编辑器（表格/信号双视图）
+- [集中验收套件](../check/README.md)：所有组件的验证代码都在 `check/`
+- [TTL 图案文档格式](ttl_pattern_format.md)与[TTL 信号模型](ttl_signal_model.md)
+- [设备页设计记录](gui/device_panel_proposal.md)
+- [波形专用模式设计](gui/waveform_specialized_mode.md)
 
-| 文件 | 用途 |
-|------|------|
-| `README.md` | 本索引 |
-| `device_management_principles.md` | 设备管理六大原则（用户原创，高频） |
-| `device_management_implementation.md` | 原则落地映射 |
-| `device_onboarding.md` | 新设备接入指南（docstring 大量引用） |
-| `team_workflow_rules.md` | 团队工作流与交付规范 |
-| `task_dependency_map.md` | 任务依赖图 |
-| `pending_fixes.md` | 待修清单（含已知 bug / 重构项） |
+## 时序专题
 
-## 主题归类理由（存疑项）
+- [时序 UI 的硬件要求](timing_ui_hardware_requirements.md)：以器件物理能力为准的 UI 强制项与验收口径。
+- [两页时序 UI 的任务分析](timing_pages_analysis.md)：旧版 DAO / 延时发生器两页各自承担什么任务（仅作线索）。
+- [旧版时序两页搬运](../ctrl/legacy_timing/README.md)。
 
-| 文件 | 归入 | 理由 |
-|------|------|------|
-| `bridge_param_names.md`、`bridge_facade_plan.md` | `device/` | 桥与外观模式属于设备层（虽被 docstring 频繁引用，但纯文本注释无功能影响） |
-| `device_layer_design.md` | `device/` | 同 device 前缀规则（docstring 引用，纯文本） |
-| `param_spec_sheet.md` | `param/` | 参数规格表主文档 |
-| `param_persistence_design.md` | `param/` | 设备参数快照保存/加载协议——属 param 主题 |
-| `param_timing_inventory.md` | `timing/` | "参数 × 时序"清单，触发链/时序审查主入口 |
-| `gui_legacy_inventory.md` | `gui/` | 旧 GUI 盘点（属于 GUI 设计），不放 legacy/（legacy/ 限仪器页） |
-| `ui_restore_control_inventory.md` | `gui/` | UI 还原对照清单（不以前缀 `gui_` 开头但语义属 GUI 设计） |
-| `t68_acceptance.md` | `device/` | AWG/VSG 复杂族适配器参数迁移验收——属设备适配器层 |
-| `bug_winerror10053.md` | `sim/` | sim GUI 提交 WinError 10053 根因诊断，主修 sim wiring |
-| `debugging_paradigm.md` | `engine/` | 验证门禁范式（G0/G1/G1b/G2/G3），与 `verifier_README` / `verification_design` 配套 |
-| `config_single_source.md` | `device/` | 配置三源漂移审计 → 设备配置单源化 |
-| `independent_devices.md` | `device/` | independent 型设备入口（设备管理原则六落地） |
+## 来源与迁移
 
-## docstring 引用说明
+- [旧功能抽象及取证](legacy_functional_map_20261112.md)：功能证据，不要求继承旧结构。
+- [新代码保留清单](new_code_keep_manifest_20261113.md)与[逐文件名单](new_code_keep_manifest_20261113.json)。
+- 工作区原始讨论：[总体构想](../../新一代实验控制系统-设计构想.md)、[波形需求调查](../../波形组件-需求调查与扩展方案.md)、[波形模型与 GUI](../../波形组件-通用模型与GUI设计.md)。这些为历史背景，当前实施以新版需求/任务书/架构为准。
 
-本次只移动文档文件，**未修改任何 `.md` 内容**，**未修改代码 docstring**。
-代码 docstring 中形如 "docs/device_layer_design.md" 的纯文本引用仍指向原文件名字，新路径为 `docs/device/device_layer_design.md`。
-本任务纪律明确："docstring 中 'docs/xxx.md' 引用是纯文本注释，无需修改（本任务只归档文档，不修 docstring）"，
-按规范保持不变。后续若需统一改为相对路径，可在独立任务中处理。
-
-## 移动方式
-
-- 全部使用 `git mv`，保留文件历史可追溯
-- 一个任务一个 commit（t5 提交）
-- 未使用 `git clean -X / -fdx`，未删除任何被忽略文件
+下一步：实现 B01 与 B13 的最小契约，用 E07/E23 验证“当前模拟实验固定 v1 运行，后台发布 v2，下一次提交采用 v2”。本轮架构设计不代表该闭环已经实现。

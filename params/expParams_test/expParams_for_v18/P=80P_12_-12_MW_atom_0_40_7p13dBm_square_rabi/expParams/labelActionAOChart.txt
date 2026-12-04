@@ -1,2 +1,0 @@
-MOT_F	MOT_P	Vz	Trap_P	Vx	Bx_STRONG	Bz_helm	Repump_amp
-

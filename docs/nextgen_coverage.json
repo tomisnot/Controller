@@ -1,0 +1,2041 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "requirements_document": "nextgen_functional_requirements.md",
+  "taskbook": "nextgen_taskbook.md",
+  "note": "105 项需求、13 个工作包、30 个集成场景。场景列表是主责工作包的验收入口，实施时细化到逐项断言。本次新增热更新与 AI 设计，不因此提升实现状态；已有组件证据不等同于新系统集成通过。",
+  "status_values": [
+    "planned",
+    "in_progress",
+    "component_verified",
+    "simulation_integrated",
+    "hardware_verified",
+    "deferred"
+  ],
+  "requirements": [
+    {
+      "id": "D01",
+      "requirement": "独立设备注册文件：稳定 ID、名称、类别、驱动入口、地址、物理资源/通道、能力配置、任务关联；支持文本编辑和 GUI 编辑。",
+      "origin": "人",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "D02",
+      "requirement": "运行时显式校验、差异预览和提交注册版本；无自动发现、无被动文件轮询；冲突和失败不部分发布新版本。",
+      "origin": "人/新",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "D03",
+      "requirement": "连接、断连、重连、主动读回、输出开关、设备支持的复位；能力不支持时明确返回，不制造假成功。",
+      "origin": "旧",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "D04",
+      "requirement": "按能力表达标量设定、波形、数字/模拟时序、触发、采集和外部服务；设备可有多种能力。",
+      "origin": "旧/人",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "D05",
+      "requirement": "驱动与实例、逻辑设备与物理连接分开；共享机箱/连接的通道统一排队，占用按真实资源协调。",
+      "origin": "旧/新",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "D06",
+      "requirement": "单位、范围、读写性、精度、枚举和跨参数约束可查询；Hz、V、Vpp、dBm、归一化量和光强不混同。",
+      "origin": "旧/新",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "D07",
+      "requirement": "复杂设备决定摘要参数和专用内容；同驱动不强制同组；外部程序无状态来源时明确“未知”。",
+      "origin": "人",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "D08",
+      "requirement": "每条命令保存来源、目标、参数、时间、请求 ID、回执与错误；暴露驱动路径和上一条指令。",
+      "origin": "旧/人",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "P01",
+      "requirement": "草稿、期望值、已下发值、设备观测值分别保存；进程重开或 GUI 重建不把控件内容认作设备事实。",
+      "origin": "人/新",
+      "owner": "B01",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "P02",
+      "requirement": "逐参数表示编辑、排队/提交、已接受、已读回一致、失败、冲突、未知/过期；颜色由状态投影生成。",
+      "origin": "旧/人",
+      "owner": "B01",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "P03",
+      "requirement": "外部/AI 修改经同一更新入口；保留人类未提交草稿，展示新的观测和冲突；旧回执不能覆盖新状态。",
+      "origin": "人/新",
+      "owner": "B01",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "P04",
+      "requirement": "参数依赖、公式和多输出映射；例：Vx/Vy/Vz 加偏移映射八电极，一次逻辑修改可形成多个设备操作。",
+      "origin": "旧",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "P05",
+      "requirement": "参数变化使依赖的波形和编译产物失效，触发前必须完成所需更新；以显式依赖传播代替 Dummy 文件轮询。",
+      "origin": "旧/人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "P06",
+      "requirement": "配置撤销/重做、配置比较与部分恢复；已执行硬件动作不声称可撤销，以新的补偿操作记录。",
+      "origin": "旧/新",
+      "owner": "B01",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T01",
+      "requirement": "有名称的时间段及稳定 ID，增删、复制、重排和批量编辑；至少覆盖旧 24 DO/8 AO 场景，数量不写死。",
+      "origin": "旧",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T02",
+      "requirement": "DO 电平、反相/有效极性、初态和结束态；逻辑有效与物理高低分开。",
+      "origin": "旧",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T03",
+      "requirement": "AO 明确保持、跳变、线性斜坡和波形引用；说明区间、端点、量化及最后一段行为。",
+      "origin": "旧",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T04",
+      "requirement": "事件/脉冲边沿相对引用、延迟、公共偏移、门宽、多脉冲；循环引用、负脉宽和失效引用有定位诊断。",
+      "origin": "旧",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T05",
+      "requirement": "不同采样率、离散时间栅格、点数/对齐/缓冲限制；报告请求时间与实现时间的误差，超阈值拒绝。",
+      "origin": "旧/新",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T06",
+      "requirement": "显式时钟域、触发源/边沿/路由、设备时延补偿、重装和触发次数；共享触发不自动等于共享时钟。",
+      "origin": "旧/新",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T07",
+      "requirement": "同一资源输出冲突、越界、缺设备、失效资产、准备依赖在触发前发现；允许的叠加必须显式声明。",
+      "origin": "新",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T08",
+      "requirement": "编译预览：统一时间轴，展示实际 DO/AO、波形占用、边沿及采集窗口；可追到源任务和参数。",
+      "origin": "旧/人",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "T09",
+      "requirement": "差异编译、依赖缓存、只重装变化部分；保持与全量编译一致，不以优化改变执行内容。",
+      "origin": "旧",
+      "owner": "B04",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W01",
+      "requirement": "快捷、组合、自定义、专用四种视图；常用项少、复杂项按需展开；波形组件可独立嵌入。",
+      "origin": "人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W02",
+      "requirement": "专用任务代码独立声明公开参数、默认值、范围、单位和生成规则；自动表单、代码编辑、显式绑定设备/槽位。",
+      "origin": "人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W03",
+      "requirement": "常量、平顶、高斯、带边沿脉冲、指数/镜像、有理函数、双曲正割、控制点/表格、任意脚本可表达；不必每个形状都放首屏。",
+      "origin": "旧/人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W04",
+      "requirement": "多脉冲、顺序/并行/重复、往返、门控、占空及静态/连续/有限脉冲输出；结束态和周期边界明确。",
+      "origin": "旧",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W05",
+      "requirement": "幅度/频率/相位独立变化、扫频、多音、相位重置或累计/保持；复合脉冲、绝热过程等由任务配方表达。",
+      "origin": "旧",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W06",
+      "requirement": "AWG 实输出与 VSG I/Q 区分；VSG 的 RF 载频、功率、相位、采样率与基带分开；I/Q 符号约定可验证。",
+      "origin": "旧/人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W07",
+      "requirement": "校准链：光移、响应逆变换、增益/偏置、高阶修正、查表及通道校正；标记物理量、作用阶段和校准版本。",
+      "origin": "旧",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W08",
+      "requirement": "生成、预览、导入/导出、取消、超时；采用仅限当前配置结果；展开为通用配置时保留来源，不要求反向推导。",
+      "origin": "旧/人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W09",
+      "requirement": "任务源码/资产按内容固定版本；长波形后台计算、下一扫描点预计算；缓存按完整输入和环境标识，不按单个扫描值判断。",
+      "origin": "旧/人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "W10",
+      "requirement": "生成规则与厂商上传/编码分开；支持不同设备格式、波形选择、装载确认和触发模式；编辑本身不自动上传/播放。",
+      "origin": "旧/人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X01",
+      "requirement": "提交冻结配置快照；立即返回持久 run_id；请求去重，调用方重试不会产生第二次实验。",
+      "origin": "人/新",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X02",
+      "requirement": "校验→编译→准备/装载→武装/等待→执行→采集/收尾→终态，状态和事件可查询。",
+      "origin": "旧/人",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X03",
+      "requirement": "多设备准备屏障、参与者就绪和触发协调；一项必要准备失败/未知不得继续触发。",
+      "origin": "旧/新",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X04",
+      "requirement": "单次执行、重复测量、循环重装、扫描点/重复编号/耗时/当前阶段；可区分硬件结束与测量数据完整。",
+      "origin": "旧",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X05",
+      "requirement": "边界暂停/恢复、停止后续运行、终止当前运行分别定义；区分 AI 写权暂停，保存最后确认的执行位置。",
+      "origin": "旧/人/新",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X06",
+      "requirement": "超时、掉线、部分写入、触发是否发生未知、终止和清理失败有真实终态；逐设备报告收尾结果。",
+      "origin": "新",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X07",
+      "requirement": "服务重启恢复运行记录；无法判定的执行标为 interrupted/unknown，读回协调后才允许新运行；不自动重发不确定触发。",
+      "origin": "新",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "X08",
+      "requirement": "局部实用操作：单设备设定/读回、短波形试放、单次采集、诊断与耗时测量；共用资源规则并有记录。",
+      "origin": "旧/人",
+      "owner": "B05",
+      "package_acceptance_scenarios": [
+        "E07",
+        "E08",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "S01",
+      "requirement": "可扫描逻辑参数、设备值、任务参数、段时长、DO/AO、延时和 ROI 选择；目标统一用稳定参数路径。",
+      "origin": "旧",
+      "owner": "B07",
+      "package_acceptance_scenarios": [
+        "E09",
+        "E11",
+        "E12",
+        "E15",
+        "E16"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "S02",
+      "requirement": "线性、几何、显式列表、脚本生成；向前、向后、中心交替；序列在执行前校验并固定。",
+      "origin": "旧",
+      "owner": "B07",
+      "package_acceptance_scenarios": [
+        "E09",
+        "E11",
+        "E12",
+        "E15",
+        "E16"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "S03",
+      "requirement": "多轴嵌套、轴排序、每点重复次数；扫描计划可预览总点数、坐标和执行顺序。",
+      "origin": "旧",
+      "owner": "B07",
+      "package_acceptance_scenarios": [
+        "E09",
+        "E11",
+        "E12",
+        "E15",
+        "E16"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "S04",
+      "requirement": "起始点、暂停位置、失败点、继续和重试策略；用稳定 point_id/attempt_id 关联结果，不能只靠数组下标。",
+      "origin": "旧/新",
+      "owner": "B07",
+      "package_acceptance_scenarios": [
+        "E09",
+        "E11",
+        "E12",
+        "E15",
+        "E16"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "S05",
+      "requirement": "参数变化按依赖重新编译/装载，未受影响设备保持；预计算过期结果不得用到新点。",
+      "origin": "旧",
+      "owner": "B07",
+      "package_acceptance_scenarios": [
+        "E09",
+        "E11",
+        "E12",
+        "E15",
+        "E16"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "S06",
+      "requirement": "多实验批次和排队，默认单活动实验；批次、扫描点、重复与执行结果层级明确。",
+      "origin": "旧/新",
+      "owner": "B07",
+      "package_acceptance_scenarios": [
+        "E09",
+        "E11",
+        "E12",
+        "E15",
+        "E16"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "S07",
+      "requirement": "校准/反馈修改产生新的有效配置版本及生效边界；原提交计划不可被原地覆写。",
+      "origin": "旧/人",
+      "owner": "B07",
+      "package_acceptance_scenarios": [
+        "E09",
+        "E11",
+        "E12",
+        "E15",
+        "E16"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "C01",
+      "requirement": "外部参与者可声明准备、就绪、触发/授权触发、完成、暂停、失败；可选/必需属性明确。",
+      "origin": "旧",
+      "owner": "B08",
+      "package_acceptance_scenarios": [
+        "E08",
+        "E12",
+        "E16",
+        "E17",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "C02",
+      "requirement": "外部通信独立适配，支持既有 TCP/串口/共享文件协议接入；新主干用结构化事件，不散布协议数字和固定路径。",
+      "origin": "旧",
+      "owner": "B08",
+      "package_acceptance_scenarios": [
+        "E08",
+        "E12",
+        "E16",
+        "E17",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "C03",
+      "requirement": "每次采集绑定 run/point/repetition/acquisition ID，包含预期帧/数据类别、缺失/重复/迟到处理。",
+      "origin": "旧/新",
+      "owner": "B08",
+      "package_acceptance_scenarios": [
+        "E08",
+        "E12",
+        "E16",
+        "E17",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "C04",
+      "requirement": "采集参数和 ROI 集合可配置、扫描和快照化；暴露图像/数组/文件产物引用，不把完整数组塞进日志或 MCP 文本。",
+      "origin": "旧/人",
+      "owner": "B08",
+      "package_acceptance_scenarios": [
+        "E08",
+        "E12",
+        "E16",
+        "E17",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "C05",
+      "requirement": "Detector、陷阱相机、SLM 等可作为外部服务或本地能力适配；入口、能力、运行状态和摘要可独立扩展。",
+      "origin": "旧/人",
+      "owner": "B08",
+      "package_acceptance_scenarios": [
+        "E08",
+        "E12",
+        "E16",
+        "E17",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "C06",
+      "requirement": "基础评价：荧光/参考扣除、ROI 占据判定、条件重捕获率、样本数和误差；算法以独立任务实现，零有效样本明确无效。",
+      "origin": "旧",
+      "owner": "B06",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E06",
+        "E07",
+        "E14",
+        "E17",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "C07",
+      "requirement": "模拟采集参与者支持延迟就绪、暂停、漏帧、断连和合成结果；足以验证控制主干，不宣称物理实验仿真。",
+      "origin": "新",
+      "owner": "B08",
+      "package_acceptance_scenarios": [
+        "E08",
+        "E12",
+        "E16",
+        "E17",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "F01",
+      "requirement": "外部反馈观测/系数带来源、时间、适用对象与有效期；可接受、拒绝、禁用，并记录理由。",
+      "origin": "旧/新",
+      "owner": "B09",
+      "package_acceptance_scenarios": [
+        "E16",
+        "E18",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "F02",
+      "requirement": "在指定迭代/扫描边界应用反馈，校验幅度/范围/变化率；实际生效配置可追溯。",
+      "origin": "旧",
+      "owner": "B09",
+      "package_acceptance_scenarios": [
+        "E16",
+        "E18",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "F03",
+      "requirement": "校准模板库、选择/排序/启用、保存当前配置为校准，支持手动和外部事件请求。",
+      "origin": "旧",
+      "owner": "B09",
+      "package_acceptance_scenarios": [
+        "E16",
+        "E18",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "F04",
+      "requirement": "主实验检查点→校准子运行→发布校准结果→恢复/重编译→继续；失败/取消保留可恢复状态，不冒充成功。",
+      "origin": "旧",
+      "owner": "B09",
+      "package_acceptance_scenarios": [
+        "E16",
+        "E18",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "F05",
+      "requirement": "优化器提交候选配置，执行测量，返回 FOM、误差和样本量，支持预算/终止条件、最佳结果与历史查询。",
+      "origin": "旧",
+      "owner": "B09",
+      "package_acceptance_scenarios": [
+        "E16",
+        "E18",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "F06",
+      "requirement": "RedCRAB、其他算法和 AI 通过相同实验/结果接口参与；候选代码、数据、随机种子和评价版本可追溯。",
+      "origin": "旧/人",
+      "owner": "B09",
+      "package_acceptance_scenarios": [
+        "E16",
+        "E18",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "R01",
+      "requirement": "草稿、模板、提交快照、有效子配置、编译产物、运行事件和结果分开；一次实验按配置—结果归档。",
+      "origin": "人",
+      "owner": "B01",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "R02",
+      "requirement": "快照包含设备/注册修订、任务源码与参数、校准和外部资产摘要、时钟/触发声明、生成环境标识。",
+      "origin": "人/新",
+      "owner": "B06",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E06",
+        "E07",
+        "E14",
+        "E17",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "R03",
+      "requirement": "保存、载入、复制实验、差异比较、选择性载入；载入默认只改草稿，不连接、下发或启动。",
+      "origin": "旧/人",
+      "owner": "B06",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E06",
+        "E07",
+        "E14",
+        "E17",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "R04",
+      "requirement": "结果持久索引、分页查询、比较、时间线和文件导出；重启后引用仍可解析，区分缓存、原始数据与派生结果。",
+      "origin": "人/新",
+      "owner": "B06",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E06",
+        "E07",
+        "E14",
+        "E17",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "R05",
+      "requirement": "原子配置发布、运行事件追加、产物先落盘再登记；磁盘失败、缺资产和损坏有显式错误，历史记录不被同名覆盖。",
+      "origin": "新",
+      "owner": "B01",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E14"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "R06",
+      "requirement": "历史序列/波形资产导入：预览、单位/语义映射、未识别项报告、源码追溯；不支持项不得静默丢弃。",
+      "origin": "旧/新",
+      "owner": "B06",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E06",
+        "E07",
+        "E14",
+        "E17",
+        "E19"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "A01",
+      "requirement": "mecha 站点装配、就绪检查、dsh 接入；核心无 GUI/AI 也能运行，不另造 AI 聊天窗口。",
+      "origin": "人",
+      "owner": "B11",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "A02",
+      "requirement": "AI 可查询能力/schema、配置、设备事实、编译诊断、时间线、运行进度/结果；支持增量和分页。",
+      "origin": "人",
+      "owner": "B11",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "A03",
+      "requirement": "GUI/MCP/CodeAct 共用业务命令与约束；增量改配置、提交实验、局部操作均可组合，不靠模拟点击。",
+      "origin": "人",
+      "owner": "B11",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "A04",
+      "requirement": "CodeAct 支持批量配置与长流程；后台执行、取消、断线重查和结果引用，不阻塞 GUI，不让 AI 逐次推进已定义循环。",
+      "origin": "人",
+      "owner": "B11",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "A05",
+      "requirement": "人暂停 AI 写入并接管；读状态继续可用；旧写权代次的排队动作被拒绝，已执行实验按独立运行策略处理。",
+      "origin": "人",
+      "owner": "B11",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "A06",
+      "requirement": "人机操作来源、理由、operation/causation ID、配置修改撤销与差异可查；暂停/恢复无需重复确认每个普通操作。",
+      "origin": "人/旧",
+      "owner": "B11",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "A07",
+      "owner": "B11",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "AI 能按需发现对象、稳定参数路径、单位、约束、当前可用操作及契约版本；提供精简工作区摘要、增量读取和客户端示例，不把全部能力和原始数据每次塞入上下文。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "A08",
+      "owner": "B11",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "配置辅助覆盖任务选择/绑定、公式参数、资产检索、批量 patch、差异比较、校验、编译/模拟预演与耗时/资源估计；预演无设备副作用，诊断定位到参数和源任务。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "A09",
+      "owner": "B11",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "AI 可查询持久请求/运行状态、限时等待、取消或边界暂停、读取部分结果与比较实验；超时/断线先按 request_id 查原操作，不盲目重新提交。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "A10",
+      "owner": "B11",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "底层能力包含设备主动读回、设置、短波形、采集及显式声明的协议诊断；区分缓存查询和实际 I/O，后者共用资源仲裁与证据记录，不能绕过正在运行的实验。",
+      "origin": "人/旧",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "A11",
+      "owner": "B11",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "AI 可查询任务/模块版本与影响范围，准备、验证、发布、激活或回退允许更新的版本；遵循人机写权、版本冲突和生效边界，与 GUI 使用同一维护接口，不要求每个普通动作单独确认。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "A12",
+      "owner": "B11",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "mecha 命令、操作关联、状态观察、工具投影、站点/dsh 接线与 CodeAct 深度接入；批量配置、顺序操作、持久实验工作流分别定义执行/失败语义，宿主消失后可重建工作上下文，已接受流程不依赖 AI 保活。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E03",
+        "E07",
+        "E11",
+        "E14",
+        "E18",
+        "E22",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H01",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "稳定主干拥有命令接受、持久事实、写权代次、资源所有权和运行登记；可更新模块经版本化数据/消息契约协作，不共享可变领域对象、Qt 对象或裸驱动句柄。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H02",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "任务、校准、模块代码、依赖资产与执行环境以不可变版本登记；源码编辑、候选校验、发布、激活分开，显式提交而非监视文件自动生效。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H03",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "提交实验固定完整执行依赖版本，包括已排队尚未开始的运行；旧版本仍可供其完成，更新默认仅作用于后续提交。扫描/反馈在声明边界改变有效配置，不能静默改已冻结计划。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H04",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "支持候选隔离启动、契约/健康/模拟验证、原子切换新请求路由、旧版本排空和回收；并发激活、崩溃、回退不产生混合版本或重发实验。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H05",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "驱动/设备参与者按物理资源和占用边界切换；旧连接退出并确认可交接后新版本才能持有，结果未知保留隔离；某设备等待更新不停止无关设备和主干。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H06",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "有状态工作流只能在显式检查点交接，状态 schema、兼容/迁移验证和失败恢复可查；历史状态保持。数据库破坏性迁移不冒充热更新，回退代码不声称回退硬件或业务事实。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H07",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "GUI 与 AI 接入/传输层可重建或重启而不终止实验；视图重建恢复草稿与选中上下文，重新获取快照/事件游标；工具契约变更后旧客户端明确重查能力。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H08",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "可更新计算模块隔离依赖环境、进程故障和计算预算；安装/构建不修改活动环境，缓存按完整版本闭包区分，开发/预览不能耗尽执行所需资源。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H09",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "更新记录含发布者、内容摘要、兼容性、验证结果、影响对象、激活边界和回退目标；GUI/AI 都能看到各版本当前由哪些运行/设备引用以及等待原因。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "H10",
+      "owner": "B13",
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified",
+      "requirement": "明示各区域不停机保证：任务/计算/视图优先支持，驱动需资源交接，活动精确定时过程不替换；稳定主干、解释器/原生库及不兼容存储变更可安排排空维护，不能承诺任意代码无缝热替换。",
+      "origin": "人/新",
+      "package_acceptance_scenarios": [
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ]
+    },
+    {
+      "id": "U01",
+      "requirement": "主工作区可同时看配置/时间线、当前运行/进度、必要设备摘要和结果；避免为监控 AI 频繁切换多页。",
+      "origin": "人",
+      "owner": "B10",
+      "package_acceptance_scenarios": [
+        "E02",
+        "E07",
+        "E11",
+        "E21"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "U02",
+      "requirement": "设备页单一能力类别，拖动改变所属/顺序、编辑名称并显式写回注册；固定 250 逻辑像素卡片，无折叠。",
+      "origin": "人",
+      "owner": "B10",
+      "package_acceptance_scenarios": [
+        "E02",
+        "E07",
+        "E11",
+        "E21"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "U03",
+      "requirement": "卡片沿用已确认排布：关键参数、驱动位置、上一指令和可操作连接灯；复杂内容由设备提供。",
+      "origin": "人",
+      "owner": "B10",
+      "package_acceptance_scenarios": [
+        "E02",
+        "E07",
+        "E11",
+        "E21"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "U04",
+      "requirement": "波形操作块与设备统筹页分开；专用模式只露任务自由度，代码/关联等维护操作按需打开。",
+      "origin": "人",
+      "owner": "B10",
+      "package_acceptance_scenarios": [
+        "E02",
+        "E07",
+        "E11",
+        "E21"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "U05",
+      "requirement": "运行事实和控件分离；逐参数颜色准确反映证据，有文字说明；失联/过期不保留虚假确认色。",
+      "origin": "人",
+      "owner": "B10",
+      "package_acceptance_scenarios": [
+        "E02",
+        "E07",
+        "E11",
+        "E21"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "U06",
+      "requirement": "页面可嵌入大 GUI；紧凑布局、合理滚动/缩放、批量编辑、键盘操作；关闭视图不关闭服务或丢失运行。",
+      "origin": "人/旧",
+      "owner": "B10",
+      "package_acceptance_scenarios": [
+        "E02",
+        "E07",
+        "E11",
+        "E21"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "V01",
+      "requirement": "虚拟设备实现与真实后端相同的业务能力契约；支持可控时间、触发和输出记录。",
+      "origin": "人/旧",
+      "owner": "B12",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "V02",
+      "requirement": "仿真调用不访问真实地址；保留原始驱动，协议级仿真/录制回放作为独立验证层。",
+      "origin": "人",
+      "owner": "B12",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "V03",
+      "requirement": "独立数学期望与记录的输出比较：段边界、极性、斜坡、相位、量化、同步和结束态；不可只比较同一编译函数的两次输出。",
+      "origin": "旧/新",
+      "owner": "B12",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "V04",
+      "requirement": "注入掉线、超时、重复/乱序回执、部分失败、服务崩溃、AI 断线和缓存过期，检查状态与记录。",
+      "origin": "新",
+      "owner": "B12",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "V05",
+      "requirement": "可重复命令行场景，无 GUI 可跑；GUI 离屏验证模型映射，视觉验收另行由用户检查。",
+      "origin": "人/旧",
+      "owner": "B12",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "V06",
+      "requirement": "功能覆盖矩阵区分未实现、组件已验、集成模拟已验、真实设备已验；测试报告关联需求和产物。",
+      "origin": "新",
+      "owner": "B12",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "L01",
+      "requirement": "真实设备清单独立登记型号、驱动、通道、共享资源和能力；每型号验证连接/读写/上传/触发/结束态中的适用项。",
+      "origin": "旧/人",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "L02",
+      "requirement": "原始驱动只读基线与窄适配层，协议命令和单位转换有记录/回放依据；不为了模拟方便修改真实行为。",
+      "origin": "人",
+      "owner": "B02",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E10",
+        "E13",
+        "E20"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "L03",
+      "requirement": "活跃实验任务/波形逐项登记来源、用途、单位、依赖、代表性输入输出和对应新任务；历史变种可归档但不丢弃。",
+      "origin": "旧/人",
+      "owner": "B03",
+      "package_acceptance_scenarios": [
+        "E04",
+        "E05",
+        "E06",
+        "E15"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    },
+    {
+      "id": "L04",
+      "requirement": "实验室核验时钟/触发拓扑、采集协议、各设备结束策略和校准参数；未知项保留明确占位，未核验不能标真机完成。",
+      "origin": "新",
+      "owner": "B12",
+      "package_acceptance_scenarios": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14",
+        "E15",
+        "E16",
+        "E17",
+        "E18",
+        "E19",
+        "E20",
+        "E21",
+        "E22",
+        "E23",
+        "E24",
+        "E25",
+        "E26",
+        "E27",
+        "E28",
+        "E29",
+        "E30"
+      ],
+      "status": "planned",
+      "implementation": [],
+      "evidence": [],
+      "hardware_status": "not_verified"
+    }
+  ],
+  "baseline_version": "1.1",
+  "architecture_document": "nextgen_architecture.md"
+}

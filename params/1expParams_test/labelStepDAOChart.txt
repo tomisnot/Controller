@@ -1,2 +1,0 @@
-MOT load	MOT off	Init Image	Assembler	Init Image1	Assembler2	Image2	new	new	Comp-on	MOT cool	initialize_Bz	rotate_Bz	Pumping	RSBC1	Wait_Raman	RSBC2	Wait_Raman	RSBC3	opt_pump	Mod_freq	Spectro	init_Bx	Rot_Bx	CC	Trig_exp	Experiment	prep ovula	ovula	blue deexc	CCoff	Push out	wait_trap	Ramp_up_trap	Recap	new	new	fly	Complete
-

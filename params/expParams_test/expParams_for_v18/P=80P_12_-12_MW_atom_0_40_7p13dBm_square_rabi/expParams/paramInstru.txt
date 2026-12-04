@@ -1,9 +1,0 @@
-Vx	-250.0
-Vy	30.0
-Vz	5.5
-Blue Frequency	1417.3
-Red Frequency	350.0
-MW Generator 1	7500.0
-MW Carrier	16545.8
-MW Generator 2	255.0
-Raman frequency	6808.77

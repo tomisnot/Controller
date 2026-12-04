@@ -1,8 +1,0 @@
-EOM 420	0	0	9650	1	1450
-useless	390	13	1000	3	40
-red_blue_AWG	390	7	2465	8	3000
-trig_schlag_box	360	0	5000	7	7000
-Switch_rf_AOM_420	370	5	1500	6	6000
-ADD_and_PD_MW_AWG	390	7	3820	11	2000
-useless	360	7	2800	13	0
-not used	0	7	4250	15	500

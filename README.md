@@ -1,114 +1,45 @@
-# Controller
+# Controller · 新一代实验控制系统
 
-原子物理实验时序控制程序（Chadoq / ConDeTrol 平台）。
+独立维护状态的实验控制软件，以设备管理和时序控制为核心。目标工作方式是 dsh 中的 AI 编排实验，一个紧凑 GUI 观察与接管；实验按配置快照—结果保存。稳定主干持续运行，任务、算法、模块和视图按明确边界更新。
 
-> 仪器包括：NI 数据采集卡（DAO）、2 台延时发生器、Schlag 脉冲盒、Rydberg 激发的 2 台 AWG、
-> Rydberg addressing 单台 AWG、微波激发 2 台 AWG、单 addressing AOM 1 台、矢量信号源（VSG）。
-> 全部时序在主控上做 PC 端编排，再下发到 AWG/DAQ/VSG/Schlag。
+## 设计与施工入口
 
-本仓库经过 R1–R8（结构归类）+ P1–P2（归档/清理）+ P3（源码包迁 ctrl）重构：
-所有活动源码统一在 `ctrl/` 下，运行时入口为项目根 `ControlExp_v20.py`（取代旧 run.py）。
-通过 `path_setup.py` 把 ctrl/ 下各分类目录注册进 `sys.path`，使
-`import DAOControl_1`、`import generalFunc` 等裸名 import 在新结构下继续生效。
+- [功能需求基线](docs/nextgen_functional_requirements.md)：105 项需求，保留旧功能覆盖，新增分层热更新和 AI 操作要求。
+- [架构方案](docs/nextgen_architecture.md)：主干/模块边界、版本共存、设备交接、mecha 接入与共同状态。
+- [开发任务书](docs/nextgen_taskbook.md)：13 个工作包、30 个集成场景；从 B01 + B13 最小契约和虚拟实验闭环开始。
+- [覆盖台账](docs/nextgen_coverage.json)：需求、责任和验收证据；设计项不等于已实现。
+- [设备管理交接](docs/device_management_handoff.md)：现有资产与未完成的服务接线。
+- [时序 UI 的硬件要求](docs/timing_ui_hardware_requirements.md)：以器件物理能力为准，UI 必须实现什么、必须拒绝什么、怎么验收。
+- [电平图案模型](docs/ttl_signal_model.md)：多通道输出（数字 0/1 + 模拟电压）的完备定义（初始值 + 有序跳变 + 窗口 + 量化 + 原点），表格/信号两种视图共用一份文档。
+- [电平图案文档格式](docs/ttl_pattern_format.md)：`ctrl/ttl_pattern` 背后的薄数据规范（v2：数字 0/1 + 模拟电压台阶，严格 JSON、无设备信息、原点可空）。
+- [两页时序 UI 的任务分析](docs/timing_pages_analysis.md)：旧版两页各自承担什么任务（仅作线索，不作为需求来源）。
 
-## 目录结构
+## 目前可运行的组件
 
-```
-Controller/                              项目根
-├── ControlExp_v20.py                    唯一入口（取代 run.py，默认模拟模式）
-├── path_setup.py                        注册所有分类目录到 sys.path
-├── README.md                            本文件
-│
-├── ctrl/                                活动源码包
-│   ├── main/                            入口程序（ControlExp_v20.py 已移项目根，本目录留 .gitkeep）
-│   ├── bridge/                          设备桥接层（DeviceBridge / AdapterFactory / DeviceSpec）
-│   ├── devices/                         仪器驱动
-│   │   ├── adapters/                    新链路适配器（说明书驱动唯一事实源）
-│   │   ├── awg/legacy/                  旧 AWG 直连面板（P2-2 归档）
-│   │   ├── vsg/legacy/                  旧 VSG 直连面板（P2-2 归档）
-│   │   ├── analog/legacy/               旧 Schlag 驱动（P2-2 归档）
-│   │   ├── pulse/legacy/                旧 Pulse Streamer 驱动（P2-2 归档）
-│   │   └── independent.py               外部程序入口（Detector/trapCamera/SLM）
-│   ├── sim/                             仿真引擎（SCPI Engine / wiring / device_tables / stubs）
-│   ├── gui/                             PyQt5 GUI 组件
-│   │   ├── windows/                     主窗口（WindowDelayGenerator；停用窗口在 windows/legacy/）
-│   │   ├── widgets/                     新页体系（DevicePage / AWG/VSG 独立页）
-│   │   ├── dao/                         DAO 面板
-│   │   └── common/                      通用控件
-│   ├── experiment/                      实验执行后端
-│   ├── tools/                           辅助脚本与门禁（gates.py / validate_registry.py）
-│   ├── verifier/                        实验时序验收
-│   └── legacy/                          历史归档（仅保留，不维护）
-│
-├── vendor/                              第三方 vendored 代码（PyDAQmx / pulsestreamer / serial / ...）
-├── lib/                                 通用库（generalFunc.py / barbutils.py）
-├── params/                              实验参数（运行时生成/数据）
-├── waveforms/                           波形生成（数百个 .py，被参数文件动态 import）
-├── docs/                                设计/验收文档（P1 按主题归档）
-├── data/                                项目数据（P1 清理后剩余）
-│
-├── sim_output/                          sim 模式运行输出（各文件自行清理，.gitignore 已含）
-├── .vscode/settings.json
-├── .gitignore
-└── .agent-teams/                        AgentTeams 协作元数据（read-only）
+Python 3.10+；GUI 使用 PyQt5、NumPy、pyqtgraph。以下为独立组件入口，尚不是完整的新实验主干：
+
+启动入口都在各自组件目录里，仓库根只有文档：
+
+| 入口 | 用途 |
+| --- | --- |
+| `ctrl/device_manager/launch.cmd` / `.py` | 虚拟设备内核服务及诊断窗口 |
+| `ctrl/device_panel/preview.cmd` / `.py` | 可嵌入设备管理页的演示宿主 |
+| `ctrl/waveform_editor/preview.cmd` / `.py` | 快捷、组合、自定义、专用四种视图的波形编辑器 |
+| `ctrl/legacy_timing/preview.cmd` / `.py` | 旧版时序两页（DAO Control / Delay Generator）原样搬运的演示，只拆后端 |
+| `ctrl/ttl_pattern/preview.cmd` / `.py` | 与设备无关的多通道电平图案编辑器（数字 0/1 + 模拟电压台阶，表格/信号双视图），供 DO、DG、PulseStreamer 与模拟输出共用 |
+
+组件文档：[设备内核](ctrl/device_manager/README.md)、[设备页](ctrl/device_panel/README.md)、[波形编辑器](ctrl/waveform_editor/README.md)、[旧版时序搬运](ctrl/legacy_timing/README.md)、[TTL 图案模块](ctrl/ttl_pattern/README.md)。任务示例独立放在 `examples/waveform_tasks/`；所有验证代码集中在 [check/](check/README.md)。
+
+完整实验运行主干、正式注册/状态接线、通用模块热更新和 mecha/dsh 集成仍待建设。当前以虚拟实验室验证软件行为，真实设备精度和物理结果另行验收。
+
+## 验证与数据
+
+```powershell
+python check/run.py                                    # 全部分组；可加分组名只跑一块
+python -m unittest discover -s check -p "test_*.py" -t . -v
+python check/run.py device_manager
 ```
 
-## 启动方式
+隔离检查只把新组件、`check/` 与任务示例复制到临时目录后重跑，不依赖旧 GUI/bridge。服务测试需要 localhost 通信，不连接真实设备。用户数据根与测试临时数据分开，不能用演示初始化覆盖现有注册或数据库。
 
-### 直接运行（默认模拟模式）
-
-```bash
-D:\python310\python.exe ControlExp_v20.py
-```
-
-默认以**模拟模式**启动（无硬件，NI卡/仪器全用本地模拟器，推荐开发调试）。
-正式上线（接真机）时再切正式模式：
-
-```bash
-# PowerShell
-$env:SIM_MODE='0'; python ControlExp_v20.py     # 正式模式
-Remove-Item Env:SIM_MODE                        # 恢复默认（模拟）
-# cmd
-set SIM_MODE=0 & python ControlExp_v20.py
-```
-
-> 环境要求：GUI 需要 PyQt5（本机在 python310 环境）。
-
-模拟模式下，设备访问被替换为：
-- `import PyDAQmx` → `ctrl/sim/PyDAQmx_fake.py`（sim_bootstrap 注入）
-- `import pyvisa as visa` → `ctrl/sim/stubs_pyvisa.py`
-- `import serial` → `ctrl/sim/stubs_pyserial.py`
-- 网络端口被 `ctrl/sim/wiring.py` 拦截到本地 `ScpiTCPServer` 桩
-
-### 正式模式（真机）
-
-- 弹窗选「正式模式」或 `SIM_MODE=0`；需要安装真实驱动：PyQt5、nidaqmx、pyvisa、pyserial、pandas、scipy、pywin32（win32file）
-- 仪器需已上电并联网/接好线
-
-## 验证命令
-
-仓库自带的全部门禁（G0–G3）可在项目根直跑：
-
-```bash
-# 全部门禁
-python ctrl/tools/gates.py
-
-# 只跑某一门
-python ctrl/tools/gates.py --gate G1b
-
-# 跳过 G3（无 PyQt5 环境）
-python ctrl/tools/gates.py --no-g3
-```
-
-各门：G0 语法/ G1 单元/ G1b 设备层冒烟（24 项）/ G2 时序/ G3 GUI。
-
-## 重构里程碑
-
-- **R1–R8**：源码按职责归类、全代码路径引用修复、`path_setup.py` 注册
-- **P1**：vendored 库归位 vendor/、docs 99 篇按主题归档、sim 输出 1GB+ 清理、
-  waveforms 草稿脱库归 data/
-- **P2**：gui/windows 停用 4 窗口下沉 legacy/、devices 老直连面板整族归档、
-  registry.py 清 inert 条目、path_setup 同步
-- **P3**（当前）：`bridge/devices/sim/gui/experiment/tools/verifier/legacy/main`
-  源码包全部迁入 `ctrl/`；入口改为根 `ControlExp_v20.py`（取代 run.py）；
-  消费方 import 替换由后续并行分片完成
+旧代码仅作为功能/驱动/数据参考，不是新版运行依赖；参见[功能提炼](docs/legacy_functional_map_20261112.md)与[迁移保留名单](docs/new_code_keep_manifest_20261113.md)。

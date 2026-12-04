@@ -1,0 +1,468 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "root": "D:\\code-nosync\\实验室控制代码\\Controller",
+  "purpose": "Keep manifest only; not a deletion or relocation script.",
+  "files": [
+    {
+      "path": "README.md",
+      "category": "repository_documents",
+      "size": 2593,
+      "sha256": "7e4cba1d5a3e8ec40619d8896e636d47ebc17ae5f7f099f810d992c93c1f7640"
+    },
+    {
+      "path": "ctrl/device_manager/README.md",
+      "category": "new_components",
+      "size": 12890,
+      "sha256": "9e4595c0cdbbcc49a9ffabb7f0c8a2ff73d5ccca9dbceaf02c74bed2ae5314fe"
+    },
+    {
+      "path": "ctrl/device_manager/__init__.py",
+      "category": "new_components",
+      "size": 429,
+      "sha256": "e9220644cb287d33d2b40f95dd9949822b8f973569c7c54b9ad60f9e0051e076"
+    },
+    {
+      "path": "ctrl/device_manager/__main__.py",
+      "category": "new_components",
+      "size": 1807,
+      "sha256": "9446985309b9308451b3960fee989a030641bc0fb374cb49e73e38426014df49"
+    },
+    {
+      "path": "ctrl/device_manager/backend.py",
+      "category": "new_components",
+      "size": 1508,
+      "sha256": "2f6d95ee21cff05ca058416ee6dede34135cdb9f0f84e498b8c92a4691e04b51"
+    },
+    {
+      "path": "ctrl/device_manager/client.py",
+      "category": "new_components",
+      "size": 1615,
+      "sha256": "b116a2f237bcc7fe127b637e3d7eaee2c9ddbca3e8144ea64438dcc75bd249c8"
+    },
+    {
+      "path": "ctrl/device_manager/gui.py",
+      "category": "new_components",
+      "size": 24496,
+      "sha256": "6b5c6860961ec433ba3d74c6aeb64c87fda33fb86f9abfcb289c97470a43da2b"
+    },
+    {
+      "path": "ctrl/device_manager/kernel.py",
+      "category": "new_components",
+      "size": 30790,
+      "sha256": "1385fa1852ccc737ac3408f0a004b9c8d40fb1711ab5db12750425c4fa389f27"
+    },
+    {
+      "path": "ctrl/device_manager/model.py",
+      "category": "new_components",
+      "size": 6155,
+      "sha256": "7015fa9d9a32f9ba4f30207b9d2218e9d100ecd3d2f15c928fdbc6ffe717e220"
+    },
+    {
+      "path": "ctrl/device_manager/service.py",
+      "category": "new_components",
+      "size": 4818,
+      "sha256": "09e6d55b3e5b570bfdb9d9d5348495ef2e0057e117afc19540abce375b4e3e57"
+    },
+    {
+      "path": "ctrl/device_manager/sim.py",
+      "category": "new_components",
+      "size": 7316,
+      "sha256": "b634b79ae5fadc3a2b50094a489a70c8ee7a64850dab54b70a4b14995f985418"
+    },
+    {
+      "path": "ctrl/device_manager/store.py",
+      "category": "new_components",
+      "size": 4002,
+      "sha256": "50758131f52df522a436e94334b79c6a71881d341854fe2ed39842b8ba15dff5"
+    },
+    {
+      "path": "ctrl/device_manager/test_gui.py",
+      "category": "new_components",
+      "size": 4114,
+      "sha256": "79db9840569b41a9f3d53f829342642fe505bfa195013f9af7967a24a8d23788"
+    },
+    {
+      "path": "ctrl/device_manager/test_kernel.py",
+      "category": "new_components",
+      "size": 15731,
+      "sha256": "6ddb19ecc6ad852a336a7c58ed1ab68a6ccf8324e1d2fd9400caf6bc9431793c"
+    },
+    {
+      "path": "ctrl/device_manager/test_process.py",
+      "category": "new_components",
+      "size": 2198,
+      "sha256": "46c8e3898fdb5095b85da90e7e6abb3f7705b97ea85229e02f1fbc6158efb25e"
+    },
+    {
+      "path": "ctrl/device_manager/test_service.py",
+      "category": "new_components",
+      "size": 2362,
+      "sha256": "b4d2ad6aa823aa4cdc2caea1cf79f9e32677efe7b8c57438425f855d68889b79"
+    },
+    {
+      "path": "ctrl/device_panel/README.md",
+      "category": "new_components",
+      "size": 5647,
+      "sha256": "043fa29ead9856da867bfe410b7cbfa53e5c8540666dac8e3a210a2c774dadb4"
+    },
+    {
+      "path": "ctrl/device_panel/__init__.py",
+      "category": "new_components",
+      "size": 604,
+      "sha256": "12f58ede16eb1079af5c5991725e91276062ddfc2143a07a46f3298e35aa7b8d"
+    },
+    {
+      "path": "ctrl/device_panel/contracts.py",
+      "category": "new_components",
+      "size": 1982,
+      "sha256": "4cc2e26b8f9b8fd03b1f67f877f83c2a4d52b48b8b0253796dca00d347e4882b"
+    },
+    {
+      "path": "ctrl/device_panel/demo.py",
+      "category": "new_components",
+      "size": 3796,
+      "sha256": "82d315d02c35bf5c98d1b3f86980e19ebe7d15438cfaaa4d5e1f0c877541ef92"
+    },
+    {
+      "path": "ctrl/device_panel/demo_backend.py",
+      "category": "new_components",
+      "size": 11009,
+      "sha256": "639a1918690463264c64a2e088202c4702a450cf111b1f1608dbc366342d489a"
+    },
+    {
+      "path": "ctrl/device_panel/panel.py",
+      "category": "new_components",
+      "size": 25233,
+      "sha256": "542650478a6d2b52c3750159dc7ad8e546e569029473bc7877077964c5ced317"
+    },
+    {
+      "path": "ctrl/device_panel/registry.py",
+      "category": "new_components",
+      "size": 5513,
+      "sha256": "69ac1a240118e4fa5a11ca1bef5e03ae4a419068100e813c420f7b645020e6f1"
+    },
+    {
+      "path": "ctrl/device_panel/test_embedding.py",
+      "category": "new_components",
+      "size": 3396,
+      "sha256": "2974d9061ea0821a29d02a536bf5c0c753f2c62a95884f0fc60d6cdab981c381"
+    },
+    {
+      "path": "ctrl/device_panel/test_panel.py",
+      "category": "new_components",
+      "size": 12354,
+      "sha256": "b0506e588bb342d003fff8f45a404b30d22050b43e6794d0993d404f22ee9a73"
+    },
+    {
+      "path": "ctrl/device_panel/test_widgets.py",
+      "category": "new_components",
+      "size": 1789,
+      "sha256": "29c02f56d89fa33a8f6c72bc3ac737677e797120bf4dbcc079ff78d288405a4b"
+    },
+    {
+      "path": "ctrl/device_panel/widgets.py",
+      "category": "new_components",
+      "size": 3754,
+      "sha256": "6e036d63bb390cc5c0e18d5f61149b95f1211d00c7f49e4d69d538a9ec8e8761"
+    },
+    {
+      "path": "ctrl/waveform_editor/README.md",
+      "category": "new_components",
+      "size": 9292,
+      "sha256": "74d5482346f8d5b33e7de638ad04436e70af6008e81ec2a63fa1131a80f55055"
+    },
+    {
+      "path": "ctrl/waveform_editor/TASKS.md",
+      "category": "new_components",
+      "size": 5849,
+      "sha256": "18fb780b445378684ec9d3319b8201acb3be6bb3033e53e062cc42cf366b7a66"
+    },
+    {
+      "path": "ctrl/waveform_editor/__init__.py",
+      "category": "new_components",
+      "size": 1234,
+      "sha256": "52e92db1b90fbaf1c88c6cc0623d34a066724f0ec43d777a6300bd80067fc928"
+    },
+    {
+      "path": "ctrl/waveform_editor/calibration_dialog.py",
+      "category": "new_components",
+      "size": 5859,
+      "sha256": "f5cb8592569cd0dadf0ebf7a0760437e9ab6edc991c23fa51eba79c8001cda42"
+    },
+    {
+      "path": "ctrl/waveform_editor/demo.py",
+      "category": "new_components",
+      "size": 3898,
+      "sha256": "51b658ac0b7581ac946f4d2229dc35280452c0be334437d27dc16ed8ea0b6cfd"
+    },
+    {
+      "path": "ctrl/waveform_editor/engine.py",
+      "category": "new_components",
+      "size": 17517,
+      "sha256": "3e5180bbd328df60590e3c5e47e2dbebbd2ec220870ceb26edcad114e274e48b"
+    },
+    {
+      "path": "ctrl/waveform_editor/model.py",
+      "category": "new_components",
+      "size": 14607,
+      "sha256": "d929f610f023b56cbae93eba7f3f1b9014f4587651754887c1bf8763d55e807a"
+    },
+    {
+      "path": "ctrl/waveform_editor/recipe.py",
+      "category": "new_components",
+      "size": 7057,
+      "sha256": "ca80a1ac2c5c18eeff1f25fa5ef05e4bdd76aaf52be623d562f0dd79fb7d46fe"
+    },
+    {
+      "path": "ctrl/waveform_editor/specialized.py",
+      "category": "new_components",
+      "size": 13674,
+      "sha256": "2da0d9ed4bf62312f9f4232d0d9862ea811d3878f633d05dabdb18f7e3dcd840"
+    },
+    {
+      "path": "ctrl/waveform_editor/task_binding_dialog.py",
+      "category": "new_components",
+      "size": 3788,
+      "sha256": "980edd4e5aac86c5200dd32dfc418c857b5dfb265d70d60e34fa163a421fed4c"
+    },
+    {
+      "path": "ctrl/waveform_editor/task_bindings.py",
+      "category": "new_components",
+      "size": 2633,
+      "sha256": "b9f711b4ccb7cc354f20422bf8818b236baef817addafd95e908253035c58f43"
+    },
+    {
+      "path": "ctrl/waveform_editor/task_session.py",
+      "category": "new_components",
+      "size": 6395,
+      "sha256": "a979206eee1d574fdeed0b971cb22a0b855dae9613bb6c345659d78f07833f97"
+    },
+    {
+      "path": "ctrl/waveform_editor/tasks.py",
+      "category": "new_components",
+      "size": 7052,
+      "sha256": "9e5d15e61c76b46fb6c4b96c92b03ce56048fe19305785fa4e0befa9a12db0c7"
+    },
+    {
+      "path": "ctrl/waveform_editor/test_editor.py",
+      "category": "new_components",
+      "size": 8062,
+      "sha256": "38462bcbac8dbf36c859e31c474ee83c22712f4a42da081dd45bfec67617be9b"
+    },
+    {
+      "path": "ctrl/waveform_editor/test_engine.py",
+      "category": "new_components",
+      "size": 11031,
+      "sha256": "173572ca6a090dc5613f9c7c6015f4c276b503fb8daecd60f1b17cc18a631142"
+    },
+    {
+      "path": "ctrl/waveform_editor/test_isolation.py",
+      "category": "new_components",
+      "size": 2783,
+      "sha256": "331d439f45690e3ff65ab9928f4cd6ed7537262bebc793aef75eea5badfbf639"
+    },
+    {
+      "path": "ctrl/waveform_editor/test_tasks.py",
+      "category": "new_components",
+      "size": 11370,
+      "sha256": "ef0d68ac558cae2d94a4a4bb6160aafc5b47cd8883c119f4ce1add4d965fe1a3"
+    },
+    {
+      "path": "ctrl/waveform_editor/test_waveform.py",
+      "category": "new_components",
+      "size": 4189,
+      "sha256": "bf25aa02d2401c8aa76c826d3d8a3a70bb8941c922fdb0a654529d57cda3bfee"
+    },
+    {
+      "path": "ctrl/waveform_editor/test_workbench.py",
+      "category": "new_components",
+      "size": 5050,
+      "sha256": "5ffcc75019ed6aa7a3ccf9d28ba0d8741591b86d74c356444f52e1acf69e3afb"
+    },
+    {
+      "path": "ctrl/waveform_editor/waveform.py",
+      "category": "new_components",
+      "size": 4962,
+      "sha256": "53cd2873d14d4adae106fd5f1b7cf641344fbabf90fe461b87f244d69e62ad81"
+    },
+    {
+      "path": "ctrl/waveform_editor/widget.py",
+      "category": "new_components",
+      "size": 36361,
+      "sha256": "19261eb9529cd75092e4c1677ec73f106a642864787a5706db06a7c43271ed1d"
+    },
+    {
+      "path": "ctrl/waveform_editor/workbench.py",
+      "category": "new_components",
+      "size": 39310,
+      "sha256": "31e4ceb858b6b8f00b03ec84e7e23b14349d1f84863487a92471470aa61b6476"
+    },
+    {
+      "path": "ctrl/waveform_editor/worker.py",
+      "category": "new_components",
+      "size": 1105,
+      "sha256": "7a93a52b06ef98778c099531febe0da12245720925770c8b881ba8d184e3066c"
+    },
+    {
+      "path": "docs/README.md",
+      "category": "repository_documents",
+      "size": 1874,
+      "sha256": "a799c4e170c8a67a53b6a40e69b264cc0c7565bab086be7bd737e8dcb1ffb0d3"
+    },
+    {
+      "path": "docs/device_management_handoff.md",
+      "category": "new_documents",
+      "size": 6254,
+      "sha256": "a7f3e8717f2f73eab2ca933b0c6ffbca27e298b2c3b821a7176a4f10ca20ddd9"
+    },
+    {
+      "path": "docs/gui/device_panel_proposal.md",
+      "category": "new_documents",
+      "size": 9156,
+      "sha256": "c61a6479d4a486de0b956e2edfe5cd00668b7659b1af27a06fe2e4f0a270ae52"
+    },
+    {
+      "path": "docs/gui/waveform_specialized_mode.md",
+      "category": "new_documents",
+      "size": 10913,
+      "sha256": "6445645cdaef510ae33571ee58280639d438a9f7448623c04773a98defcaf4ed"
+    },
+    {
+      "path": "docs/legacy_functional_map_20261112.md",
+      "category": "new_documents",
+      "size": 20443,
+      "sha256": "e88947ee1d8653a38eff545d895e6390d7750f4f5cb89afe63d948273074b935"
+    },
+    {
+      "path": "docs/new_code_keep_manifest_20261113.md",
+      "category": "new_documents",
+      "size": 9683,
+      "sha256": "a361cb57f9256b6db9e7ce338615a8e91a8404f5b12661b932a4e17fc8b1e2f9"
+    },
+    {
+      "path": "docs/nextgen_architecture.md",
+      "category": "new_documents",
+      "size": 28320,
+      "sha256": "c9f3a9923a4e46bda3cc22dd355c0c4175d3fab03a8413795bf36012574ce4bb"
+    },
+    {
+      "path": "docs/nextgen_coverage.json",
+      "category": "new_documents",
+      "size": 57547,
+      "sha256": "5de9493ec24cd51b62cbeea6422ee69477898c6d6cc81c9a3d9aff3dccd67759"
+    },
+    {
+      "path": "docs/nextgen_functional_requirements.md",
+      "category": "new_documents",
+      "size": 26107,
+      "sha256": "b57bc800005970da705b8367f2f46b760c5b56b0de515935a8fd87e52ef0c3e8"
+    },
+    {
+      "path": "docs/nextgen_taskbook.md",
+      "category": "new_documents",
+      "size": 40988,
+      "sha256": "bfe5490d76a5a9314feb922f60451c54d7699b9dd91065175febd77f56796d87"
+    },
+    {
+      "path": "examples/waveform_tasks/aom_tone.py",
+      "category": "new_components",
+      "size": 1482,
+      "sha256": "6ed6d18fdd829f92837d9ddf54b5424e706c666d05aabf851182d2c7b8e08826"
+    },
+    {
+      "path": "examples/waveform_tasks/corrected_gaussian.py",
+      "category": "new_components",
+      "size": 1337,
+      "sha256": "ca3ea401d6c1fd6c2fd9ff0b3953e458278771f67f77b1f3f9a1612c2bddb62a"
+    },
+    {
+      "path": "launch_device_manager.cmd",
+      "category": "launchers",
+      "size": 189,
+      "sha256": "551ea2a40a3d621a4c457d37925a417988211bc6f9d290bd6b0a235bce970ca1"
+    },
+    {
+      "path": "launch_device_manager.py",
+      "category": "launchers",
+      "size": 2650,
+      "sha256": "7196b28e36d12435613b63a3a3ba811669db9405d06490bf57f457134a6af59e"
+    },
+    {
+      "path": "launch_waveform_editor.cmd",
+      "category": "launchers",
+      "size": 187,
+      "sha256": "caefd6e67c40d938759d1d516fd3e6a5899e39101d6ba41a7ac70c1473942f40"
+    },
+    {
+      "path": "launch_waveform_editor.py",
+      "category": "launchers",
+      "size": 168,
+      "sha256": "23ee9328c936a30a0615616f403cb9f4b3e683e521f5cf681f85719fbfe19fe2"
+    },
+    {
+      "path": "preview_device_panel.cmd",
+      "category": "launchers",
+      "size": 198,
+      "sha256": "3f70ca9553c9d0d51eac2edbe44ead4c600436f1670b285c6be654bc9c0abcf1"
+    },
+    {
+      "path": "preview_device_panel.py",
+      "category": "launchers",
+      "size": 186,
+      "sha256": "d1145efff3f499c6d723d65ff8657388ea987bb4901a057eef4e01e3cf5d0f77"
+    }
+  ],
+  "self_keep": "docs/new_code_keep_manifest_20261113.json",
+  "workspace_documents": [
+    {
+      "path": "D:\\code-nosync\\实验室控制代码\\新一代实验控制系统-设计构想.md",
+      "sha256": "684dc472c8d9205a69b325dcb08069feeabbe192bcabc7fdb74882deeb97dc5c"
+    },
+    {
+      "path": "D:\\code-nosync\\实验室控制代码\\波形组件-通用模型与GUI设计.md",
+      "sha256": "52c6e6377cea02a93ad0a90a50bbf96056c89018b96b797e9a6f0e191a6b63a9"
+    },
+    {
+      "path": "D:\\code-nosync\\实验室控制代码\\波形组件-需求调查与扩展方案.md",
+      "sha256": "96b5bcfb4560fb9140692879ac0cf4d26f1cd309403a6f77a4cdb9db52a26889"
+    }
+  ],
+  "local_data_keep": [
+    "data/device_panel_demo/",
+    "data/device_manager/"
+  ],
+  "repository_keep": [
+    ".git/",
+    ".gitignore",
+    "README.md",
+    "docs/README.md"
+  ],
+  "rewrite_after_archival": [],
+  "caution": "Preserve SQLite WAL consistently; do not publish endpoint credentials. New components no longer require legacy gui or bridge packages.",
+  "legacy_dependencies_temporary": [],
+  "released_legacy_files": [
+    "ctrl/bridge/__init__.py",
+    "ctrl/bridge/ports.py",
+    "ctrl/gui/__init__.py",
+    "ctrl/gui/widgets/__init__.py",
+    "ctrl/gui/widgets/block_widget.py",
+    "ctrl/gui/widgets/context_button.py",
+    "ctrl/gui/widgets/independent_ui.py",
+    "ctrl/gui/widgets/launcher_ui.py",
+    "ctrl/gui/widgets/status_light.py"
+  ],
+  "verification": {
+    "isolation": "73 component/kernel tests in a tree without legacy gui/bridge; three Python launchers imported",
+    "service": "7 service/GUI/process tests with localhost access",
+    "hardware": "not performed"
+  },
+  "design_baseline": {
+    "requirements_version": "1.1",
+    "architecture_version": "2.0",
+    "taskbook_version": "1.1",
+    "requirements_count": 105,
+    "work_packages": 13,
+    "scenarios": 30
+  }
+}
