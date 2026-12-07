@@ -174,6 +174,11 @@ class DeviceSpec:
     @classmethod
     def from_dict(cls, raw):
         raw = clone(raw)
+        presenter = raw.pop("presenter", None)
+        if presenter is not None:
+            settings = dict(raw.get("settings") or {})
+            settings.setdefault("legacy_presenter", presenter)
+            raw["settings"] = settings
         raw["parameters"] = {k: Parameter(**v) for k, v in raw.get("parameters", {}).items()}
         raw["actions"] = {k: Action(v["label"], {n: Parameter(**p) for n, p in v.get("parameters", {}).items()},
                                     v.get("mutates", True)) for k, v in raw.get("actions", {}).items()}

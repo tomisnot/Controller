@@ -6,8 +6,7 @@ from pathlib import Path
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from ctrl.app.device_config import DeviceConfigPage
-from ctrl.timing_ui.demo import demo_plan
-from ctrl.timing_ui.demo_devices import dg_plan, ps_plan
+from examples.timing_devices import dg_plan, ps_plan
 from ctrl.timing_ui.widget import DaqEditor
 
 
@@ -80,7 +79,7 @@ class RunPage(QtWidgets.QWidget):
 
     def service(self):
         if self._service is None:
-            from ctrl.app.store import open_store
+            from ctrl.app.workspace_data import open_store
             self._service = open_store(self._root)
         return self._service
 
@@ -148,27 +147,33 @@ class PlaceholderPage(QtWidgets.QWidget):
 class ConsoleWindow(QtWidgets.QMainWindow):
     """Three pages: device configuration (with timing blocks), experiment, management."""
 
-    def __init__(self, registry_path, data_root, devices=None):
+    def __init__(self, registry_path, data_root, devices=None, *, client=None):
         super().__init__()
+        self.client = client
+        self.data_root = Path(data_root)
         self.setWindowTitle("实验室控制台")
         self.resize(1440, 940)
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setDocumentMode(True)
         self.setCentralWidget(self.tabs)
-        from ctrl.app.store import load_base, open_store, registry_path as base_registry
+        from ctrl.app.workspace_data import load_base, open_store, registry_path as base_registry
         self.service = open_store(data_root)
         plan = load_base(data_root)
-        if devices is None and base_registry(data_root).exists():
+        self.devices = self._device_page(registry_path, client)
+        if client is not None:
+            devices = self._service_timing_devices()
+            from ctrl.app.workspace_data import bind_plan
+            plan = bind_plan(plan, devices)
+        elif devices is None and base_registry(data_root).exists():
             from ctrl.timing_ui.picker import devices_from_registry
             devices = devices_from_registry(base_registry(data_root))
-            from ctrl.app.make_base import bind_plan
+            from ctrl.app.workspace_data import bind_plan
             plan = bind_plan(plan, devices)
-        from ctrl.timing_ui.demo_devices import dg_plan, ps_plan
+        from examples.timing_devices import dg_plan, ps_plan
         self.daq = TimingPage(plan, devices)
         self.dg = TimingPage(dg_plan(), devices)
         self.ps = TimingPage(ps_plan(), devices)
         self.runs = RunPage(lambda: self.daq.editor.plan(), data_root, service=self.service)
-        self.devices = self._device_page(registry_path)
         self.config = DeviceConfigPage(data_root, open_run=self.open_run)
         self.experiment = PlaceholderPage(
             "实验编排",
@@ -188,7 +193,13 @@ class ConsoleWindow(QtWidgets.QMainWindow):
         def factory(uid, device):
             if uid in editors:
                 return editors[uid]
-            return block_for(device, self.device_state, None)
+            block = block_for(device, self.device_state, None)
+            if hasattr(block, "set_storage_path"):
+                block.set_storage_path(self.data_root / "waveforms" / f"{uid}.json")
+                block.waveformAdopted.connect(
+                    lambda record, uid=uid: self.statusBar().showMessage(
+                        f"{uid}：波形已采用并保存 · 未下发设备"))
+            return block
 
         self.config.set_devices(rows, factory)
 
@@ -201,10 +212,32 @@ class ConsoleWindow(QtWidgets.QMainWindow):
         dialog.show()
         self._run_dialog = dialog
 
-    def _device_page(self, registry_path):
-        from ctrl.device_panel.demo_backend import create_demo_backend
+    def _service_timing_devices(self):
+        from ctrl.timing_ui.model import Device, Param
+        result = []
+        for uid, record in self.device_state.records.items():
+            card = record["card"]
+            identity = card["identity"]
+            params = []
+            for key, item in card["description"]["parameters"].items():
+                if item["kind"] == "samples":
+                    continue
+                params.append(Param(key, item.get("label", key), item.get("unit", ""),
+                                    item.get("initial", 0.0), item.get("minimum"), item.get("maximum")))
+            result.append(Device(uid, identity["label"], identity["kind"], params))
+        return result
+
+    def _device_page(self, registry_path, client=None):
         from ctrl.device_panel.panel import DevicePanel
-        self.registry, self.device_state = create_demo_backend(Path(registry_path))
+        if client is None:
+            from examples.device_demo import create_demo_backend
+            self.registry, self.device_state = create_demo_backend(Path(registry_path))
+        else:
+            from ctrl.device_panel.service_ports import ServicePorts
+            snapshot = client.snapshot()
+            self.device_state = ServicePorts(client, self, initial=snapshot)
+            self.registry = self.device_state.registry
+            self.device_state.connectionLost.connect(self.statusBar().showMessage)
         panel = DevicePanel(self.registry, self.device_state)
         panel.messageRaised.connect(self.statusBar().showMessage)
         panel.openDeviceRequested.connect(
@@ -215,6 +248,8 @@ class ConsoleWindow(QtWidgets.QMainWindow):
         self.runs._service = None
         if getattr(self, "service", None) is not None:
             self.service.close()
+        if getattr(self, "config", None) is not None:
+            self.config.shutdown()
         manager = getattr(self, "device_state", None)
         if manager is not None:
             manager.shutdown()

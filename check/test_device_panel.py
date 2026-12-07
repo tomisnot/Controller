@@ -9,7 +9,7 @@ from copy import deepcopy
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5 import QtCore, QtGui, QtTest, QtWidgets
-from ctrl.device_panel.demo_backend import DemoDeviceState as DemoState, seed_registry, create_demo_backend
+from examples.device_demo import DemoDeviceState as DemoState, seed_registry, create_demo_backend
 from ctrl.device_panel.registry import RegistryDocument
 from ctrl.device_panel.panel import DevicePanel, DragTitle, MIME, CARD_WIDTH
 

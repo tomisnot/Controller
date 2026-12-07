@@ -1,5 +1,6 @@
 """The console shell: three pages assembled from existing components."""
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ from PyQt5 import QtWidgets
 
 from ctrl.app.shell import ConsoleWindow, PlaceholderPage, RunPage, TimingPage
 from ctrl.timing_ui.compile import to_pattern
-from ctrl.timing_ui.demo_devices import dg_plan, ps_plan
+from examples.timing_devices import dg_plan, ps_plan
 
 
 class ShellTest(unittest.TestCase):
@@ -56,6 +57,50 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(len(pattern.channels), 8)
         self.assertTrue(any(channel.edges for channel in pattern.channels))
 
+    def test_formal_client_uses_service_ports_and_service_devices(self):
+        from ctrl.app.demo_registry import demo_document
+        from ctrl.app.waveform_blocks import WaveformBlock
+        from ctrl.device_manager import DeviceClient, DeviceManager
+        from ctrl.device_manager.service import DeviceService
+        from ctrl.device_manager.sim import virtual_drivers
+        from ctrl.device_panel.service_ports import ServicePorts
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            service_data, gui_data = root / "service", root / "gui"
+            gui_data.mkdir()
+            for name in ("base_snapshot.json", "registry.json"):
+                shutil.copy2(self.root / "data/app" / name, gui_data / name)
+            manager = DeviceManager(service_data / "devices.sqlite3", virtual_drivers(),
+                                     registry_file=service_data / "registry.json")
+            document = demo_document(self.root / "data/app/registry.json")
+            document["registry_revision"] = manager.registry()["registry_revision"]
+            receipt = manager.execute("registry_apply", {"document": document, "reason": "测试 44 台设备"})
+            self.assertEqual(receipt["status"], "completed", receipt)
+            service = DeviceService(manager).start()
+            window = None
+            try:
+                client = DeviceClient(service.url, service.tokens["human"])
+                window = ConsoleWindow(self.root / "data/app/registry.json",
+                                       gui_data, client=client)
+                self.assertIsInstance(window.device_state, ServicePorts)
+                self.assertEqual(len(window.device_state.records), 44)
+                self.assertEqual(len(window.config.canvas.cells), 44)
+                self.assertIn("blue", window.config.canvas.cells)
+                awg = window.config.canvas.cells["awg"].body
+                self.assertIsInstance(awg, WaveformBlock)
+                self.assertEqual(awg.editor.session.task.meta["id"], "example.aom_tone")
+                self.assertEqual({device.id for device in window.daq.editor._devices},
+                                 set(window.device_state.records))
+                window.close()
+                window = None
+                self.assertEqual(len(client.snapshot()["devices"]), 44)
+            finally:
+                if window is not None:
+                    window.close()
+                service.close()
+                manager.close()
+
 
 class RunPageTest(unittest.TestCase):
     @classmethod
@@ -63,7 +108,7 @@ class RunPageTest(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
     def page(self):
-        from ctrl.timing_ui.demo import demo_plan
+        from examples.timing_demo import demo_plan
         page = RunPage(lambda: demo_plan(), tempfile.mkdtemp())
         page.resize(900, 400)
         page.show()
@@ -93,13 +138,13 @@ class BaseStateTest(unittest.TestCase):
         cls.root = Path(__file__).resolve().parents[1]
 
     def test_the_base_snapshot_loads(self):
-        from ctrl.app.store import load_base
+        from ctrl.app.workspace_data import load_base
         plan = load_base(self.root / "data/app")
         self.assertEqual(len(plan.lines), 32)
         self.assertTrue(plan.lines[0].edges)
 
     def test_the_registry_names_the_devices_the_timing_pages_use(self):
-        from ctrl.app.store import load_base, registry_path
+        from ctrl.app.workspace_data import load_base, registry_path
         from ctrl.timing_ui.picker import devices_from_registry
         devices = devices_from_registry(registry_path(self.root / "data/app"))
         plan = load_base(self.root / "data/app")

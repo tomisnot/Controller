@@ -1,7 +1,7 @@
 """Demonstration plans for the non-DAQ timing devices (DG and PulseStreamer)."""
 from __future__ import annotations
 
-from .model import AO, DO, Device, Edge, Line, Param, Plan
+from ctrl.timing_ui.model import AO, DO, Device, Edge, Line, Param, Plan
 
 US = 1_000.0
 

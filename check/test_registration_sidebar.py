@@ -27,7 +27,7 @@ def spec():
                                "unit": "V", "minimum": -10, "maximum": 10, "initial": 0.0}},
         "actions": {"identify": {"label": "识别", "parameters": {}, "mutates": False}},
         "settings": {"timing": {"role": "experiment", "span_ns": 10000,
-                                  "resolution_ns": 1000}, "block": "ctrl.app.demo_blocks:build_block"},
+                                  "resolution_ns": 1000}, "block": "ctrl.app.waveform_blocks:build_block"},
     }
 
 
@@ -108,7 +108,7 @@ class PanelSaveTest(unittest.TestCase):
     def test_kind_and_block_persist(self):
         import json
         import tempfile
-        from ctrl.device_panel.demo_backend import create_demo_backend
+        from examples.device_demo import create_demo_backend
         from ctrl.device_panel.panel import DevicePanel
 
         root = Path(__file__).resolve().parents[1]
@@ -121,11 +121,11 @@ class PanelSaveTest(unittest.TestCase):
         panel.show()
         self.app.processEvents()
         panel.inspect("awg")
-        panel.editor.settings_edit.fields["block"].widget.setText("ctrl.app.demo_blocks:build_block")
+        panel.editor.settings_edit.fields["block"].widget.setText("ctrl.app.waveform_blocks:build_block")
         panel.editor._save()
         self.app.processEvents()
         device = registry.device("awg")
-        self.assertEqual(device["settings"]["block"], "ctrl.app.demo_blocks:build_block")
+        self.assertEqual(device["settings"]["block"], "ctrl.app.waveform_blocks:build_block")
         self.assertEqual(device["kind"], "complex")
         panel.close()
         state.shutdown()

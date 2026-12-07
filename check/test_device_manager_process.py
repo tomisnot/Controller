@@ -9,16 +9,17 @@ import time
 import unittest
 
 from ctrl.device_manager.client import DeviceClient
+from ControllerService import ensure_service
 
 ROOT = Path(__file__).resolve().parents[1]
-LAUNCH = ROOT / "ctrl" / "device_manager" / "launch.py"
+LAUNCH = ROOT / "ControllerService.py"
 
 
 class ProcessTests(unittest.TestCase):
     def test_service_reconnect_and_shutdown_without_gui(self):
         with tempfile.TemporaryDirectory() as directory:
             endpoint = Path(directory) / "endpoint.json"
-            process = subprocess.Popen([sys.executable, "-m", "ctrl.device_manager", "--demo", "--data", directory],
+            process = subprocess.Popen([sys.executable, str(LAUNCH), "--demo", "--data", directory],
                                        cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
             try:
@@ -42,6 +43,31 @@ class ProcessTests(unittest.TestCase):
                 if process.poll() is None:
                     process.terminate()
                     process.communicate(timeout=5)
+
+    def test_ensure_service_starts_once_and_reuses_live_endpoint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            endpoint = Path(directory) / "endpoint.json"
+            client = ensure_service(directory, timeout=8)
+            try:
+                self.assertEqual(len(client.snapshot()["devices"]), 4)
+                self.assertEqual(client.timeout, 30)
+                pid = json.loads(endpoint.read_text(encoding="utf-8"))["pid"]
+                again = ensure_service(directory, timeout=8)
+                self.assertEqual(again.url, client.url)
+                self.assertEqual(json.loads(endpoint.read_text(encoding="utf-8"))["pid"], pid)
+            finally:
+                client.call("shutdown")
+            self.assertTrue(client._service_exited.wait(8))
+            self.assertFalse(endpoint.exists())
+
+    def test_ensure_service_can_start_without_demo_seed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            client = ensure_service(directory, demo=False, timeout=8)
+            try:
+                self.assertEqual(client.snapshot()["devices"], [])
+            finally:
+                client.call("shutdown")
+                self.assertTrue(client._service_exited.wait(8))
 
 
 if __name__ == "__main__":

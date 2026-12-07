@@ -17,5 +17,4 @@ fake_timeline_dump.csv
 data/device_manager/
 data/device_panel_demo/
 
-# 百度网盘同步残留
-*.baiduyun.uploading.cfg
+archive/

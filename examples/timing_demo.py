@@ -1,7 +1,7 @@
 """A fixture a DAQ can be looked at without any other module: 24 DO + 8 AO."""
 from __future__ import annotations
 
-from .model import AO, DO, Device, Line, Param, Plan
+from ctrl.timing_ui.model import AO, DO, Device, Line, Param, Plan
 
 US = 1_000.0
 

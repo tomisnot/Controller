@@ -56,6 +56,13 @@ class RegistryTests(unittest.TestCase):
         receipt = self.execute(command, **args)
         self.assertEqual(receipt.get("error", {}).get("code"), code, receipt)
 
+    def test_legacy_presenter_is_migrated_out_of_top_level_spec(self):
+        raw = editable_spec(virtual_spec("legacy"))
+        raw["presenter"] = "wave"
+        spec = DeviceSpec.from_dict(raw)
+        self.assertNotIn("presenter", spec.to_dict())
+        self.assertEqual(spec.settings["legacy_presenter"], "wave")
+
     def test_structured_transports_and_noncommand_card(self):
         inputs = {
             "vxi11": {"host": "Example.test"}, "hislip": {"host": "192.0.2.2"},

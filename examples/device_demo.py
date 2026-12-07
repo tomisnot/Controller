@@ -1,7 +1,7 @@
 """Review fixtures only. Production device execution lives in ctrl.device_manager."""
 import math
 from PyQt5 import QtCore
-from .registry import RegistryDocument
+from ctrl.device_panel.registry import RegistryDocument
 
 
 def seed_registry():

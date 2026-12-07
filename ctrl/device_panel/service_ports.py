@@ -217,10 +217,13 @@ class ServicePorts(QtCore.QObject):
             identity = card["identity"]
             params = [{"key": key, **value} for key, value in card["description"]["parameters"].items()
                       if value["kind"] != "samples"]
+            spec = record["spec"]
             result.append({"id": identity["id"], "name": identity["label"], "category": identity["category"],
                            "driver": identity["driver_path"] or identity["driver"] or "—",
                            "address": identity["address_label"], "kind": identity["kind"],
-                           "parameters": params})
+                           "parameters": params, "settings": deepcopy(spec.get("settings") or {}),
+                           "channels": deepcopy(spec.get("channels") or {}),
+                           "summary": (spec.get("settings") or {}).get("summary", "")})
         return result
 
     def _project(self, uid, card):

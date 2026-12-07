@@ -30,7 +30,7 @@ page.deleteLater()
 
 ## 端口与状态
 
-准确的接口在 [contracts.py](contracts.py)：
+准确的接口在 [contracts.py](../ctrl/device_panel/contracts.py)：
 
 - `RegistryPort`：`data/path/changed`，查询设备、保存名称类别顺序、完整提交、主动载入文件。
 - `StatePort`：连接状态、参数快照、草稿、在途操作与回执的呈现模型，提供 stage/submit/connection_action 和 changed 信号。
@@ -39,7 +39,7 @@ page.deleteLater()
 
 正式宿主使用 `service_ports.ServicePorts` 把 DeviceClient 的版本化快照和事件增量投影为两个端口。注册修改、参数提交和连接走设备服务，参数草稿留在 GUI，逐项读回证据决定确认色。界面重建时重新获取服务投影。
 
-本页作为设备配置控制台的一页嵌入（`ctrl/app/launch.py`），不再单独启动。连接服务后可在注册信息里改址，在候选窗口主动枚举、核对冲突和确认候选。台账、通道与接入流程见[设备服务说明](../device_manager/README.md)。
+本页作为设备配置控制台的一页嵌入（`Controller.py`），不再单独启动。连接服务后可在注册信息里改址，在候选窗口主动枚举、核对冲突和确认候选。台账、通道与接入流程见[设备服务说明](device_manager.md)。
 
 ## 自定义设备内容
 
@@ -69,7 +69,7 @@ page = DevicePanel(registry_port, state_port, body_factory=body_factory)
 | `registration_editor.py` | 注册信息编辑器：按 key/值类型生成控件 |
 | `test_panel.py`、`test_embedding.py` | 交互、文件保存、连接状态及嵌入生命周期检查 |
 
-`RegistryDocument(path)` 的输入为独立演示文件，传入 `initial=...` 可创建演示数据。主应用通过 `ServicePorts` 使用[设备内核的正式注册协议](../device_manager/README.md#注册表与主前端)。
+`RegistryDocument(path)` 的输入为独立演示文件，传入 `initial=...` 可创建演示数据。主应用通过 `ServicePorts` 使用[设备内核的正式注册协议](device_manager.md#注册表与主前端)。
 
 ## 检查
 
@@ -81,7 +81,7 @@ D:/python310/python.exe check/run.py device_panel
 
 ```python
 from ctrl.device_panel import DevicePanel
-from ctrl.device_panel.demo_backend import create_demo_backend
+from examples.device_demo import create_demo_backend
 
 registry, state = create_demo_backend(registry_path)
 page = DevicePanel(registry, state)
@@ -90,4 +90,4 @@ page = DevicePanel(registry, state)
 
 历史数据目录 `data/device_panel_demo/registry.json` 保留，避免覆盖用户已经调整的名称和分类。包名已迁移为 `ctrl.device_panel`，旧 `ctrl.device_panel_demo` 不再保留副本。
 
-全项目的接续入口见 [设备管理交接说明](../../docs/device_management_handoff.md)。
+全项目的接续入口见 [设备管理交接说明](../archive/2026-12-07/docs/planning/device_management_handoff.md)。

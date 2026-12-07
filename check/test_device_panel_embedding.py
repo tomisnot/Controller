@@ -7,7 +7,7 @@ import unittest
 
 from PyQt5 import QtCore, QtTest, QtWidgets as W
 from ctrl.device_panel import DevicePanel
-from ctrl.device_panel.demo_backend import create_demo_backend
+from examples.device_demo import create_demo_backend
 
 
 class EmbeddingTests(unittest.TestCase):

@@ -147,7 +147,11 @@
    "kind": "complex",
    "settings": {
     "waveform_profile": "AWG",
-    "block": "ctrl.app.demo_blocks:build_block",
+    "waveform_task": {
+     "slot": "default",
+     "source": "examples/waveform_tasks/aom_tone.py"
+    },
+    "block": "ctrl.app.waveform_blocks:build_block",
     "size": [
      2,
      2
@@ -181,8 +185,8 @@
    "summary": "I/Q 基带 · rabi_24 · 4 096 点",
    "kind": "complex",
    "settings": {
-    "waveform_profile": "AWG",
-    "block": "ctrl.app.demo_blocks:build_block",
+    "waveform_profile": "VSG",
+    "block": "ctrl.app.waveform_blocks:build_block",
     "size": [
      2,
      2

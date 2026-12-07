@@ -38,6 +38,7 @@ class CellFrame(QtWidgets.QFrame):
     def __init__(self, uid, title, body, canvas, parent=None):
         super().__init__(canvas)
         self.uid, self.canvas = uid, canvas
+        self.body = body
         self.setObjectName("cell")
         self.setStyleSheet(
             "QFrame#cell { background:#ffffff; border:1px solid #e0e4ea; border-radius:8px; }"
@@ -412,8 +413,21 @@ class DeviceConfigPage(QtWidgets.QWidget):
         self.page_label.setText(f"第 {self.canvas.page + 1} / {self.canvas.pages()} 页")
         self.canvas.save_layout(self.layout_path)
 
+    def shutdown(self):
+        for cell in self.canvas.cells.values():
+            callback = getattr(cell.body, "shutdown", None)
+            if callback:
+                callback()
+
+    def closeEvent(self, event):
+        self.shutdown()
+        super().closeEvent(event)
+
     def set_devices(self, devices, factory=None):
         """devices: {uid: record}; factory(device, parent) may build a block."""
+        self.shutdown()
+        for cell in self.canvas.cells.values():
+            cell.deleteLater()
         self.canvas.cells = {}
         for uid, device in devices.items():
             block = factory(uid, device) if factory else block_for(device, None, None)

@@ -285,7 +285,7 @@
 
 ### 接口与验收
 
-正式入口使用 `python -m ctrl.device_manager --demo --data data/device_manager/snapshot-demo`。通过该数据目录的 `endpoint.json` 连接服务后，可以提交一个设置虚拟直流源的快照。
+正式入口使用 `python ControllerService.py --demo --data data/device_manager/snapshot-demo`。通过该数据目录的 `endpoint.json` 连接服务后，可以提交一个设置虚拟直流源的快照。
 
 ```python
 from ctrl.device_manager import DeviceClient

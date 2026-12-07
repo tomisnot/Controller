@@ -8,11 +8,11 @@
 - **视图是派生的**：胶囊、表格列、信号轨迹都从同一份边渲染；`Plan.intervals()` 返回“开着的那几段”，带着两端的边 ID。切换视图不会丢关系——关系根本不在视图里。
 - **三种模式**：`区间`（胶囊）、`表格`（等宽列 + 列头时长）、`信号`（电平轨迹）。布局相同：同样的车道、表头、刻度、自适应行高（`可用高度 ÷ 通道数`）。
 - **接设备**：右键通道头 →「选择设备」，弹窗默认选中当前设备，关掉无事，选别的就换；解除绑定在弹窗里。
-- **编译**：`to_pattern(plan)` 把边解析成 `ctrl.ttl_pattern` 的图案（同刻度去重、t=0 并进初值）。
+- **编译**：`to_pattern(plan)` 把边解析为 `ctrl.timing_ui.pattern_model` 的图案（同刻度去重、t=0 并进初值）。
 - **快照**：`snapshot.to_spec/from_body` 仍然按硬件口径（绝对边沿）出入；关系是前端内部逻辑，暂不导出。
 
 ```
-D:\python310\python.exe ctrl\timing_ui\launch.py --registry data\device_manager\registry.json
+D:\python310\python.exe Controller.py
 ```
 
 ## 关系怎么改
@@ -29,7 +29,7 @@ D:\python310\python.exe ctrl\timing_ui\launch.py --registry data\device_manager\
 
 1. 关系与边在三种视图里一致，但**表格的列头还没有“关系”标记**（哪一列是 ref+delay 的产物看不出来）。
 2. 快照只按硬件口径存绝对边沿；关系不出差旅，重载后所有边都是绝对的。
-3. 测试 51 项已接入 `check/run.py timing_ui`。
+3. 测试已接入 `check/run.py timing_ui`。
 
 ## 定位
 

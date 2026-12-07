@@ -191,7 +191,7 @@ def build(parameters, profile):
 
     def test_registry_pin_reload_conflict_and_other_devices_unchanged(self):
         from ctrl.device_panel.registry import RegistryDocument
-        from ctrl.device_panel.demo_backend import seed_registry
+        from examples.device_demo import seed_registry
         path = Path(self.temp.name)/"registry.json"
         registry = RegistryDocument(path, initial=seed_registry())
         bindings = RegistryTaskBindings(registry)

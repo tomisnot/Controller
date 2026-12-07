@@ -45,7 +45,8 @@ import ctrl.run_snapshot
 assert not any(n in sys.modules for n in ("PyQt5", "ctrl.workspace", "ctrl.daq"))
 from ctrl.waveform_editor import Waveform
 assert "PyQt5" not in sys.modules
-import ctrl.device_manager.launch
+import ctrl.device_manager.client
+import ctrl.device_manager.service
 import ctrl.waveform_editor.worker
 import ctrl.device_panel.registration_editor
 import ctrl.device_manager.service

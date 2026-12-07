@@ -12,7 +12,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from ctrl.timing_ui import (AO, DO, DaqError, Device, Line, Param, Plan, TimingError,
                             edges_of, to_pattern)
 from ctrl.timing_ui.compile import level_at
-from ctrl.timing_ui.demo import demo_plan
+from examples.timing_demo import demo_plan
 from ctrl.timing_ui.widget import DaqCanvas, DaqEditor, fmt_ns
 
 
@@ -517,7 +517,7 @@ class SnapshotRoundTripTest(unittest.TestCase):
     def test_the_snapshot_rebuilds_every_segment(self):
         import json
         from ctrl.run_snapshot.compiler import prepare
-        from ctrl.timing_ui.demo import demo_plan
+        from examples.timing_demo import demo_plan
         from ctrl.timing_ui.snapshot import from_body, to_spec
         source = demo_plan()
         body = json.loads(prepare(to_spec(source)).snapshot.payload)

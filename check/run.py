@@ -26,7 +26,7 @@ GROUPS = {
     "device_config": ("check.test_device_config",),
     "registration_sidebar": ("check.test_registration_sidebar",),
     "device_blocks": ("check.test_device_blocks",),
-    "app": ("check.test_app",),
+    "app": ("check.test_app", "check.test_app_launch", "check.test_demo_registry"),
     "timing_ui": ("check.test_timing_ui",),
     "run_snapshot": ("check.test_run_snapshot",),
     "isolation": ("check.test_isolation",),

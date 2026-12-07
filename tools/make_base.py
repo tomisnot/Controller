@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -23,7 +23,7 @@ def _entry_from_device(device, category="时序负载"):
 
 def build_registry(base_registry_path):
     """The device page and the timing pages must talk about the same devices."""
-    from ctrl.timing_ui.demo import demo_plan
+    from examples.timing_demo import demo_plan
     data = json.loads(Path(base_registry_path).read_text(encoding="utf-8"))
     categories = list(data.get("categories", []))
     for extra in ("时序", "时序负载"):
@@ -52,7 +52,7 @@ def build_registry(base_registry_path):
     for row in devices:
         if row.get("kind") == "complex":
             row.setdefault("settings", {}).setdefault(
-                "block", "ctrl.app.demo_blocks:build_block")
+                "block", "ctrl.app.waveform_blocks:build_block")
             row["settings"].setdefault("size", [2, 2])
     plan = demo_plan()
     for line in plan.lines:
@@ -73,8 +73,8 @@ def bind_plan(plan, devices):
 
 
 def build(data_root, base_registry_path):
-    from ctrl.app.store import open_store
-    from ctrl.timing_ui.demo import demo_plan
+    from ctrl.app.workspace_data import open_store
+    from examples.timing_demo import demo_plan
     from ctrl.timing_ui.picker import devices_from_registry
     from ctrl.timing_ui.snapshot import to_spec
     root = Path(data_root)
@@ -98,7 +98,7 @@ def build(data_root, base_registry_path):
 
 
 if __name__ == "__main__":
-    here = Path(__file__).resolve().parents[2]
+    here = Path(__file__).resolve().parents[1]
     info = build(here / "data/app", here / "data/device_panel_demo/registry.json")
     print(f"设备 {info['devices']} 台 → {info['registry']}")
     print(f"基础快照 {info['snapshot'][:20]}… → {info['base']}")

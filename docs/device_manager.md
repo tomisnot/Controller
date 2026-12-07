@@ -1,6 +1,6 @@
 # 独立设备管理内核
 
-设备卡、注册绑定、连接、占用和参数证据由本服务统一维护。卡片页通过 ServicePorts 接入，主前端可读取同一份设备快照。本包的表格窗口用于诊断。[设备管理交接说明](../../docs/device_management_handoff.md)
+设备卡、注册绑定、连接、占用和参数证据由本服务统一维护。卡片页通过 ServicePorts 接入，主前端可读取同一份设备快照。本包的表格窗口用于诊断。[设备管理交接说明](../archive/2026-12-07/docs/planning/device_management_handoff.md)
 
 2026-11-12 首版。内核、存储、传输和虚拟驱动只使用 Python 3.10+ 标准库，不依赖 Qt、旧 Controller 主窗、旧 bridge 或 mecha。GUI 是独立客户端，波形窗口复用已有组件。
 
@@ -11,10 +11,10 @@
 作为后台服务启动（无界面）；默认数据在 `Controller/data/device_manager/`，已加入 Git 忽略。
 
 ```powershell
-D:/python310/python.exe -m ctrl.device_manager --demo
-D:/python310/python.exe ctrl/device_manager/launch.py --service-only
+D:/python310/python.exe ControllerService.py --demo
+D:/python310/python.exe ControllerService.py --service-only
 # 请求服务停止输出、收尾并退出
-D:/python310/python.exe Controller/ctrl/device_manager/launch.py --stop-service
+D:/python310/python.exe ControllerService.py --stop-service
 ```
 
 GUI 需要 PyQt5；波形窗口另外需要 NumPy、pyqtgraph。内核及 HTTP 服务没有这些依赖。
@@ -22,7 +22,7 @@ GUI 需要 PyQt5；波形窗口另外需要 NumPy、pyqtgraph。内核及 HTTP �
 独立控制台服务入口：
 
 ```powershell
-python -m ctrl.device_manager --demo --data ./data/device_manager
+python ControllerService.py --demo --data ./data/device_manager
 ```
 
 首次空库会登记四个虚拟设备：双通道直流源、微波源、AWG、采集卡。后续启动不会覆盖定义、自动连接或恢复输出。删除全部设备后，带 `--demo` 再启动会重新填充示例；不需要此行为时不用该参数。
