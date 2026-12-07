@@ -27,8 +27,15 @@ class SpecializedWaveformEditor(W.QWidget):
         root.setContentsMargins(3, 2, 3, 2)
         root.setSpacing(3)
         head = W.QHBoxLayout()
-        self.title = W.QLabel("专用波形 · 加载任务定义")
-        self.title.setTextFormat(QtCore.Qt.PlainText)
+        self.title = W.QPushButton("加载任务定义…")
+        self.title.setObjectName("taskLink")
+        self.title.setFlat(True)
+        self.title.setCursor(QtCore.Qt.PointingHandCursor)
+        self.title.setStyleSheet(
+            "QPushButton#taskLink { border:none; background:transparent; text-align:left;"
+            " color:#2f6fd0; font-weight:600; padding:0; }"
+            "QPushButton#taskLink:hover { color:#1c4f9c; }")
+        self.title.clicked.connect(lambda: self.edit_code() if self.session.task else self._load_code())
         head.addWidget(self.title, 1)
         self._button(head, "载入代码", self._load_code)
         self._button(head, "编辑代码…", self.edit_code)
@@ -145,7 +152,7 @@ class SpecializedWaveformEditor(W.QWidget):
             self._build_fields()
             self._rendered_hash = task.sha256
         if task:
-            self.title.setText(task.meta["name"])
+            self.title.setText(f"任务 {task.meta['name']} · v{task.meta['version']}")
             self.title.setToolTip(f"{task.meta['id']} · {task.meta['version']} · {task.sha256[:12]}")
             if not self._editing and not self.session.draft_error:
                 for key, widget in self.fields.items():

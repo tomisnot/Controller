@@ -44,6 +44,31 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(DeviceError):
             self.ai.call("operation", request_id="connect-1")
 
+    def test_catalog_rpc_delta_and_identity_bound_candidate_claim(self):
+        start = self.human.snapshot()
+        self.assertEqual(start["schema_version"], 1)
+        card = self.ai.snapshot("dc")["card"]
+        self.assertFalse(card["commands"]["connect"]["available"])
+        self.assertEqual(self.human.call("registry")["registry_revision"], start["registry_revision"])
+        self.assertEqual(self.human.execute("connect", {"device": "dc"})["status"], "completed")
+        delta = self.human.call("sync", after=start["cursor"], stream_id=start["stream_id"],
+                                registry_revision=start["registry_revision"])
+        self.assertEqual([row["spec"]["id"] for row in delta["devices"]], ["dc"])
+        self.assertEqual(delta["devices"][0]["card"]["state"]["connection"], "connected")
+        result = self.ai.execute("discover", {"transport": "sim"})
+        free = next(row["candidate"] for row in result["result"]["candidates"] if not row["blocker"])
+        args = {"candidate_id": free["id"], "expected_registry_revision": start["registry_revision"],
+                "reason": "确认备用设备",
+                "spec": {"id": "spare", "label": "备用", "driver": "virtual",
+                         "parameters": {"level": {"label": "电平", "kind": "number"}},
+                         "settings": {"initial": {"level": 0.0}}}}
+        self.assertEqual(self.ai.execute("claim_candidate", args)["error"]["code"], "human_confirmation_required")
+        self.assertEqual(self.human.execute("claim_candidate", args)["status"], "completed")
+        after = self.human.call("sync", after=delta["cursor"], stream_id=start["stream_id"],
+                                registry_revision=start["registry_revision"])["snapshot"]
+        self.assertEqual(after["registry_revision"], start["registry_revision"] + 1)
+        self.assertEqual(after["devices"][-1]["card"]["identity"]["id"], "spare")
+
 
 if __name__ == "__main__":
     unittest.main()

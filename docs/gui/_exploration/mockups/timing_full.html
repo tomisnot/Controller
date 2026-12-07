@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>共用 · 时序表格（全屏）</title>
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="scheme.css">
+<style>
+  .main{grid-template-columns:52px 1fr}
+  .s1,.s2,.s3,.s4,.s5,.s6,.s7,.s8,.s9,.s10,.s11,.s12,.s13,.s14,.s15,.s16{width:79px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="env">虚拟后端</span><span class="vsep"></span>
+  <span class="muted">写权</span>
+  <span class="seg"><span class="on">人工</span><span>AI</span><span>共同</span><span>锁定</span></span>
+  <span class="vsep"></span>
+  <span class="chip"><i class="dot" style="background:var(--confirmed)"></i>在线 · 12:03:41</span>
+  <span class="vsep"></span>
+  <span>方案 <b>里德堡激发</b> <span class="mono muted">r12</span> · <span style="color:var(--draft)">3 处未提交</span></span>
+  <span class="grow"></span>
+  <span class="runchip"><span class="mono muted">run-7f3a</span>
+    <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span></span>
+  <button class="primary">提交实验</button><button>接管</button><button class="danger">中止</button>
+</header>
+
+<div class="main">
+  <nav class="nav">
+    <a href="scheme_a.html">配置</a><a class="on">时序<br>表格</a><a href="batch.html">批量<br>编排</a>
+    <a>设备<br>管理</a><a>记录<br>比较</a>
+    <span class="sp"></span><a>诊断</a><a>设置</a>
+  </nav>
+
+  <section class="center">
+    <div class="tools">
+      <span class="tabs"><span class="on">编辑中草稿 r12</span><span>运行中快照 r7 · 只读</span><span>对比 r12 ↔ r7</span></span>
+      <span class="vsep"></span>
+      <span class="muted">域</span>
+      <span class="seg"><span class="on">µs · DAQ</span><span>ns · DG1</span><span>ns · PS</span></span>
+      <span class="vsep"></span>
+      <span class="muted">视图</span>
+      <span class="seg"><span class="on">表格</span><span>信号</span><span>步骤</span><span>编译预览</span></span>
+      <span class="vsep"></span>
+      <span class="muted">显示</span>
+      <span class="seg"><span>全部轨道</span><span class="on">有变化的</span><span>仅未命名</span></span>
+      <span class="grow"></span>
+      <span class="muted">39 步 · 419.6 ms · DO 419,628 样本 · AO 209,814 样本</span>
+      <button class="ghost">布局 ▾</button>
+    </div>
+    <div class="progs">
+      <span class="muted">设备程序</span>
+      <span class="prog"><i class="dot" style="background:var(--confirmed)"></i><b>DAQ</b> 已上传 r7 · 待触发</span>
+      <span class="prog"><i class="dot" style="background:var(--accepted)"></i><b>DG1</b> 已生成未上传</span>
+      <span class="prog"><i class="dot" style="background:var(--accepted)"></i><b>PS</b> 已上传待触发</span>
+      <span class="grow"></span>
+      <span class="muted">1 格 = 1 µs（DO）· AO 更新 2 µs · 电压台阶 4.9 mV · DO/AO 独立晶振 · 漂移 ±17 µs</span>
+      <button>生成</button><button class="primary">下发到设备</button>
+    </div>
+
+    <div class="gridwrap">
+      <table class="seq">
+        <colgroup>
+          <col style="width:210px">
+          <col class="s1"><col class="s2"><col class="s3"><col class="s4"><col class="s5"><col class="s6"><col class="s7"><col class="s8">
+          <col class="s9"><col class="s10"><col class="s11"><col class="s12"><col class="s13"><col class="s14"><col class="s15"><col class="s16"><col style="width:150px">
+        </colgroup>
+        <thead>
+          <tr class="r-phase">
+            <th class="sticky"><span class="phase">阶段</span></th>
+            <th colspan="4"><span class="phase p1">装载与成像</span></th>
+            <th colspan="6"><span class="phase p2">冷却</span></th>
+            <th colspan="6"><span class="phase p3">泵浦与边带冷却</span></th>
+            <th class="sum"><span class="phase">全程汇总</span></th>
+          </tr>
+          <tr>
+            <th class="sticky"><span class="phase">步骤</span></th>
+            <th><span class="stepname">MOT load</span></th><th><span class="stepname">MOT off</span></th>
+            <th><span class="stepname">Init Image</span></th><th><span class="stepname">Assembler</span></th>
+            <th><span class="stepname" style="color:var(--conflict)">未命名</span></th><th><span class="stepname" style="color:var(--conflict)">未命名</span></th>
+            <th><span class="stepname">Comp-on</span></th><th><span class="stepname">MOT cool</span></th>
+            <th><span class="stepname">initialize_Bz</span></th><th><span class="stepname">rotate_Bz</span></th>
+            <th><span class="stepname">Pumping</span></th><th><span class="stepname">RSBC1</span></th>
+            <th><span class="stepname">Wait_Raman</span></th><th><span class="stepname">RSBC2</span></th>
+            <th><span class="stepname">Wait_Raman</span></th><th><span class="stepname">RSBC3</span></th>
+            <th class="sum">轨道 · 绑定 · 状态</th>
+          </tr>
+          <tr>
+            <th class="sticky"><span class="phase">时长</span></th>
+            <th class="dur">200 µs</th><th class="dur">30 ms</th><th class="dur">20 ms</th><th class="dur">60 ms</th>
+            <th class="dur">2.1 ms</th><th class="dur">2 ms</th><th class="dur">200 µs</th><th class="dur">10 ms</th>
+            <th class="dur" style="color:var(--conflict)">4 µs</th><th class="dur">200 µs</th>
+            <th class="dur">30 ms</th><th class="dur">10 ms</th><th class="dur">40 ms</th><th class="dur">8 ms</th>
+            <th class="dur" style="color:var(--conflict)">1 µs</th><th class="dur">100 µs</th>
+            <th class="sum"></th>
+          </tr>
+          <tr>
+            <th class="sticky"><span class="phase">起始 · ms</span></th>
+            <th class="start">0</th><th class="start">0.2</th><th class="start">30.2</th><th class="start">50.2</th>
+            <th class="start">110.2</th><th class="start">112.3</th><th class="start">114.3</th><th class="start">114.5</th>
+            <th class="start">124.5</th><th class="start">124.504</th>
+            <th class="start">124.704</th><th class="start">154.704</th><th class="start">164.704</th><th class="start">204.704</th>
+            <th class="start">212.704</th><th class="start">212.705</th>
+            <th class="sum"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="chgrow">
+            <td class="sticky">本步变化</td>
+            <td>3</td><td>2</td><td>4</td><td>1</td><td class="hot">2</td><td class="hot">2</td><td>2</td><td>5</td>
+            <td class="warn">1 · 0 样本</td><td>2</td><td>3</td><td>2</td><td>1</td><td>2</td><td class="warn">1 · 1 样本</td><td>2</td>
+            <td class="sum">共 39 处</td>
+          </tr>
+
+          <tr class="grouprow">
+            <td class="sticky"><div class="gname"><span class="caret">▼</span>冷却</div></td>
+            <td colspan="16"><div class="pinned">
+              <span class="field" style="width:176px;--s:var(--confirmed)"><span class="lb">MOT 线圈</span><span class="val">2.10<span class="g">✓</span></span><span class="unit">A</span></span>
+              <span class="field" style="width:176px;--s:var(--confirmed)"><span class="lb">蓝光 EOM</span><span class="val">1418.5<span class="g">✓</span></span><span class="unit">MHz</span></span>
+              <span class="faint">这里钉的是配置页里的参数；在此改动会同步到配置页，反之亦然</span>
+            </div></td>
+          </tr>
+          <tr>
+            <td class="sticky"><div class="rowhead"><i class="sw" style="background:var(--t1)"></i><span class="kind">DO</span><span class="nm">MOT 光</span><span class="bind">DAQ·D0</span></div></td>
+            <td class="cell on rise" style="--c:var(--t1);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t1);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t1);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t1);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t1);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t1);--s:var(--confirmed)"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="sum"><span class="st" style="color:var(--confirmed)">✓</span>7 步 · 150 ms</td>
+          </tr>
+          <tr>
+            <td class="sticky"><div class="rowhead"><i class="sw" style="background:var(--t2)"></i><span class="kind">DO</span><span class="nm">回泵光</span><span class="bind">DAQ·D1</span></div></td>
+            <td class="cell on rise" style="--c:var(--t2);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t2);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t2);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t2);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t2);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t2);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t2);--s:var(--confirmed)"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="sum"><span class="st" style="color:var(--confirmed)">✓</span>8 步 · 152 ms</td>
+          </tr>
+          <tr>
+            <td class="sticky"><div class="rowhead"><i class="sw" style="background:var(--t3)"></i><span class="kind">DO</span><span class="nm">泵浦光</span><span class="bind">DAQ·D2</span></div></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td>
+            <td class="cell on ai sel" style="--c:var(--t3);--s:var(--draft)"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="sum"><span class="st" style="color:var(--draft)">✎</span>1 步 · 30 ms</td>
+          </tr>
+          <tr>
+            <td class="sticky"><div class="rowhead"><i class="sw" style="background:var(--t4)"></i><span class="kind">AO</span><span class="nm">MOT 线圈</span><span class="bind">DAQ·A0</span></div></td>
+            <td class="cell analog"><span class="v">3.50</span></td>
+            <td class="cell analog"><span class="v">3.50</span></td>
+            <td class="cell analog"><span class="v">3.50</span></td>
+            <td class="cell analog"><span class="v">3.50</span></td>
+            <td class="cell analog"><span class="v">3.50</span></td>
+            <td class="cell analog"><span class="v">3.50</span></td>
+            <td class="cell analog chg"><span class="v">3.20</span><span class="m">跳</span></td>
+            <td class="cell analog"><span class="v">3.20</span></td>
+            <td class="cell analog chg"><span class="v">0.00</span><span class="m">斜</span></td>
+            <td class="cell analog"><span class="v">0.00</span></td>
+            <td class="cell analog"><span class="v">0.00</span></td><td class="cell analog"><span class="v">0.00</span></td>
+            <td class="cell analog"><span class="v">0.00</span></td><td class="cell analog"><span class="v">0.00</span></td>
+            <td class="cell analog"><span class="v">0.00</span></td><td class="cell analog"><span class="v">0.00</span></td>
+            <td class="sum"><span class="st" style="color:var(--confirmed)">✓</span>2 处跳变</td>
+          </tr>
+          <tr class="fold"><td class="sticky">其余 2 条轨道（梯度场、补偿场）· 4 步内有变化</td><td colspan="16">展开 ▾</td><td class="sum"></td></tr>
+          <tr class="grouprow">
+            <td class="sticky"><div class="gname"><span class="caret">▼</span>泵浦与边带冷却</div></td>
+            <td colspan="16"><div class="pinned">
+              <span class="field" style="width:176px;--s:var(--pending)"><span class="lb">拉曼 EOM</span><span class="val">6808.65<span class="g">…</span></span><span class="unit">MHz</span></span>
+              <span class="faint">钉在此组的参数在配置页的「激发」组里</span>
+            </div></td>
+          </tr>
+          <tr>
+            <td class="sticky"><div class="rowhead"><i class="sw" style="background:var(--t8)"></i><span class="kind">DO</span><span class="nm">拉曼 AOM 门</span><span class="bind">DAQ·D3</span></div></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell on rise" style="--c:var(--t8);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t8);--s:var(--confirmed)"></td>
+            <td class="cell off"></td><td class="cell on rise" style="--c:var(--t8);--s:var(--confirmed)"></td>
+            <td class="cell on" style="--c:var(--t8);--s:var(--confirmed)"></td>
+            <td class="sum"><span class="st" style="color:var(--confirmed)">✓</span>4 步 · 58 ms</td>
+          </tr>
+          <tr>
+            <td class="sticky"><div class="rowhead"><i class="sw" style="background:var(--t6)"></i><span class="kind">∿</span><span class="nm">拉曼光</span><span class="bind">AWG·CH1</span></div></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td>
+            <td class="cell clip" style="--s:var(--pending)"><div class="clipbox">
+              <svg width="50" height="14" viewBox="0 0 50 14"><path d="M1 13 C8 13 10 2 18 2 C26 2 28 13 35 13 L49 13" fill="none" stroke="#4a9eff" stroke-width="1.4"/></svg>
+              <span class="cn">边带冷却</span></div></td>
+            <td class="cell off"></td>
+            <td class="cell clip" style="--s:var(--pending)"><div class="clipbox">
+              <svg width="50" height="14" viewBox="0 0 50 14"><path d="M1 13 C8 13 10 2 18 2 C26 2 28 13 35 13 L49 13" fill="none" stroke="#4a9eff" stroke-width="1.4"/></svg>
+              <span class="cn">边带冷却</span></div></td>
+            <td class="cell off"></td>
+            <td class="cell clip" style="--s:var(--pending)"><div class="clipbox">
+              <svg width="50" height="14" viewBox="0 0 50 14"><path d="M1 13 C8 13 10 2 18 2 C26 2 28 13 35 13 L49 13" fill="none" stroke="#4a9eff" stroke-width="1.4"/></svg>
+              <span class="cn">边带冷却</span></div></td>
+            <td class="sum"><span class="st" style="color:var(--pending)">…</span>3 段 · 18 ms</td>
+          </tr>
+          <tr class="fold"><td class="sticky">其余 3 条轨道（RSBC 开关 ×3）· 无变化</td><td colspan="16">展开 ▾</td><td class="sum"></td></tr>
+
+          <tr class="grouprow">
+            <td class="sticky"><div class="gname"><span class="caret">▼</span>激发 <span class="faint" style="font-weight:400">· 第 17–23 步</span></div></td>
+            <td colspan="16"><div class="pinned"><span class="faint">表格横向滚动到这一段；分组标题钉住，不随滚动移走</span></div></td>
+          </tr>
+          <tr>
+            <td class="sticky"><div class="rowhead"><i class="sw" style="background:var(--t7)"></i><span class="kind">∿</span><span class="nm">微波</span><span class="bind">VSG·IQ</span></div></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="cell off"></td><td class="cell off"></td><td class="cell off"></td><td class="cell off"></td>
+            <td class="sum"><span class="st" style="color:var(--stale)">?</span>1 段 · 1 µs</td>
+          </tr>
+          <tr class="fold"><td class="sticky">其余 6 条轨道 · 12 处变化</td><td colspan="16">展开 ▾</td><td class="sum"></td></tr>
+          <tr class="fold"><td class="sticky">探测 · 5 条轨道</td><td colspan="16">展开 ▾</td><td class="sum"></td></tr>
+          <tr class="fold"><td class="sticky">触发分发 · 2 条轨道 · 属于 ns 域，此处只读</td><td colspan="16">展开 ▾</td><td class="sum"></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="legend">
+      <span><i class="st-confirmed"></i>读回一致</span><span><i class="st-draft"></i>草稿</span>
+      <span><i class="st-pending"></i>提交中</span><span><i class="st-stale"></i>过期</span><span><i class="st-ai"></i>AI 改动</span>
+      <span class="grow"></span>
+      <span><span class="kbd">Space</span> 翻转</span><span><span class="kbd">Enter</span> 编辑</span>
+      <span><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销</span>
+      <span><span class="kbd">Ctrl</span>+<span class="kbd">C/V</span> 复制粘贴矩形</span>
+      <span class="muted">这一屏只做时序；参数的值在配置页 · 39 步横向滚动时，行头与汇总列分别钉在左右两侧</span>
+    </div>
+  </section>
+</div>
+
+<footer class="runbar">
+  <span class="mono">run-7f3a</span><span class="muted">快照 r7 · 方案「里德堡激发」</span>
+  <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span>
+  <span class="muted">扫描点</span><span class="mono">7 / 105</span>
+  <span class="bar"><i style="width:6.7%"></i></span>
+  <span class="muted">已触发 28 次 · 预计剩余 41 分</span>
+  <span class="grow"></span>
+  <span class="muted">暂停 AI ≠ 暂停运行</span>
+  <button>边界暂停</button><button>停止后续</button><button class="danger">中止当前</button>
+</footer>
+
+</body>
+</html>

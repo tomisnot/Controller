@@ -8,9 +8,9 @@ def seed_registry():
     categories = ["射频源", "AWG", "VSG", "相机", "SLM", "直流源"]
     devices = []
 
-    def add(uid, name, category, driver, presenter, parameters):
+    def add(uid, name, category, driver, kind, parameters):
         devices.append(dict(id=uid, name=name, category=category, driver=driver,
-                            address=f"demo://{uid}", presenter=presenter,
+                            address=f"demo://{uid}", kind=kind,
                             parameters=parameters))
 
     def p(key, label, value, unit, lo, hi):
@@ -23,13 +23,13 @@ def seed_registry():
             [p("frequency", "频率", freq, "MHz", 0, 6000), p("power", "功率", power, "dBm", -120, 20)])
     add("trap", "Trap RF", "射频源", "ctrl/devices/adapters/rf.py", "simple",
         [p("frequency", "频率", 85, "MHz", 0, 6000), p("power", "功率", -8, "dBm", -120, 20)])
-    add("awg", "Raman AWG", "AWG", "ctrl/devices/adapters/awg.py", "wave",
+    add("awg", "Raman AWG", "AWG", "ctrl/devices/adapters/awg.py", "complex",
         [p("rate", "采样率", 250, "MSa/s", 1, 1000), p("amplitude", "幅度", .8, "Vpp", 0, 10)])
-    add("vsg", "Rydberg VSG", "VSG", "ctrl/devices/adapters/vsg.py", "iq",
+    add("vsg", "Rydberg VSG", "VSG", "ctrl/devices/adapters/vsg.py", "complex",
         [p("frequency", "载频", 6.834, "GHz", .001, 40), p("power", "功率", -20, "dBm", -120, 20)])
-    add("camera", "原子成像相机", "相机", "demo/camera.py（展示占位）", "camera",
+    add("camera", "原子成像相机", "相机", "demo/camera.py（展示占位）", "independent",
         [p("exposure", "曝光", 12, "ms", .01, 10000), p("gain", "增益", 1, "×", 1, 32)])
-    add("slm", "光阱 SLM", "SLM", "demo/slm.py（展示占位）", "slm",
+    add("slm", "光阱 SLM", "SLM", "demo/slm.py（展示占位）", "independent",
         [p("phase", "相位深度", 6.283, "rad", 0, 6.284), p("spots", "光阱数量", 25, "", 1, 100)])
     add("dc", "偏置电源", "直流源", "ctrl/device_manager/sim.py", "simple",
         [p("voltage", "电压", 1.2, "V", -10, 10), p("limit", "限流", 50, "mA", 0, 200)])
@@ -78,7 +78,7 @@ class DemoDeviceState(QtCore.QObject):
         return {uid for uid, state in self.connections.items() if state != "connected"}
 
     def is_independent(self, uid):
-        return self.registry.device(uid)["presenter"] in ("camera", "slm")
+        return self.registry.device(uid)["kind"] == "independent"
 
     def set_actions_locked(self, locked):
         """Host-injected operation lock, independent of menu enablement."""

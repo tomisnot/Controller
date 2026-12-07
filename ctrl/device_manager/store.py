@@ -28,7 +28,7 @@ class Store:
         try:
             self.db = sqlite3.connect(str(path), check_same_thread=False)
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise DeviceError("unsupported_store_version", f"设备数据库版本 {version} 暂不支持")
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=FULL")
@@ -36,7 +36,9 @@ class Store:
                 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, spec TEXT NOT NULL, state TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS operations(id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, receipt TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);
-                PRAGMA user_version=1;
+                CREATE TABLE IF NOT EXISTS registry_metadata(key TEXT PRIMARY KEY, payload TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS candidates(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+                PRAGMA user_version=2;
             """)
         except Exception:
             if self.db:
@@ -58,7 +60,16 @@ class Store:
             return [(r, f, json.loads(p)) for r, f, p in self.db.execute("SELECT id,fingerprint,receipt FROM operations")
                     if json.loads(p)["status"] == "pending"]
 
-    def commit(self, records, event, *, remove=(), operation=None):
+    def metadata(self, key):
+        with self._lock:
+            row = self.db.execute("SELECT payload FROM registry_metadata WHERE key=?", (key,)).fetchone()
+            return json.loads(row[0]) if row else None
+
+    def candidates(self):
+        with self._lock:
+            return [json.loads(payload) for (payload,) in self.db.execute("SELECT payload FROM candidates ORDER BY rowid")]
+
+    def commit(self, records, event, *, remove=(), operation=None, metadata=None, candidates=()):
         with self._lock, self.db:
             for spec, state in records:
                 self.db.execute("INSERT OR REPLACE INTO devices VALUES(?,?,?)", (spec["id"], encode(spec), encode(state)))
@@ -67,6 +78,11 @@ class Store:
             if operation:
                 self.db.execute("INSERT OR REPLACE INTO operations VALUES(?,?,?)",
                                 (operation[0], operation[1], encode(operation[2])))
+            for key, value in (metadata or {}).items():
+                self.db.execute("INSERT OR REPLACE INTO registry_metadata VALUES(?,?)", (key, encode(value)))
+            for candidate in candidates:
+                self.db.execute("INSERT OR REPLACE INTO candidates VALUES(?,?)",
+                                (candidate["id"], encode(candidate)))
             event = {"at": now(), **event}
             cursor = self.db.execute("INSERT INTO events(payload) VALUES(?)", (encode(event),))
             return cursor.lastrowid

@@ -107,14 +107,16 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(state.drafts["blue"], {"power": "-10"})
 
     def test_entry_bodies_and_enter_submission(self):
+        from ctrl.device_blocks import DeviceBlock
         from ctrl.device_panel.widgets import DeviceEntry
         window = make_panel(self.path)
         try:
             window.show()
             self.app.processEvents()
-            for uid in ("awg", "vsg", "camera", "slm"):
+            for uid in ("awg", "vsg"):
+                self.assertIsInstance(window.cards[uid].body, DeviceBlock)
+            for uid in ("camera", "slm"):
                 self.assertIsInstance(window.cards[uid].body, DeviceEntry)
-            self.assertTrue(window.cards["awg"].body.status_label.isHidden())
             self.assertFalse(window.cards["camera"].body.status_label.isHidden())
             self.assertFalse(window.cards["awg"].inputs)
             self.assertFalse(window.cards["camera"].inputs)

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>样张 · 行为树画布（浅色）</title>
+<link rel="stylesheet" href="bt.css">
+</head>
+<body>
+
+<header class="topbar">
+  <span class="env">虚拟后端</span><span class="vsep"></span>
+  <span class="muted">写权</span>
+  <span class="seg"><span class="on">人工</span><span>AI</span><span>共同</span><span>锁定</span></span>
+  <span class="vsep"></span>
+  <span class="chip"><i class="dot" style="background:var(--confirmed)"></i>在线 · 12:03:41</span>
+  <span class="vsep"></span>
+  <span>方案 <b>里德堡激发</b> <span class="mono muted">r12</span> · <span style="color:var(--draft)">3 处未提交</span></span>
+  <span class="chip" style="border-color:var(--ai);color:var(--ai)">AI · 2 分钟前改了 3 处</span>
+  <span class="grow"></span>
+  <span class="runchip"><span class="mono muted">run-7f3a</span>
+    <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span></span>
+  <button class="primary">提交实验</button><button>接管</button><button class="danger">中止</button>
+</header>
+
+<div class="main">
+  <nav class="nav">
+    <a class="on">画布</a><a>时序<br>表格</a><a>边沿<br>表</a><a>批量<br>编排</a>
+    <a>设备<br>管理</a><a>记录<br>比较</a>
+    <span class="sp"></span><a>诊断</a><a>设置</a>
+  </nav>
+
+  <!-- 左：素材库 -->
+  <aside class="left">
+    <div class="ptitle"><b>素材</b><span class="grow"></span><span>拖到画布</span></div>
+    <div class="search">搜索设备 / 任务 / 片段</div>
+    <div class="scroll">
+      <div class="sec">软件配置型 <span class="n">20 台</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>蓝光 EOM<span class="n">2</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>红光 EOM<span class="n">2</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>拉曼 EOM<span class="n">3</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>微波源 1 / 2 / 载波<span class="n">5</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>射频源 ×11<span class="n">22</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>三轴电极 ×8<span class="n">11</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>冻结脉冲<span class="n">2</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>寻址 XY<span class="n">2</span></div>
+
+      <div class="sec">波形型 <span class="n">11 通道</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>蓝光 AWG<span class="tag">任务</span><span class="n">7</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>红光 AWG<span class="tag">任务</span><span class="n">13</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>PD 微波 AWG<span class="tag">任务</span><span class="n">15</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>SP 微波 AWG<span class="tag">任务</span><span class="n">15</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>寻址 AWG<span class="tag">任务</span><span class="n">17</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>VSG<span class="tag">任务</span><span class="n">43</span></div>
+
+      <div class="sec">硬件触发型 <span class="n">3 台</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>DAQ<span class="tag">格</span><span class="n">1248</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>DG535 ×2<span class="tag">沿</span><span class="n">16</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>PulseStreamer<span class="tag">沿</span><span class="n">24</span></div>
+
+      <div class="sec">同步链型 <span class="n">2 台</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>同步 Arduino<span class="n">0</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>Detector 触发盒<span class="n">0</span></div>
+
+      <div class="sec">独立设备 <span class="n">3 台</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>原子相机<span class="tag">A</span><span class="n">?</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>光强相机<span class="tag">C</span><span class="n">?</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>SLM<span class="tag">C</span><span class="n">?</span></div>
+
+      <div class="sec">标注 <span class="n">只画不改</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>便签</div>
+      <div class="inv"><span class="grip">⋮⋮</span>分区框</div>
+      <div class="inv"><span class="grip">⋮⋮</span>公式卡</div>
+    </div>
+  </aside>
+
+  <!-- 中：画布 -->
+  <section class="center">
+    <div class="tools">
+      <span class="tabs"><span class="on">编辑中草稿 r12</span><span>运行中快照 r7 · 只读</span><span>对比 r12 ↔ r7</span></span>
+      <span class="vsep"></span>
+      <span class="muted">工具</span>
+      <span class="seg"><span class="on">选择</span><span>连线</span><span>框选</span><span>抓手</span></span>
+      <span class="vsep"></span>
+      <button class="ghost">按光路整理</button>
+      <button class="ghost">按触发链整理</button>
+      <button class="ghost">折叠成摘要</button>
+      <span class="grow"></span>
+      <span class="muted">缩放 80% · 网格吸附 · 布局随方案保存</span>
+      <button class="ghost">布局 ▾</button>
+    </div>
+    <div class="legendbar">
+      <span><svg width="26" height="8"><path d="M0 4 H26" class="w-ref" style="stroke:var(--t6);stroke-width:1.5"/></svg>参考关系（边沿表里的 ref）</span>
+      <span><svg width="26" height="8"><path d="M0 4 H26" class="w-trig" style="stroke:var(--t2);stroke-width:1.6;stroke-dasharray:6 4"/></svg>触发链（硬件边沿）</span>
+      <span><svg width="26" height="8"><path d="M0 4 H26" class="w-cfg" style="stroke:var(--faint);stroke-width:1.2;stroke-dasharray:2 3"/></svg>配置写入（每扫描点）</span>
+      <span><svg width="26" height="8"><path d="M0 4 H26" class="w-neg" style="stroke:var(--t9);stroke-width:1.6"/></svg>负延时（下游早于上游）</span>
+      <span class="grow"></span>
+      <span>节点大小 = 参数复杂度 · <b>1248</b> 格网格收成一个块</span>
+    </div>
+
+    <div class="canvas">
+      <div class="layer" style="width:1520px;height:700px">
+
+        <!-- 分区：软件配置型 -->
+        <div class="zone" style="left:12px;top:10px;width:640px;height:210px">
+          <div class="zh"><b>软件配置型</b>· 每扫描点 burst 前下发一次稳态值 · 播放中不变</div>
+        </div>
+        <div class="node tiny" style="left:26px;top:44px;width:172px">
+          <div class="nh"><i class="ic" style="background:var(--t1)">E</i>蓝光 EOM</div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">频率</span><span class="v">1418.5<span class="u">MHz</span><span class="g">✓</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">功率</span><span class="v">-12.0<span class="u">dBm</span><span class="g">✓</span></span></div>
+          </div>
+        </div>
+        <div class="node tiny" style="left:208px;top:44px;width:172px">
+          <div class="nh"><i class="ic" style="background:var(--t2)">E</i>红光 EOM</div>
+          <div class="nb">
+            <div class="row s-draft"><i class="st"></i><span class="k">频率</span><span class="v">335.0<span class="u">MHz</span><span class="g">✎</span></span></div>
+            <div class="row s-stale"><i class="st"></i><span class="k">功率</span><span class="v">-9.0<span class="u">dBm</span><span class="g">?</span></span></div>
+          </div>
+        </div>
+        <div class="node mini sel" style="left:390px;top:40px;width:248px">
+          <div class="nh"><i class="ic" style="background:var(--t3)">E</i>拉曼 EOM<span class="meta">端口 2000</span></div>
+          <div class="nb">
+            <div class="row s-pending"><i class="st"></i><span class="k">频率</span><span class="v">6808.65<span class="u">MHz</span><span class="g">…</span></span></div>
+            <div class="row s-failed"><i class="st"></i><span class="k">功率</span><span class="v">-15.0<span class="u">dBm</span><span class="g">×</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">调制</span><span class="v">开<span class="u"></span><span class="g">!</span></span></div>
+          </div>
+          <div class="foot2">写入 -15.0 · 读回 -11.0 dBm</div>
+        </div>
+        <div class="node tiny" style="left:26px;top:126px;width:172px">
+          <div class="nh"><i class="ic" style="background:var(--t4)">M</i>微波源 1</div>
+          <div class="nb">
+            <div class="row s-stale"><i class="st"></i><span class="k">频率</span><span class="v">7488.0<span class="u">MHz</span><span class="g">?</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">功率</span><span class="v">-10.0<span class="u">dBm</span><span class="g">✓</span></span></div>
+          </div>
+        </div>
+        <div class="node mini" style="left:208px;top:122px;width:248px">
+          <div class="nh"><i class="ic" style="background:var(--t5)">E</i>三轴电极<span class="meta">8 路</span></div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">Vx</span><span class="v">-40.0<span class="u">mV</span><span class="g">✓</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">Vy</span><span class="v">266.5<span class="u">mV</span><span class="g">✓</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">Vz</span><span class="v">11.0<span class="u">mV</span><span class="g">✓</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">V001 偏移</span><span class="v">0.0<span class="u">mV</span><span class="g">!</span></span></div>
+            <div class="row more">其余 7 路偏移 ▾</div>
+          </div>
+        </div>
+        <div class="node ghost" style="left:466px;top:122px;width:172px">
+          <div class="nh">＋ 拖入设备</div>
+          <div class="nb"><div class="row">未加入的设备不下发</div></div>
+        </div>
+
+        <!-- 分区：波形型 -->
+        <div class="zone" style="left:12px;top:232px;width:640px;height:330px">
+          <div class="zh"><b>波形型</b>· 每扫描点生成 + 装载 · 改参数使产物失效</div>
+        </div>
+        <div class="node" style="left:26px;top:266px;width:300px">
+          <div class="nh"><i class="ic" style="background:var(--t6)">∿</i>蓝光 AWG<span class="meta">任务 高斯 v2</span></div>
+          <div class="thumb"><svg width="270" height="32" viewBox="0 0 270 32"><path d="M2 30 C40 30 52 4 90 4 C128 4 140 30 178 30 L268 30" fill="none" stroke="#1f6fd0" stroke-width="1.6"/></svg></div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">稳态频率</span><span class="v">110.0<span class="u">MHz</span><span class="g">✓</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">幅度</span><span class="v">1.10<span class="u">V</span><span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">σ</span><span class="v">0.28<span class="u">µs</span><span class="g">·</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">中心</span><span class="v">1.04<span class="u">µs</span><span class="g">·</span></span></div>
+            <div class="row more">其余 3 个 ▾</div>
+          </div>
+        </div>
+        <div class="node" style="left:338px;top:266px;width:300px">
+          <div class="nh"><i class="ic" style="background:var(--t9)">∿</i>红光 AWG<span class="meta">任务 高斯+去激发 v10</span></div>
+          <div class="thumb"><svg width="270" height="32" viewBox="0 0 270 32"><path d="M2 30 C26 30 36 4 64 4 C90 4 100 22 124 22 C144 22 150 8 170 8 C190 8 196 30 268 30" fill="none" stroke="#b8478f" stroke-width="1.6"/></svg></div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">稳态频率</span><span class="v">105.0<span class="u">MHz</span><span class="g">✓</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">幅度</span><span class="v">0.42<span class="u">V</span><span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">去激发比</span><span class="v">1.0<span class="u"></span><span class="g">·</span></span></div>
+            <div class="row more">其余 10 个 ▾</div>
+          </div>
+        </div>
+        <div class="node" style="left:26px;top:444px;width:300px">
+          <div class="nh"><i class="ic" style="background:var(--t7)">∿</i>PD 微波 AWG<span class="meta">任务 四脉冲 v2</span></div>
+          <div class="nb">
+            <div class="row s-stale"><i class="st"></i><span class="k">幅度</span><span class="v">1.50<span class="u">V</span><span class="g">?</span></span></div>
+            <div class="row s-stale"><i class="st"></i><span class="k">f0</span><span class="v">80.0<span class="u">MHz</span><span class="g">?</span></span></div>
+            <div class="row more">其余 13 个 ▾</div>
+          </div>
+        </div>
+        <div class="node" style="left:338px;top:444px;width:300px">
+          <div class="nh"><i class="ic" style="background:var(--t8)">∿</i>VSG<span class="meta">任务 六高斯+失谐 v12</span></div>
+          <div class="thumb"><svg width="270" height="32" viewBox="0 0 270 32"><path d="M2 16 L10 16 C18 4 28 4 36 16 L48 16 C56 8 66 8 74 16 L92 16 C100 3 112 3 120 16 L268 16" fill="none" stroke="#8a55c9" stroke-width="1.5"/></svg></div>
+          <div class="nb">
+            <div class="row s-stale"><i class="st"></i><span class="k">载频</span><span class="v">16742.45<span class="u">MHz</span><span class="g">?</span></span></div>
+            <div class="row s-stale"><i class="st"></i><span class="k">功率</span><span class="v">-10.5<span class="u">dBm</span><span class="g">?</span></span></div>
+            <div class="row more">其余 41 个 ▾</div>
+          </div>
+          <div class="foot2">产物过期 · 触发前须重算</div>
+        </div>
+
+        <!-- 分区：硬件触发型 -->
+        <div class="zone" style="left:664px;top:10px;width:500px;height:552px">
+          <div class="zh"><b>硬件触发型</b>· 边沿触发播放 · 软件不介入播放瞬间</div>
+        </div>
+
+        <!-- DAQ 网格块 -->
+        <div class="node" style="left:678px;top:44px;width:452px">
+          <div class="nh"><i class="ic" style="background:var(--t10)">▦</i>DAQ · 步骤网格<span class="meta">µs 域 · 点开为全屏表格</span></div>
+          <div style="padding:6px 9px">
+            <svg width="452" height="74" viewBox="0 0 452 74">
+              <g font-size="9" fill="#8b97a5">
+                <text x="0" y="11">MOT 光</text><text x="0" y="24">回泵光</text><text x="0" y="37">泵浦光</text>
+                <text x="0" y="50">MOT 线圈</text><text x="0" y="63">推离光</text><text x="0" y="73">相机</text>
+              </g>
+              <g stroke="#dfe4ea" stroke-width="1">
+                <line x1="46" y1="2" x2="46" y2="74"/><line x1="110" y1="2" x2="110" y2="74"/>
+                <line x1="196" y1="2" x2="196" y2="74"/><line x1="268" y1="2" x2="268" y2="74"/>
+                <line x1="340" y1="2" x2="340" y2="74"/><line x1="410" y1="2" x2="410" y2="74"/>
+              </g>
+              <rect x="46" y="3" width="64" height="9" fill="#c0392b" opacity=".85"/>
+              <rect x="110" y="3" width="86" height="9" fill="#c0392b" opacity=".5"/>
+              <rect x="196" y="16" width="72" height="9" fill="#b5a017" opacity=".85"/>
+              <rect x="46" y="29" width="64" height="9" fill="#b5a017" opacity=".5"/>
+              <rect x="196" y="29" width="72" height="9" fill="#b5a017" opacity=".85"/>
+              <rect x="46" y="42" width="150" height="9" fill="#3f9b4a" opacity=".55"/>
+              <rect x="268" y="42" width="72" height="9" fill="#3f9b4a" opacity=".85"/>
+              <rect x="410" y="55" width="36" height="9" fill="#6b7785" opacity=".85"/>
+              <rect x="410" y="67" width="42" height="7" fill="#1c93b5" opacity=".85"/>
+            </svg>
+          </div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">步骤</span><span class="v">39<span class="u">步</span><span class="g">✓</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">窗口</span><span class="v">419.6<span class="u">ms</span><span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">DO / AO 样本</span><span class="v">419,628 / 209,814<span class="u"></span><span class="g">·</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">未命名步骤</span><span class="v">3<span class="u">个</span><span class="g">!</span></span></div>
+          </div>
+          <div class="foot2">1248 格在此块内 · 双击进入全屏表格</div>
+        </div>
+
+        <!-- DG 边沿块 -->
+        <div class="node" style="left:678px;top:296px;width:220px">
+          <div class="nh"><i class="ic" style="background:var(--t12)">⟋</i>DG535 ×2<span class="meta">ns 域</span></div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">边沿</span><span class="v">16<span class="u">个</span><span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">有参考</span><span class="v">14<span class="u">个</span><span class="g">·</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">负延时</span><span class="v">2<span class="u">个</span><span class="g">!</span></span></div>
+            <div class="row s-confirmed"><i class="st"></i><span class="k">T0 偏移</span><span class="v">2.1<span class="u">ns</span><span class="g">✓</span></span></div>
+          </div>
+          <div class="foot2">已生成未上传</div>
+        </div>
+
+        <!-- PulseStreamer 边沿块 -->
+        <div class="node" style="left:910px;top:296px;width:220px">
+          <div class="nh"><i class="ic" style="background:var(--t11)">⟋</i>PulseStreamer<span class="meta">ns 域</span></div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">边沿</span><span class="v">24<span class="u">个</span><span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">有参考</span><span class="v">16<span class="u">个</span><span class="g">·</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">触发偏移</span><span class="v">5.0<span class="u">ns</span><span class="g">!</span></span></div>
+          </div>
+          <div class="foot2">已上传待触发</div>
+        </div>
+
+        <!-- 边沿表内联预览：DG 的 8 行 -->
+        <div class="node" style="left:678px;top:412px;width:452px">
+          <div class="nh"><i class="ic" style="background:var(--t12)">≡</i>边沿表 · DG<span class="meta">画布连线的数值在这里</span></div>
+          <div style="padding:2px 0 4px">
+            <table style="width:100%;border-collapse:collapse;font-size:11px">
+              <thead><tr style="color:var(--faint);text-align:left">
+                <th style="padding:2px 9px;font-weight:400">输出</th><th style="padding:2px 4px;font-weight:400">偏移</th>
+                <th style="padding:2px 4px;font-weight:400">参考</th><th style="padding:2px 4px;font-weight:400;text-align:right">延时</th>
+                <th style="padding:2px 4px;font-weight:400">参考</th><th style="padding:2px 9px;font-weight:400;text-align:right">延时</th>
+              </tr></thead>
+              <tbody style="font-family:var(--mono)">
+                <tr><td style="padding:2px 9px;font-family:inherit">trig_VSG_IQ</td><td style="padding:2px 4px">0</td><td style="padding:2px 4px;color:var(--t6)">T0</td><td style="padding:2px 4px;text-align:right">0</td><td style="padding:2px 4px;color:var(--t6)">A</td><td style="padding:2px 9px;text-align:right">500</td></tr>
+                <tr style="background:var(--panel2)"><td style="padding:2px 9px;font-family:inherit">red_blue_AWG</td><td style="padding:2px 4px">390</td><td style="padding:2px 4px;color:var(--t6)">D</td><td style="padding:2px 4px;text-align:right;color:var(--t9)">-2100</td><td style="padding:2px 4px;color:var(--t6)">E</td><td style="padding:2px 9px;text-align:right">3000</td></tr>
+                <tr><td style="padding:2px 9px;font-family:inherit">trig_schlag_box</td><td style="padding:2px 4px">360</td><td style="padding:2px 4px;color:var(--t6)">T0</td><td style="padding:2px 4px;text-align:right">5000</td><td style="padding:2px 4px;color:var(--t6)">D</td><td style="padding:2px 9px;text-align:right">7000</td></tr>
+                <tr style="background:var(--panel2)"><td style="padding:2px 9px;font-family:inherit">Switch_rf_AOM_420</td><td style="padding:2px 4px">370</td><td style="padding:2px 4px;color:var(--t6)">C</td><td style="padding:2px 4px;text-align:right">1500</td><td style="padding:2px 4px;color:var(--t6)">F</td><td style="padding:2px 9px;text-align:right">6000</td></tr>
+                <tr><td style="padding:2px 9px;font-family:inherit">ADD_and_PD_MW_AWG</td><td style="padding:2px 4px">390</td><td style="padding:2px 4px;color:var(--t6)">D</td><td style="padding:2px 4px;text-align:right;color:var(--t9)">-300</td><td style="padding:2px 4px;color:var(--t6)">K</td><td style="padding:2px 9px;text-align:right">2000</td></tr>
+                <tr style="background:var(--panel2)"><td style="padding:2px 9px;font-family:inherit">SP_AWG_trigger</td><td style="padding:2px 4px">0</td><td style="padding:2px 4px;color:var(--t6)">D</td><td style="padding:2px 4px;text-align:right;color:var(--t9)">-500</td><td style="padding:2px 4px;color:var(--t6)">O</td><td style="padding:2px 9px;text-align:right">500</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="foot2">负延时 3 处 · 与画布连线同步 · 双击展开全表</div>
+        </div>
+
+        <!-- 分区：同步链 + 独立设备 -->
+        <div class="zone" style="left:1130px;top:10px;width:376px;height:552px">
+          <div class="zh"><b>同步链与独立设备</b>· 触发权在 Detector</div>
+        </div>
+        <div class="node tiny" style="left:1142px;top:44px;width:176px">
+          <div class="nh"><i class="ic" style="background:var(--t10)">S</i>同步 Arduino</div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">COM3</span><span class="v">在线<span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">每轮写</span><span class="v">'r'<span class="g">·</span></span></div>
+          </div>
+        </div>
+        <div class="node external" style="left:1142px;top:132px;width:356px">
+          <div class="nh"><i class="ic" style="background:var(--t2)">D</i>Detector 触发盒<span class="badge ext">外部</span><span class="meta">掌握最终触发权</span></div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">状态通道</span><span class="v">TCP 10013<span class="u"></span><span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">收到 'r' → 发 'e'</span><span class="v">自主<span class="g">·</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">暂停</span><span class="v">本地勾选<span class="g">!</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">运行期参数</span><span class="v">不同步<span class="g">!</span></span></div>
+          </div>
+          <div class="foot2">只读 · 不提供介入控件</div>
+        </div>
+        <div class="node external" style="left:1142px;top:296px;width:356px">
+          <div class="nh"><i class="ic" style="background:var(--t9)">C</i>Detector 原子相机<span class="badge ext">外部</span><span class="badge sim">A 档</span></div>
+          <div class="nb">
+            <div class="row s-confirmed"><i class="st"></i><span class="k">程序</span><span class="v">运行中<span class="g">✓</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">曝光</span><span class="v">20.0<span class="u">ms</span><span class="g">·</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">ROI</span><span class="v">?<span class="g">·</span></span></div>
+            <div class="row s-conflict"><i class="st"></i><span class="k">参数通道</span><span class="v">未接<span class="g">!</span></span></div>
+          </div>
+          <div class="foot2">曝光窗口须落在 burst 内 · 由 DAQ 相机触发线驱动</div>
+        </div>
+        <div class="node external" style="left:1142px;top:432px;width:172px">
+          <div class="nh"><i class="ic" style="background:var(--t5)">C</i>trapCamera<span class="badge un">C 档</span></div>
+          <div class="nb">
+            <div class="row s-stale"><i class="st"></i><span class="k">状态</span><span class="v">未知<span class="g">?</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">启动</span><span class="v">可用<span class="g">·</span></span></div>
+          </div>
+        </div>
+        <div class="node external" style="left:1326px;top:432px;width:172px">
+          <div class="nh"><i class="ic" style="background:var(--t8)">S</i>SLM<span class="badge un">C 档</span></div>
+          <div class="nb">
+            <div class="row s-stale"><i class="st"></i><span class="k">状态</span><span class="v">未知<span class="g">?</span></span></div>
+            <div class="row s-none"><i class="st"></i><span class="k">三条通路</span><span class="v">外部<span class="g">·</span></span></div>
+          </div>
+        </div>
+
+        <!-- 编译产物条 -->
+        <div class="node" style="left:12px;top:574px;width:1494px">
+          <div class="nh"><i class="ic" style="background:var(--accent)">⚙</i>编译产物<span class="meta">由连接关系 + 参数自动生成 · 只读 · 与画布和表格双向同步</span></div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0">
+            <div class="nb" style="border-right:1px solid var(--line)">
+              <div class="row s-confirmed"><i class="st"></i><span class="k">DAQ 缓冲</span><span class="v">419,628 样本<span class="g">✓</span></span></div>
+              <div class="row s-confirmed"><i class="st"></i><span class="k">DO / AO 跳变</span><span class="v">71 / 12<span class="g">✓</span></span></div>
+              <div class="row s-conflict"><i class="st"></i><span class="k">零样本步</span><span class="v">2<span class="u">个</span><span class="g">!</span></span></div>
+              <div class="row s-conflict"><i class="st"></i><span class="k">未命名步骤</span><span class="v">3<span class="u">个</span><span class="g">!</span></span></div>
+            </div>
+            <div class="nb" style="border-right:1px solid var(--line)">
+              <div class="row s-confirmed"><i class="st"></i><span class="k">DG 延时</span><span class="v">16 路<span class="g">✓</span></span></div>
+              <div class="row s-confirmed"><i class="st"></i><span class="k">PS 序列</span><span class="v">24 沿<span class="g">✓</span></span></div>
+              <div class="row s-conflict"><i class="st"></i><span class="k">负延时</span><span class="v">3<span class="u">处</span><span class="g">!</span></span></div>
+              <div class="row s-none"><i class="st"></i><span class="k">引用深度</span><span class="v">最深 3<span class="g">·</span></span></div>
+            </div>
+            <div class="nb" style="border-right:1px solid var(--line)">
+              <div class="row s-confirmed"><i class="st"></i><span class="k">AWG 波形</span><span class="v">5 段<span class="g">✓</span></span></div>
+              <div class="row s-pending"><i class="st"></i><span class="k">生成中</span><span class="v">1<span class="u">段</span><span class="g">…</span></span></div>
+              <div class="row s-stale"><i class="st"></i><span class="k">待重算</span><span class="v">2<span class="u">段</span><span class="g">?</span></span></div>
+              <div class="row s-none"><i class="st"></i><span class="k">装载耗时</span><span class="v">0.3<span class="u">s/段</span><span class="g">·</span></span></div>
+            </div>
+            <div class="nb">
+              <div class="row s-confirmed"><i class="st"></i><span class="k">触发树</span><span class="v">7 节点<span class="g">✓</span></span></div>
+              <div class="row s-conflict"><i class="st"></i><span class="k">未标定偏移</span><span class="v">2<span class="u">条</span><span class="g">!</span></span></div>
+              <div class="row s-none"><i class="st"></i><span class="k">写入耗时</span><span class="v">1.1<span class="u">s/点</span><span class="g">·</span></span></div>
+              <div class="row s-conflict"><i class="st"></i><span class="k">外部不同步</span><span class="v">2<span class="u">台</span><span class="g">!</span></span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 方案说明卡 -->
+        <div class="node" style="left:12px;top:716px;width:1494px">
+          <div class="nh"><i class="ic" style="background:var(--t10)">?</i>这套画布怎么读<span class="meta">样张说明 · 不属于界面</span></div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);font-size:11px;line-height:1.6">
+            <div style="padding:7px 10px;border-right:1px solid var(--line)">
+              <b style="color:var(--accent)">软件定</b><br>
+              节点从注册表来，参数从能力与任务声明来；节点大小按参数复杂度分四档；证据颜色、生成状态、诊断、编译产物；布局保存与撤销；自动整理算法。
+            </div>
+            <div style="padding:7px 10px;border-right:1px solid var(--line)">
+              <b style="color:var(--t2)">人定</b><br>
+              画布上放什么放哪、分区怎么划、节点露哪些参数、连线表示什么（参考 / 触发 / 配置写入）、便签与公式、一页还是多页。
+            </div>
+            <div style="padding:7px 10px;border-right:1px solid var(--line)">
+              <b style="color:var(--t6)">双向同步</b><br>
+              连线 = 边沿表的 <span class="mono">ref</span>。画布连一条线，边沿表多一行；边沿表改 <span class="mono">ref</span>，画布的线跟着变。延时数值标在线上，双击改。
+            </div>
+            <div style="padding:7px 10px">
+              <b style="color:var(--t9)">与行为树的差别</b><br>
+              允许负延时（下游早于上游）；1248 格网格收成一个块，点开是全屏表格；连线不取代数值，只表示关系。
+            </div>
+          </div>
+        </div>
+
+        <!-- 连线层 -->
+        <svg class="wires" width="1520" height="880" viewBox="0 0 1520 880">
+          <defs>
+            <marker id="aRef" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1f6fd0"/></marker>
+            <marker id="aTrig" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#c47f1a"/></marker>
+            <marker id="aNeg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b8478f"/></marker>
+            <marker id="aCfg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8b97a5"/></marker>
+          </defs>
+
+          <!-- 配置写入：软件配置型 → 网格（每扫描点） -->
+          <path class="w-cfg" d="M638 76 C658 76 658 96 676 96" marker-end="url(#aCfg)"/>
+          <path class="w-cfg" d="M638 176 C658 176 658 140 676 140" marker-end="url(#aCfg)"/>
+          <path class="w-cfg" d="M638 226 C658 226 658 190 676 190" marker-end="url(#aCfg)"/>
+          <text class="lbl sub" x="600" y="62">每点写入</text>
+
+          <!-- 触发链：Arduino → Detector 触发盒 -->
+          <path class="w-trig" d="M1318 70 C1330 70 1330 120 1320 130" marker-end="url(#aTrig)"/>
+          <text class="lbl" x="1334" y="104">TTL 10 ms</text>
+
+          <!-- 触发链：Detector 触发盒 → DAQ（最终触发权） -->
+          <path class="w-trig w-hi" d="M1142 190 C1128 190 1128 130 1132 130" marker-end="url(#aTrig)"/>
+          <text class="lbl" x="1088" y="172">'e' → PFI0</text>
+
+          <!-- 触发链：DAQ → 相机曝光 -->
+          <path class="w-trig" d="M1132 230 C1124 230 1124 330 1140 330" marker-end="url(#aTrig)"/>
+          <text class="lbl" x="1086" y="286">相机触发线</text>
+
+          <!-- 参考关系：DG → PS（trig_schlag_box 是 PS 的触发源） -->
+          <path class="w-ref" d="M898 356 L908 356" marker-end="url(#aRef)"/>
+          <text class="lbl" x="846" y="330">trig_schlag_box</text>
+
+          <!-- 负延时：DG 内部，red_blue_AWG 早于 trig_schlag_box -->
+          <path class="w-neg" d="M786 410 C786 398 786 398 786 388" marker-end="url(#aNeg)"/>
+          <text class="lbl neg" x="798" y="396">-2100 ns</text>
+
+          <!-- 触发链：DG → PS（硬件触发） -->
+          <path class="w-trig" d="M898 386 C920 386 920 400 920 410" marker-end="url(#aTrig)"/>
+          <text class="lbl sub" x="906" y="372">硬件触发</text>
+        </svg>
+
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i class="st-confirmed"></i>读回一致</span><span><i class="st-accepted"></i>已接受·未读回</span>
+      <span><i class="st-draft"></i>草稿</span><span><i class="st-pending"></i>提交中</span>
+      <span><i class="st-failed"></i>失败</span><span><i class="st-conflict"></i>冲突</span>
+      <span><i class="st-stale"></i>过期 / 未知</span>
+      <span class="grow"></span>
+      <span class="muted">画布管关系，表格管数值，参数在节点里；编译产物自动生成</span>
+    </div>
+  </section>
+
+  <!-- 右：检查器 -->
+  <aside class="right">
+    <div class="ptitle"><b>检查器</b></div>
+    <div class="inspector">
+      <h3>拉曼 EOM</h3>
+      <div class="sub">软件配置型 · 激发 · 每扫描点下发</div>
+
+      <div class="cap">参数</div>
+      <div class="field" style="--s:var(--pending)"><span class="lb">频率</span><span class="val">6808.65<span class="g">…</span></span><span class="unit">MHz</span></div>
+      <div class="field" style="--s:var(--failed)"><span class="lb">功率</span><span class="val">-15.0<span class="g">×</span></span><span class="unit">dBm</span></div>
+      <div class="field" style="--s:var(--conflict)"><span class="lb">调制</span><span class="val">开<span class="g">!</span></span><span class="unit"></span></div>
+
+      <div class="cap">证据</div>
+      <div class="kv"><b>期望</b><span>-15.0 dBm</span></div>
+      <div class="kv"><b>已发送</b><span>-15.0 @ 12:01</span></div>
+      <div class="kv"><b>设备确认</b><span>—</span></div>
+      <div class="kv"><b>读回</b><span>-11.0 @ 12:01 · 新鲜</span></div>
+
+      <div class="cap">节点</div>
+      <div class="kv"><b>显示</b><span>3 / 全部 3</span></div>
+      <div class="kv"><b>位置</b><span>x 350 · y 40</span></div>
+      <div class="kv"><b>出线</b><span>配置写入 → DAQ 网格</span></div>
+      <div class="kv"><b>被谁用</b><span>12 / 39 步</span></div>
+
+      <div class="cap">诊断</div>
+      <div class="diag" style="--s:var(--failed)"><div class="t">写入与读回不一致</div>目标 -15.0 dBm，设备读回 -11.0 dBm。可能是射频源衰减器未到位，或存在外部衰减。</div>
+      <div class="diag" style="--s:var(--conflict)"><div class="t">调制开关冲突</div>外部（AI，11:59）把调制改为「开」；你的草稿为「关」。输入已保留。</div>
+
+      <div class="cap">连线规则</div>
+      <div class="rule">
+        <b>参考关系</b>（实线）就是边沿表里的 <code>ref</code>。在画布上连一条线，边沿表多一行；在边沿表改 <code>ref</code>，画布的线跟着变。延时数值标在线上，双击改。<br>
+        <b>负延时</b>（洋红线）表示下游事件早于上游，例如 <code>red_blue_AWG</code> 比 <code>trig_schlag_box</code> 早 2100 ns。行为树里画不出来，这里允许。<br>
+        <b>触发链</b>（虚线）只读，标注硬件边沿与偏移；不提供介入控件。<br>
+        <b>配置写入</b>（点线）表示每扫描点下发一次，不代表时间关系。
+      </div>
+
+      <div class="acts">
+        <button class="primary">重试写入</button><button>回读</button><button>记为已知偏差</button><button>在时序表格中定位</button>
+      </div>
+      <div class="faint" style="margin-top:10px;font-size:11px;line-height:1.6">
+        共用页面：<a href="timing_full.html" style="color:var(--accent)">时序表格（全屏）</a> ·
+        <a href="batch.html" style="color:var(--accent)">批量实验编排</a>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<footer class="runbar">
+  <span class="mono">run-7f3a</span><span class="muted">快照 r7 · 方案「里德堡激发」</span>
+  <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span>
+  <span class="muted">扫描点</span><span class="mono">7 / 105</span>
+  <span class="bar"><i style="width:6.7%"></i></span>
+  <span class="muted">已触发 28 次 · 预计剩余 41 分</span>
+  <span class="grow"></span>
+  <span class="muted">暂停 AI ≠ 暂停运行</span>
+  <button>边界暂停</button><button>停止后续</button><button class="danger">中止当前</button>
+</footer>
+
+</body>
+</html>

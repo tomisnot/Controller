@@ -20,14 +20,14 @@ def validate(data):
     for d in devices:
         if not isinstance(d, dict):
             raise ValueError("设备记录必须是对象")
-        for key in ("id", "name", "driver", "address", "category", "presenter"):
+        for key in ("id", "name", "driver", "address", "category", "kind"):
             if not isinstance(d.get(key), str) or not d[key].strip():
                 raise ValueError(f"设备缺少 {key}")
         if d["id"] in ids or d["category"] not in cats:
             raise ValueError("设备 ID 重复或类别不存在")
         ids.add(d["id"])
-        if d["presenter"] not in ("simple", "wave", "iq", "camera", "slm"):
-            raise ValueError("示例不支持此展示器")
+        if d["kind"] not in ("simple", "complex", "independent", "timing"):
+            raise ValueError("设备类别只能是简单、复杂、独立或时序")
         bindings = d.get("waveform_tasks", {})
         if not isinstance(bindings, dict):
             raise ValueError("waveform_tasks 必须是按任务槽位索引的对象")
@@ -98,11 +98,37 @@ class RegistryDocument(QtCore.QObject):
         self.data, self.digest = deepcopy(candidate), hashlib.sha256(raw).digest()
         self.changed.emit()
 
-    def edit(self, uid, name, category, before=None, move=False):
+    def apply_spec(self, uid, spec):
+        """Write an edited registration back into the document."""
+        data = deepcopy(self.data)
+        device = next(d for d in data["devices"] if d["id"] == uid)
+        device["name"] = spec.get("label", device["name"]).strip()
+        device["category"] = spec.get("category", device["category"])
+        device["kind"] = spec.get("kind", device.get("kind", "simple"))
+        driver = spec.get("driver")
+        if isinstance(driver, dict) and driver.get("entry"):
+            device["driver"] = driver["entry"]
+        parameters = spec.get("parameters") or {}
+        device["parameters"] = [dict(item, key=key) for key, item in parameters.items()]
+        if "channels" in spec:
+            device["channels"] = spec["channels"]
+        if "settings" in spec:
+            device["settings"] = spec["settings"]
+        self.commit(data)
+
+    def edit(self, uid, name, category, before=None, move=False, fields=None):
         data = deepcopy(self.data)
         device = next(d for d in data["devices"] if d["id"] == uid)
         device["name"] = name.strip()
         device["category"] = category
+        for key, value in (fields or {}).items():
+            if key == "kind" and value:
+                device["kind"] = value
+            elif key == "block":
+                if value:
+                    device.setdefault("settings", {})["block"] = value
+                else:
+                    device.get("settings", {}).pop("block", None)
         if move and before != uid:
             data["devices"].remove(device)
             index = next((i for i, d in enumerate(data["devices"]) if d["id"] == before), len(data["devices"]))

@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 A · 时序树（步骤即目录）</title>
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="scheme.css">
+<style>
+  .main{grid-template-columns:52px 300px 1fr 300px}
+  .s1{width:62px}.s2{width:56px}.s3{width:56px}.s4{width:62px}.s5{width:56px}.s6{width:56px}.s7{width:58px}.s8{width:58px}.s9{width:58px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="env">虚拟后端</span><span class="vsep"></span>
+  <span class="muted">写权</span>
+  <span class="seg"><span class="on">人工</span><span>AI</span><span>共同</span><span>锁定</span></span>
+  <span class="vsep"></span>
+  <span class="chip"><i class="dot" style="background:var(--confirmed)"></i>在线 · 12:03:41</span>
+  <span class="vsep"></span>
+  <span>方案 <b>里德堡激发</b> <span class="mono muted">r12</span> · <span style="color:var(--draft)">3 处未提交</span></span>
+  <span class="chip" style="border-color:var(--ai);color:var(--ai)">AI · 2 分钟前改了 3 处</span>
+  <span class="grow"></span>
+  <span class="runchip"><span class="mono muted">run-7f3a</span>
+    <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span></span>
+  <button class="primary">提交实验</button><button>接管</button><button class="danger">中止</button>
+</header>
+
+<div class="main">
+  <nav class="nav">
+    <a class="on">配置</a><a href="timing_full.html">时序<br>表格</a><a href="batch.html">批量<br>编排</a>
+    <a>设备<br>管理</a><a>记录<br>比较</a>
+        <div class="schemecard">
+      <div class="sc-h">A · 时序树</div>
+      <div class="sc-b"><b>软件定</b>· 步骤骨架与阶段分组（导入时） · 每步「几处变化」的归集 · 参数到设备、到任务的绑定 · 全程 / 本步的归类 · 门控、模拟值、片段的呈现</div>
+      <div class="sc-b"><b>人定</b>· 步骤的划分与命名 · 阶段怎么分 · 哪些参数提升为全程 · 哪些参数钉在某一步 · 列数与折叠</div>
+    </div>    <span class="sp"></span><a>诊断</a><a>设置</a>
+  </nav>
+
+  <!-- 左：时序树。步骤是目录节点 -->
+  <aside class="left seqtree">
+    <div class="ptitle"><b>时序树</b><span class="grow"></span><span>39 步 · 6 阶段</span></div>
+    <div class="search">搜索步骤 / 参数 / 设备</div>
+    <div class="scroll">
+      <div class="step always sel"><span class="nm">全程参数</span><span class="du">—</span><span class="ch">118 个</span></div>
+      <div class="phase-h">装载与成像 <span class="n">7 步 · 222 ms</span></div>
+      <div class="step"><span class="nm">MOT load</span><span class="du">200 µs</span><span class="ch">3 变</span></div>
+      <div class="step"><span class="nm">MOT off</span><span class="du">30 ms</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">Init Image</span><span class="du">20 ms</span><span class="ch">4 变</span></div>
+      <div class="step"><span class="nm">Assembler</span><span class="du">60 ms</span><span class="ch">1 变</span></div>
+      <div class="more">… 展开其余 3 步</div>
+
+      <div class="phase-h">冷却 <span class="n">6 步 · 15 ms</span></div>
+      <div class="step unnamed"><span class="nm">未命名步骤 8</span><span class="du">2.1 ms</span><span class="ch warn">需命名</span></div>
+      <div class="step unnamed"><span class="nm">未命名步骤 9</span><span class="du">2 ms</span><span class="ch warn">需命名</span></div>
+      <div class="step"><span class="nm">Comp-on</span><span class="du">200 µs</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">MOT cool</span><span class="du">10 ms</span><span class="ch">5 变</span></div>
+      <div class="step"><span class="nm">initialize_Bz</span><span class="du">4 µs</span><span class="ch hot">1 变 · 0 样本</span></div>
+      <div class="more">… 展开其余 1 步</div>
+
+      <div class="phase-h">泵浦与边带冷却 <span class="n">6 步 · 129 ms</span></div>
+      <div class="step"><span class="nm">Pumping</span><span class="du">30 ms</span><span class="ch">3 变</span></div>
+      <div class="step"><span class="nm">RSBC1</span><span class="du">10 ms</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">Wait_Raman</span><span class="du">40 ms</span><span class="ch">1 变</span></div>
+      <div class="step"><span class="nm">RSBC2</span><span class="du">8 ms</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">Wait_Raman</span><span class="du">1 µs</span><span class="ch hot">1 变 · 1 样本</span></div>
+      <div class="step"><span class="nm">RSBC3</span><span class="du">100 µs</span><span class="ch">2 变</span></div>
+
+      <div class="phase-h">光泵与谱 <span class="n">6 步 · 25 ms</span></div>
+      <div class="step sel"><span class="nm">opt_pump</span><span class="du">101 µs</span><span class="ch">6 变</span></div>
+      <div class="step"><span class="nm">Mod_freq</span><span class="du">0 µs</span><span class="ch warn">零时长</span></div>
+      <div class="step"><span class="nm">Spectro</span><span class="du">0 µs</span><span class="ch warn">零时长</span></div>
+      <div class="step"><span class="nm">init_Bx</span><span class="du">100 µs</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">Rot_Bx</span><span class="du">1 µs</span><span class="ch hot">1 变 · 1 样本</span></div>
+      <div class="step"><span class="nm">CC</span><span class="du">5 ms</span><span class="ch">3 变</span></div>
+
+      <div class="phase-h">实验 <span class="n">6 步 · 27 ms</span></div>
+      <div class="step"><span class="nm">Trig_exp</span><span class="du">20 ms</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">Experiment</span><span class="du">18 µs</span><span class="ch">8 变</span></div>
+      <div class="step"><span class="nm">prep ovula</span><span class="du">1 µs</span><span class="ch">3 变</span></div>
+      <div class="step"><span class="nm">ovula</span><span class="du">1 ms</span><span class="ch">4 变</span></div>
+      <div class="step"><span class="nm">blue deexc</span><span class="du">1 µs</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">CCoff</span><span class="du">1 µs</span><span class="ch">2 变</span></div>
+
+      <div class="phase-h">推离与再捕获 <span class="n">8 步 · 27 ms</span></div>
+      <div class="step"><span class="nm">Push out</span><span class="du">25 ms</span><span class="ch">4 变</span></div>
+      <div class="step"><span class="nm">wait_trap</span><span class="du">2 ms</span><span class="ch">1 变</span></div>
+      <div class="step"><span class="nm">Ramp_up_trap</span><span class="du">2 ms</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">Recap</span><span class="du">200 µs</span><span class="ch">5 变</span></div>
+      <div class="step unnamed"><span class="nm">未命名步骤 36</span><span class="du">200 µs</span><span class="ch warn">需命名</span></div>
+      <div class="step unnamed"><span class="nm">未命名步骤 37</span><span class="du">200 µs</span><span class="ch warn">需命名</span></div>
+      <div class="step"><span class="nm">fly</span><span class="du">1 ms</span><span class="ch">2 变</span></div>
+      <div class="step"><span class="nm">Complete</span><span class="du">200 µs</span><span class="ch">3 变</span></div>
+    </div>
+    <div class="foot">
+      <button>＋ 步骤</button><button>＋ 阶段</button><button>从旧序列导入</button>
+    </div>
+  </aside>
+
+  <!-- 中：上 = 本步变化；下 = 全程参数（配置主体） -->
+  <section class="center">
+    <div class="tools">
+      <span class="tabs"><span class="on">编辑中草稿 r12</span><span>运行中快照 r7 · 只读</span><span>对比 r12 ↔ r7</span></span>
+      <span class="vsep"></span>
+      <span class="muted">范围</span>
+      <span class="seg"><span class="on">全程 + 本步</span><span>仅本步</span><span>仅变化</span><span>仅未提交</span></span>
+      <span class="vsep"></span>
+      <span class="muted">分组</span>
+      <span class="seg"><span class="on">物理子系统</span><span>设备</span><span>参数名</span></span>
+      <span class="grow"></span>
+      <span class="muted">118 个参数 · 3 未提交 · 1 冲突 · 2 过期</span>
+      <button class="ghost">布局 ▾</button>
+    </div>
+
+    <div class="gridwrap" style="flex:1">
+      <!-- 本步 -->
+      <div class="stephead">
+        <div class="sh-title">
+          <span class="chip">光泵与谱 · 第 5 步</span>
+          <b>opt_pump</b>
+          <span class="muted">时长 <span class="mono">101 µs</span> · 101 个样本 · 起点 <span class="mono">129.901 ms</span></span>
+          <span class="grow"></span>
+          <span class="chip" style="color:var(--draft);border-color:var(--draft)">本步 6 处变化</span>
+          <button class="ghost">在时序表格中定位</button>
+        </div>
+        <div class="gates">
+          <span>门控</span>
+          <span class="gc"><i style="background:var(--t3)"></i>Pompage ↑</span>
+          <span class="gc"><i style="background:var(--t8)"></i>CC_OptPump ↑</span>
+          <span class="gc"><i style="background:var(--t10)"></i>CC_5 ↑</span>
+          <span class="gc"><i style="background:var(--t1)"></i>MOT ↓</span>
+          <span class="gc off"><i style="background:var(--faint)"></i>MOT_Coils ↓</span>
+          <span class="muted">模拟</span>
+          <span class="gc">MOT_P 0.43 V <span class="faint">跳</span></span>
+          <span class="gc">Repump_amp 0.43 V <span class="faint">跳</span></span>
+          <span class="muted">片段</span>
+          <span class="gc">拉曼光 · 泵浦光强标定片段 12 µs</span>
+        </div>
+      </div>
+
+      <!-- 全程参数：配置主体 -->
+      <div class="phead">
+        <b>全程参数</b><span>不随步骤变化，或只在少数步骤里被用到</span>
+        <span class="grow"></span>
+        <span>列 <span class="mono">4</span></span>
+        <span class="seg"><span>2</span><span>3</span><span class="on">4</span><span>6</span></span>
+        <span class="muted">只显示</span>
+        <span class="seg"><span class="on">全部</span><span>已改</span><span>需关注</span></span>
+      </div>
+
+      <div class="pgrid">
+        <div class="pgroup">冷却 <span class="n">3 台 · 9 个</span>
+          <span class="st"><span style="color:var(--confirmed)">7 已确认</span><span style="color:var(--draft)">1 草稿</span><span style="color:var(--stale)">1 过期</span></span></div>
+        <div class="pcell ok" data-g="✓"><b>蓝光 EOM</b><i>频率</i><span>1418.5</span><em>MHz</em></div>
+        <div class="pcell ok" data-g="✓"><b>蓝光 EOM</b><i>功率</i><span>-12.0</span><em>dBm</em></div>
+        <div class="pcell dr" data-g="✎"><b>红光 EOM</b><i>频率</i><span>335.0</span><em>MHz</em></div>
+        <div class="pcell st" data-g="?"><b>红光 EOM</b><i>功率</i><span>-9.0</span><em>dBm</em></div>
+        <div class="pcell ok" data-g="✓"><b>回泵 AOM</b><i>频率</i><span>110.0</span><em>MHz</em></div>
+        <div class="pcell ok" data-g="✓"><b>回泵 AOM</b><i>幅度</i><span>420</span><em>mV</em></div>
+        <div class="pcell ok" data-g="✓"><b>MOT AOM</b><i>频率</i><span>85.0</span><em>MHz</em></div>
+        <div class="pcell ok" data-g="✓"><b>MOT AOM</b><i>幅度</i><span>310</span><em>mV</em></div>
+        <div class="pcell nt" data-g="·"><b>推离 AOM</b><i>频率</i><span>80.0</span><em>MHz</em></div>
+
+        <div class="pgroup">激发 <span class="n">4 台 · 51 个</span>
+          <span class="st"><span style="color:var(--confirmed)">44 已确认</span><span style="color:var(--pending)">2 提交中</span><span style="color:var(--failed)">1 失败</span><span style="color:var(--stale)">4 过期</span></span></div>
+        <div class="pcell name ok" data-g="✓"><b>蓝光 AWG</b><i>任务</i><span>高斯 v2</span><em></em></div>
+        <div class="pcell ok" data-g="✓"><b>蓝光 AWG</b><i>稳态频率</i><span>110.0</span><em>MHz</em></div>
+        <div class="pcell ok" data-g="✓"><b>蓝光 AWG</b><i>稳态幅度</i><span>1.10</span><em>Vpp</em></div>
+        <div class="pcell ok" data-g="✓"><b>蓝光 AWG</b><i>幅度</i><span>1.10</span><em>V</em></div>
+        <div class="pcell same" data-g="·"><b>蓝光 AWG</b><i>σ</i><span>0.28</span><em>µs</em></div>
+        <div class="pcell same" data-g="·"><b>蓝光 AWG</b><i>中心</i><span>1.04</span><em>µs</em></div>
+        <div class="pcell same" data-g="·"><b>蓝光 AWG</b><i>光移</i><span>0.0</span><em>MHz</em></div>
+        <div class="pcell same" data-g="·"><b>蓝光 AWG</b><i>总长</i><span>8.0</span><em>µs</em></div>
+        <div class="pcell name ok" data-g="✓"><b>红光 AWG</b><i>任务</i><span>高斯 + 去激发 v10</span><em></em></div>
+        <div class="pcell ok" data-g="✓"><b>红光 AWG</b><i>稳态频率</i><span>105.0</span><em>MHz</em></div>
+        <div class="pcell ok" data-g="✓"><b>红光 AWG</b><i>幅度</i><span>0.42</span><em>V</em></div>
+        <div class="pcell same" data-g="·"><b>红光 AWG</b><i>去激发比</i><span>1.0</span><em></em></div>
+        <div class="pcell same" data-g="·"><b>红光 AWG</b><i>去激发时长</i><span>30.0</span><em>µs</em></div>
+        <div class="pcell same" data-g="·"><b>红光 AWG</b><i>切割频率</i><span>120.0</span><em>MHz</em></div>
+        <div class="pcell name pe" data-g="…"><b>拉曼 EOM</b><i>频率</i><span>6808.65</span><em>MHz</em></div>
+        <div class="pcell fa" data-g="×"><b>拉曼 EOM</b><i>功率</i><span>-15.0</span><em>dBm</em></div>
+        <div class="pcell st" data-g="?"><b>微波源 1</b><i>频率</i><span>7488.0</span><em>MHz</em></div>
+        <div class="pcell ok" data-g="✓"><b>微波源 1</b><i>功率</i><span>-10.0</span><em>dBm</em></div>
+        <div class="pcell st" data-g="?"><b>微波源 2</b><i>频率</i><span>10227.0</span><em>MHz</em></div>
+        <div class="pcell ok" data-g="✓"><b>微波载波</b><i>频率</i><span>10376.0</span><em>MHz</em></div>
+        <div class="pcell name st" data-g="?"><b>PD 微波 AWG</b><i>任务</i><span>四脉冲 v2</span><em></em></div>
+        <div class="pcell st" data-g="?"><b>PD 微波 AWG</b><i>幅度</i><span>1.50</span><em>V</em></div>
+        <div class="pcell st" data-g="?"><b>PD 微波 AWG</b><i>f0</i><span>80.0</span><em>MHz</em></div>
+        <div class="pcell same" data-g="·"><b>PD 微波 AWG</b><i>脉冲 1 宽</i><span>0.5</span><em>µs</em></div>
+        <div class="pcell name ok" data-g="✓"><b>SP 微波 AWG</b><i>任务</i><span>四脉冲 v2</span><em></em></div>
+        <div class="pcell ok" data-g="✓"><b>SP 微波 AWG</b><i>幅度</i><span>1.50</span><em>V</em></div>
+        <div class="pcell same" data-g="·"><b>SP 微波 AWG</b><i>f0</i><span>80.0</span><em>MHz</em></div>
+        <div class="pcell name st" data-g="?"><b>VSG</b><i>任务</i><span>六高斯脉冲 + 失谐 v12</span><em></em></div>
+        <div class="pcell st" data-g="?"><b>VSG</b><i>载频</i><span>16742.45</span><em>MHz</em></div>
+        <div class="pcell st" data-g="?"><b>VSG</b><i>功率</i><span>-10.5</span><em>dBm</em></div>
+        <div class="pcell same" data-g="·"><b>VSG</b><i>脉冲 1 宽</i><span>26.0</span><em>ns</em></div>
+        <div class="pcell same" data-g="·"><b>VSG</b><i>脉冲 1 失谐</i><span>5.0</span><em>MHz</em></div>
+        <div class="pcell more" data-g="·"><b>VSG</b><i>其余 39 个参数</i><span class="more">展开 ▾</span><em></em></div>
+
+        <div class="pgroup">电极 <span class="n">8 路 · 11 个</span>
+          <span class="st"><span style="color:var(--confirmed)">11 已确认</span></span></div>
+        <div class="pcell ok" data-g="✓"><b>三轴</b><i>Vx</i><span>-40.0</span><em>mV</em></div>
+        <div class="pcell ok" data-g="✓"><b>三轴</b><i>Vy</i><span>266.5</span><em>mV</em></div>
+        <div class="pcell ok" data-g="✓"><b>三轴</b><i>Vz</i><span>11.0</span><em>mV</em></div>
+        <div class="pcell cf" data-g="!"><b>电极 V001</b><i>偏移</i><span>0.0</span><em>mV</em></div>
+        <div class="pcell more" data-g="·"><b>电极</b><i>其余 7 路偏移</i><span class="more">展开 ▾</span><em></em></div>
+
+        <div class="pgroup">探测 <span class="n">2 台 · 5 个</span>
+          <span class="st"><span style="color:var(--accepted)">3 已接受</span><span style="color:var(--faint)">2 外部</span></span></div>
+        <div class="pcell ac" data-g="✓"><b>相机</b><i>曝光</i><span>12.0</span><em>ms</em></div>
+        <div class="pcell ac" data-g="✓"><b>相机</b><i>增益</i><span>1.0</span><em>×</em></div>
+        <div class="pcell ac" data-g="✓"><b>寻址 AWG</b><i>任务</i><span>指数脉冲修正 v3</span><em></em></div>
+        <div class="pcell nt" data-g="·"><b>寻址 AWG</b><i>脉冲宽</i><span>400</span><em>ns</em></div>
+        <div class="pcell nt" data-g="·"><b>SLM</b><i>相位深度</i><span>6.283</span><em>rad</em></div>
+
+        <div class="pgroup">触发分发 <span class="n">2 台 · 3 个</span>
+          <span class="st"><span style="color:var(--confirmed)">2 已确认</span><span style="color:var(--conflict)">1 未标定</span></span></div>
+        <div class="pcell ok" data-g="✓"><b>DG1</b><i>T0 偏移</i><span>2.1</span><em>ns</em></div>
+        <div class="pcell cf" data-g="!"><b>PS</b><i>触发偏移</i><span>5.0</span><em>ns</em></div>
+        <div class="pcell ok" data-g="✓"><b>DG1</b><i>分辨率</i><span>1</span><em>ns</em></div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i class="st-confirmed"></i>读回一致</span><span><i class="st-accepted"></i>已接受·未读回</span>
+      <span><i class="st-draft"></i>草稿</span><span><i class="st-pending"></i>提交中</span>
+      <span><i class="st-failed"></i>失败</span><span><i class="st-conflict"></i>冲突</span>
+      <span><i class="st-stale"></i>过期</span><span><i class="st-ai"></i>AI 改动</span>
+      <span class="grow"></span>
+      <span class="muted">灰字 = 与任务默认值相同（旧存档里这类占全部波形参数）</span>
+    </div>
+  </section>
+
+  <!-- 右：检查器 + 方案说明 -->
+  <aside class="right">
+    <div class="ptitle"><b>检查器</b></div>
+    <div class="inspector">
+      <h3>红光 EOM · 频率</h3>
+      <div class="sub">冷却 · 拉曼回泵光路 · 每步前下发</div>
+      <div class="cap">参数</div>
+      <div class="field" style="--s:var(--draft)"><span class="lb">值</span><span class="val">335.0<span class="g">✎</span></span><span class="unit">MHz</span></div>
+      <div class="field" style="--s:var(--confirmed)"><span class="lb">量程</span><span class="val">1 … 6000<span class="g">✓</span></span><span class="unit">MHz</span></div>
+      <div class="cap">证据</div>
+      <div class="kv"><b>期望</b><span>335.0</span></div>
+      <div class="kv"><b>已发送</b><span>—</span></div>
+      <div class="kv"><b>设备确认</b><span>—</span></div>
+      <div class="kv"><b>读回</b><span>337.5 @ 11:58 · 过期</span></div>
+      <div class="kv"><b>来源</b><span>人工 · r12</span></div>
+      <div class="cap">被谁用</div>
+      <div class="kv"><b>用到此值的步骤</b><span>12 / 39</span></div>
+      <div class="kv"><b>依赖它</b><span>无</span></div>
+      <div class="kv"><b>扫描</b><span>未绑定</span></div>
+      <div class="cap">诊断</div>
+      <div class="diag" style="--s:var(--draft)"><div class="t">草稿未提交</div>与读回 337.5 MHz 不一致（过期）。回车提交，或先回读。</div>
+      <div class="acts">
+        <button class="primary">提交此值</button><button>回读</button><button>钉到本步</button><button>设为扫描量</button>
+      </div>
+      <div class="faint" style="margin-top:10px;font-size:11px;line-height:1.6">
+        另两套方案：<a href="scheme_b.html" style="color:var(--accent)">B 子系统台面</a> ·
+        <a href="scheme_c.html" style="color:var(--accent)">C 自由画布</a><br>
+        共用页面：<a href="timing_full.html" style="color:var(--accent)">时序表格（全屏）</a> ·
+        <a href="batch.html" style="color:var(--accent)">批量实验编排</a>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<footer class="runbar">
+  <span class="mono">run-7f3a</span><span class="muted">快照 r7 · 方案「里德堡激发」</span>
+  <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span>
+  <span class="muted">扫描点</span><span class="mono">7 / 105</span>
+  <span class="bar"><i style="width:6.7%"></i></span>
+  <span class="muted">已触发 28 次 · 预计剩余 41 分</span>
+  <span class="grow"></span>
+  <span class="muted">暂停 AI ≠ 暂停运行</span>
+  <button>边界暂停</button><button>停止后续</button><button class="danger">中止当前</button>
+</footer>
+
+</body>
+</html>

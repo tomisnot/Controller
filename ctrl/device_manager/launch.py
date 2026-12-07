@@ -1,4 +1,4 @@
-"""Start/reconnect the independent service and open its compact client window.
+"""Start or reconnect the independent device service.
 
     D:\\python310\\python.exe Controller\\ctrl\\device_manager\\launch.py
 """
@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--data", type=Path, default=root / "data" / "device_manager")
     parser.add_argument("--stop-service", action="store_true")
     parser.add_argument("--service-only", action="store_true")
+    parser.add_argument("--registry", type=Path, help="启动服务时指定可编辑的注册文件")
     args = parser.parse_args()
     endpoint = args.data / "endpoint.json"
     client = connection(endpoint)
@@ -44,8 +45,11 @@ def main():
         python = Path(sys.executable)
         if python.name.lower() == "pythonw.exe":
             python = python.with_name("python.exe")
+        command = [str(python), "-m", "ctrl.device_manager", "--data", str(args.data.resolve()), "--demo"]
+        if args.registry:
+            command += ["--registry", str(args.registry.resolve())]
         with (args.data / "service.log").open("a", encoding="utf-8") as log:
-            process = subprocess.Popen([str(python), "-m", "ctrl.device_manager", "--data", str(args.data.resolve()), "--demo"],
+            process = subprocess.Popen(command,
                                        cwd=root, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         deadline = time.monotonic() + 12
@@ -62,8 +66,8 @@ def main():
     if args.service_only:
         print(f"设备服务已就绪，连接文件：{endpoint}")
         return 0
-    from ctrl.device_manager.gui import main as gui_main
-    return gui_main(endpoint)
+    print(f"设备服务已就绪，连接文件：{endpoint}")
+    return 0
 
 
 if __name__ == "__main__":

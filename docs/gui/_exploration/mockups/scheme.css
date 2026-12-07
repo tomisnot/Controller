@@ -1,0 +1,170 @@
+/* scheme.css — 方案样张的补充组件。依赖 mock.css 的颜色令牌与顶栏/运行条/导航。 */
+.vsep{width:1px;height:20px;background:var(--line2);flex:none}
+.grow{flex:1}
+.num{font-family:var(--mono)}
+
+/* ── 方案 A：时序树（步骤即目录） ─────────────────────────────── */
+.seqtree .step{display:grid;grid-template-columns:1fr 58px 70px;align-items:center;gap:6px;padding:0 10px 0 18px;height:22px;font-size:12px}
+.seqtree .step:hover{background:var(--panel2)}
+.seqtree .step.sel{background:var(--accent-soft)}
+.seqtree .step .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seqtree .step .du{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:right}
+.seqtree .step .ch{font-size:10.5px;color:var(--faint);text-align:right;white-space:nowrap}
+.seqtree .step .ch.hot{color:var(--t2)}
+.seqtree .step .ch.warn{color:var(--conflict)}
+.seqtree .step.unnamed .nm{color:var(--conflict);font-style:italic}
+.seqtree .step.always{padding-left:10px;font-weight:600;background:var(--panel2);border-bottom:1px solid var(--line)}
+.seqtree .step.always .ch{color:var(--accent)}
+.seqtree .more{padding:1px 10px 3px 18px;font-size:11px;color:var(--faint)}
+.phase-h{display:flex;align-items:center;gap:6px;padding:4px 10px;margin-top:2px;background:var(--panel2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-weight:600;font-size:12px}
+.phase-h .n{color:var(--faint);font-weight:400;margin-left:auto}
+
+/* ── 参数格：所有方案共用的参数组件（逐参数证据） ─────────────── */
+.pgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.pgroup{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:4px 10px;background:var(--panel2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:11.5px;font-weight:600}
+.pgroup .n{color:var(--faint);font-weight:400}
+.pgroup .st{margin-left:auto;display:flex;gap:10px;font-weight:400;font-size:11px;color:var(--muted)}
+.pcell{position:relative;display:flex;align-items:center;gap:4px;height:22px;padding:0 5px 0 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);font-size:12px;min-width:0}
+.pcell::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--s,transparent)}
+.pcell::after{content:attr(data-g);flex:0 0 9px;font-size:10px;color:var(--s,var(--faint));text-align:center}
+.pcell b{font-weight:400;color:var(--fg);white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pcell i{font-style:normal;color:var(--muted);flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcell span{flex:0 0 70px;text-align:right;font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcell em{font-style:normal;flex:0 0 26px;color:var(--faint);font-size:11px}
+.pcell.ok{--s:var(--confirmed)} .pcell.dr{--s:var(--draft)} .pcell.pe{--s:var(--pending)} .pcell.ac{--s:var(--accepted)}
+.pcell.fa{--s:var(--failed)} .pcell.cf{--s:var(--conflict)} .pcell.st{--s:var(--stale)} .pcell.nt{--s:var(--faint)}
+.pcell.name span{flex:0 0 132px;font-size:11px;font-family:inherit}
+.pcell .more{color:var(--accent);font-family:inherit;font-size:11px}
+.pcell.delta{background:rgba(229,160,74,.10)}
+.pcell.delta s{color:var(--faint);text-decoration:line-through;font-size:11px;margin-right:5px}
+.pcell.same span{color:var(--faint)}
+.pcell.st span{background-image:repeating-linear-gradient(45deg,rgba(107,119,133,.22) 0 3px,transparent 3px 6px)}
+.pcell.cf span{outline:1px dashed var(--conflict);outline-offset:1px}
+.pcell.sel{background:var(--accent-soft)}
+.pcell.ai{outline:1px dashed var(--ai);outline-offset:-2px}
+
+/* ── 方案 A：本步变化 + 全程参数 ─────────────────────────────── */
+.stephead{border-bottom:1px solid var(--line)}
+.sh-title{display:flex;align-items:center;gap:10px;padding:6px 10px 4px;font-size:12px}
+.sh-title b{font-family:var(--mono)}
+.sh-title .grow{flex:1}
+.gates{display:flex;align-items:center;gap:6px;padding:4px 10px 6px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+.gates .gc{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:3px;padding:0 6px;height:18px;background:var(--panel2);color:var(--fg)}
+.gates .gc i{width:8px;height:8px;border-radius:2px}
+.gates .gc.off{color:var(--faint)}
+.phead{display:flex;align-items:center;gap:10px;padding:5px 10px;font-size:11.5px;color:var(--muted);background:var(--panel2);border-bottom:1px solid var(--line)}
+.phead b{color:var(--fg)}
+.phead .grow{flex:1}
+
+/* ── 方案 B：子系统工作台面 ─────────────────────────────────── */
+.subs{display:flex;align-items:center;gap:7px;padding:0 10px;height:30px;font-size:12px;border-bottom:1px solid var(--line)}
+.subs:hover{background:var(--panel2)}
+.subs.sel{background:var(--accent-soft)}
+.subs .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subs .ct{font-size:10.5px;color:var(--faint);white-space:nowrap}
+.subs .flag{font-size:10px;padding:0 4px;border-radius:3px;line-height:14px;white-space:nowrap}
+.subs .flag.dr{background:rgba(227,179,65,.16);color:var(--draft)}
+.subs .flag.fa{background:rgba(240,96,93,.16);color:var(--failed)}
+.subs .flag.pe{background:rgba(76,154,255,.16);color:var(--pending)}
+.subs .flag.cf{background:rgba(240,136,62,.16);color:var(--conflict)}
+.bench{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:10px}
+.devcard{position:relative;border:1px solid var(--line2);border-radius:6px;background:var(--panel);min-width:0}
+.devcard.flow::after{content:"▶";position:absolute;right:-11px;top:9px;color:var(--faint);font-size:9px}
+.devcard .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:12px;font-weight:600;background:var(--panel2);border-radius:6px 6px 0 0}
+.devcard .hd .meta{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--faint)}
+.devcard .body .pcell{border-right:0}
+.devcard .task{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:11px;color:var(--muted);border-top:1px solid var(--line)}
+.devcard .task b{color:var(--fg);font-weight:400}
+.devcard .thumb{height:44px;margin:4px 8px 6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);display:grid;place-items:center}
+.devcard.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.benchrow{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--faint);padding:2px 2px 0}
+.when{padding:8px 10px 10px;border-top:1px solid var(--line)}
+.when .cap{font-size:11px;color:var(--muted);margin-bottom:6px}
+.when .wl{display:flex;gap:4px}
+.when .ph{flex:1;border:1px solid var(--line);border-radius:4px;padding:4px 6px;background:var(--panel2);min-width:0}
+.when .ph .pn{font-size:10px;color:var(--faint);letter-spacing:.06em;margin-bottom:4px}
+.when .ph .steps{display:flex;gap:2px}
+.when .ph .steps i{flex:1;height:14px;border-radius:2px;background:var(--raise);border:1px solid var(--line2)}
+.when .ph .steps i.on{background:var(--accent);border-color:var(--accent)}
+.when .ph .steps i.part{background:rgba(43,179,160,.35);border-color:rgba(43,179,160,.6)}
+
+/* ── 方案 C：自由编排画布 ───────────────────────────────────── */
+.inv{display:flex;align-items:center;gap:6px;padding:0 10px 0 14px;height:22px;font-size:12px;color:var(--muted)}
+.inv:hover{background:var(--panel2);color:var(--fg)}
+.inv .grip{color:var(--faint);font-size:10px}
+.inv .n{margin-left:auto;font-size:10.5px;color:var(--faint)}
+.canvas{position:relative;flex:1;min-height:0;overflow:auto;background:
+  linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 24px,
+  linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/24px 100%,var(--bg)}
+.cgroup{position:absolute;border:1px solid var(--line2);border-radius:8px;background:rgba(26,34,44,.55)}
+.cgroup>.gh{display:flex;align-items:center;gap:8px;padding:5px 9px;border-bottom:1px solid var(--line);background:var(--panel2);border-radius:8px 8px 0 0;font-size:12px;font-weight:600}
+.cgroup>.gh .n{color:var(--faint);font-weight:400}
+.cgroup>.gh .pin{margin-left:auto;display:flex;gap:8px;align-items:center;font-weight:400}
+.cgroup.collapsed>.gh{border-bottom:0;border-radius:8px}
+.cgroup .gp{display:flex;align-items:center;gap:6px;padding:0 9px;height:24px}
+.cgroup .gp .pcell{flex:0 0 230px;border:0;height:22px}
+.ccard{position:absolute;border:1px solid var(--line2);border-radius:6px;background:var(--panel);overflow:hidden}
+.ccard .ch{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line);font-size:11.5px;font-weight:600;background:var(--panel2)}
+.ccard .ch .meta{margin-left:auto;font-weight:400;font-size:10px;color:var(--faint)}
+.ccard .ch .grip{color:var(--faint);font-size:10px;font-weight:400}
+.ccard .body .pcell{border-right:0;height:21px}
+.ccard .thumb{height:40px;margin:4px 6px;border:1px solid var(--line);border-radius:3px;background:var(--bg);display:grid;place-items:center}
+.ccard .note{padding:5px 8px;font-size:11px;color:var(--muted);line-height:1.5}
+.ccard.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.link text{paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.ccard.ghost{border:1px dashed var(--accent);background:rgba(43,179,160,.10)}
+.ccard.ghost .ch{background:transparent;border-bottom-color:rgba(43,179,160,.4)}
+.link{position:absolute;left:0;top:0;pointer-events:none}
+.decide{margin-top:6px}
+.decide .dcol{border:1px solid var(--line2);border-radius:5px;padding:6px 8px;background:var(--bg);font-size:11px;line-height:1.6;margin-bottom:6px}
+.decide .dcol h4{margin:0 0 3px;font-size:10.5px;letter-spacing:.06em;font-weight:600;color:var(--faint)}
+.decide .dcol.sw h4{color:var(--accent)} .decide .dcol.you h4{color:var(--t2)}
+.decide .dcol ul{margin:0;padding-left:14px}
+.decide .dcol li{overflow-wrap:anywhere}
+/* 方案说明卡：固定在左下角，浮在导航栏与左栏之上；不占检查器空间 */
+.schemecard{position:fixed;left:60px;bottom:52px;z-index:50;width:236px;border:1px solid var(--line2);border-radius:7px;background:var(--panel);box-shadow:0 6px 22px rgba(0,0,0,.5);padding:8px 10px;font-size:11px;line-height:1.55}
+.schemecard .sc-h{font-size:10.5px;letter-spacing:.08em;color:var(--accent);font-weight:600;margin-bottom:5px}
+.schemecard .sc-b{color:var(--muted);margin-top:4px}
+.schemecard .sc-b b{color:var(--fg);font-weight:600;margin-right:5px}
+
+/* ── 批量实验编排：扫描量 → 跟随者 → 就绪 ───────────────────── */
+.scanvar{border:1px solid var(--line2);border-radius:6px;background:var(--panel2);margin:0 10px 8px;padding:8px 10px}
+.scanvar.on{border-color:var(--accent)}
+.scanvar .hd{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.scanvar .hd b{font-size:12px}
+.scanvar .path{font-family:var(--mono);font-size:10.5px;color:var(--accent);word-break:break-all;margin-bottom:5px}
+.scanvar .row{display:flex;gap:5px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.scanvar .row span{border:1px solid var(--line2);border-radius:3px;padding:0 6px;background:var(--bg);height:18px;line-height:17px}
+.scanvar .vals{font-family:var(--mono);font-size:11px;color:var(--fg);margin-top:5px}
+table.ft{width:100%;border-collapse:collapse;font-size:11.5px}
+table.ft th{font-weight:400;color:var(--faint);text-align:left;padding:4px 8px;border-bottom:1px solid var(--line2);background:var(--panel);position:sticky;top:0;z-index:1}
+table.ft td{padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.ft td.mono{font-family:var(--mono)}
+table.ft .rel{font-family:var(--mono);font-size:11px;color:var(--t2)}
+table.ft .no{color:var(--faint)}
+table.ft tr.now td{background:rgba(76,154,255,.10)}
+table.ft tr.derived td:first-child{padding-left:22px;color:var(--muted)}
+.barrier{margin:8px 10px;padding:8px 10px;border:1px solid var(--line2);border-left:3px solid var(--accepted);border-radius:5px;background:var(--bg);font-size:11.5px;line-height:1.6}
+.barrier b{color:var(--fg)}
+.steps{display:flex;align-items:center;gap:4px;margin-top:5px}
+.steps i{font-style:normal;font-size:10.5px;padding:1px 7px;border-radius:3px;border:1px solid var(--line);color:var(--faint)}
+.steps i.done{color:var(--confirmed);border-color:#255c45}
+.steps i.now{color:var(--pending);border-color:#2a4d78;background:rgba(76,154,255,.12)}
+.steps i.wait{color:var(--conflict);border-color:#6b4526}
+.points{display:grid;grid-template-columns:repeat(9,24px);gap:3px}
+.points i{width:24px;height:24px;border-radius:3px;background:var(--raise);border:1px solid var(--line2);display:grid;place-items:center;font-style:normal;font-size:9.5px;color:var(--faint)}
+.points i.done{background:rgba(62,207,142,.22);border-color:#255c45;color:var(--confirmed)}
+.points i.now{background:rgba(76,154,255,.3);border-color:var(--pending);color:#fff;font-weight:700}
+.points i.fail{background:rgba(240,96,93,.25);border-color:#6d3332;color:var(--failed)}
+.points i.skip{background:repeating-linear-gradient(45deg,#2a333d 0 3px,#1c242d 3px 6px)}
+
+/* ── 时序表格（全屏）：右侧粘性汇总列、变化行、上升沿标记 ─────── */
+table.seq{width:max-content}
+table.seq td.sum,table.seq th.sum{position:sticky;right:0;z-index:3;background:var(--panel);border-left:1px solid var(--line2);width:150px;min-width:150px;max-width:150px;text-align:left;padding:0 8px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden}
+table.seq thead th.sum{z-index:5;background:var(--panel2)}
+table.seq tr.chgrow td{height:18px;font-size:10px;color:var(--faint);background:var(--bg)}
+table.seq tr.chgrow td.hot{color:var(--t2)}
+table.seq tr.chgrow td.warn{color:var(--conflict)}
+table.seq td.cell.rise{box-shadow:inset 2px 0 0 rgba(255,255,255,.6)}
+table.seq tr.fold td{height:20px;font-size:11px;color:var(--faint);background:var(--bg);text-align:left;padding-left:14px}
+table.seq td.sum .st{color:var(--s,var(--faint));margin-right:4px}

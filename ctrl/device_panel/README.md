@@ -37,7 +37,9 @@ page.deleteLater()
 
 所有视图快照与信号应在 Qt 主线程更新；端口命令必须及时返回。网络/驱动 I/O 在宿主适配层异步运行，完成后投递结果。注册表变化应先完成状态对象的设备增删协调，再通知视图重建。不要直接把同步 HTTP 客户端当 StatePort 使用。
 
-此接口是 **GUI 的数据与命令接口**，不是第二套设备驱动协议。真正的执行、占用、控制代次、状态证据、持久日志归 `ctrl/device_manager/`。目前尚未提供 DeviceClient → StatePort 的正式适配器，不能声称新页已连接设备服务。
+正式宿主使用 `service_ports.ServicePorts` 把 DeviceClient 的版本化快照和事件增量投影为两个端口。注册修改、参数提交和连接走设备服务，参数草稿留在 GUI，逐项读回证据决定确认色。界面重建时重新获取服务投影。
+
+本页作为设备配置控制台的一页嵌入（`ctrl/app/launch.py`），不再单独启动。连接服务后可在注册信息里改址，在候选窗口主动枚举、核对冲突和确认候选。台账、通道与接入流程见[设备服务说明](../device_manager/README.md)。
 
 ## 自定义设备内容
 
@@ -52,7 +54,7 @@ page = DevicePanel(registry_port, state_port, body_factory=body_factory)
 
 返回 QWidget 或 None。自定义 QWidget 可以实现幂等 `shutdown()` 来解除自己的信号/任务；注册更新导致卡片重建和面板关闭时都会调用。组件保留固定宽度、名称、状态灯、驱动路径和上一条指令；内容区由宿主提供。
 
-默认 AWG/VSG 与独立程序入口、连接灯由本包 `widgets.py` 提供，不依赖旧 GUI、bridge 或原始驱动。`DeviceEntry.openRequested(device_id)` 仅请求宿主打开页面/程序；`ConnectionIndicator` 只显示传入状态并发送连接操作意图，在菜单执行时复核状态和锁，后端仍负责最终权限与连接状态校验。注册文档目前接受 simple/wave/iq/camera/slm 五种展示声明；工厂可按稳定 ID 覆盖它们。更一般的能力声明/插件格式尚未定稿。
+默认 AWG/VSG 与独立程序入口、连接灯由本包 `widgets.py` 提供。`DeviceEntry.openRequested(device_id)` 请求宿主打开页面或程序。`ConnectionIndicator` 显示服务连接投影并发送操作请求，执行时由内核核对权限和状态。正式注册表允许声明呈现器，现有视图支持 simple、wave、iq、camera、slm、external 和 timing。工厂可按稳定 ID 提供卡片内容。
 
 ## 文件归属
 
@@ -60,22 +62,20 @@ page = DevicePanel(registry_port, state_port, body_factory=body_factory)
 |---|---|
 | `panel.py` | 正式可嵌入的 UI 组件与内部卡片控件 |
 | `contracts.py` | 宿主适配接口，纯 Python 类型约定 |
-| `registry.py` | 可复用 RegistryDocument：Qt 通知、完整校验、显式载入、摘要冲突检查、QSaveFile 原子写入 |
-| `demo_backend.py` | 示例注册数据与模拟状态，禁止作为真实驱动层复用 |
-| `demo.py` | 独立演示宿主；独立窗口、模拟更新按钮、波形窗口均在这里 |
+| `service_ports.py` | 正式设备服务的注册和状态端口 |
+| `registration_ui.py` | 改址、注册文件预览和候选处理对话框 |
+| `registry.py` | 演示文件的 Qt 通知、校验、主动载入和原子写入 |
+| `demo_backend.py` | 演示用的注册数据与模拟状态（夹具） |
+| `registration_editor.py` | 注册信息编辑器：按 key/值类型生成控件 |
 | `test_panel.py`、`test_embedding.py` | 交互、文件保存、连接状态及嵌入生命周期检查 |
 
-`RegistryDocument(path)` 默认只加载已有文件，不自动创建示例设备；显式给 `initial=...` 才允许创建新文件。它目前的参数模式仍是数值型演示声明；不要误当成包含完整驱动配置的生产注册协议。正式注册协议与设备内核的同步仍待完成。摘要检查不提供多进程事务锁。
+`RegistryDocument(path)` 的输入为独立演示文件，传入 `initial=...` 可创建演示数据。主应用通过 `ServicePorts` 使用[设备内核的正式注册协议](../device_manager/README.md#注册表与主前端)。
 
-## 演示与检查
+## 检查
 
 ```powershell
-D:/python310/python.exe Controller/ctrl/device_panel/preview.py
-D:/python310/python.exe Controller/ctrl/device_panel/preview.py --smoke
-D:/python310/python.exe -m unittest check.test_device_panel check.test_device_panel_embedding -v
+D:/python310/python.exe check/run.py device_panel
 ```
-
-`preview.py` 仅转发到 `demo.main()`；同目录的 `preview.cmd` 是便捷启动器。
 
 纯演示宿主也可以这样接入（必须由调用方先创建 QApplication）：
 

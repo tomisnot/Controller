@@ -6,6 +6,15 @@ from .backend import DriverRegistry
 from .model import Action, DeviceError, DeviceSpec, Observation, Parameter, clone, require
 
 
+def virtual_identity(name):
+    return {"kind": "reported", "issuer": "virtual", "value": name, "source": "virtual-inventory"}
+
+
+def enumerate_virtual():
+    return [{"endpoint": {"transport": "sim", "name": name}, "identity": virtual_identity(name)}
+            for name in ("dc", "spare-awg")]
+
+
 def demo_specs():
     output = Parameter("输出使能", "boolean")
     return [
@@ -77,6 +86,10 @@ class VirtualBackend:
         self._check("disconnect")
         self.connected = False
 
+    def identify_identity(self):
+        self._check("identify")
+        return virtual_identity(self.spec.endpoint.get("name", self.spec.address) or self.spec.id)
+
     def activity(self):
         self._check("activity")
         return "active" if self.values.get("output_enabled", False) else "idle"
@@ -118,7 +131,8 @@ class VirtualBackend:
 
 def virtual_drivers():
     registry = DriverRegistry()
-    registry.register("virtual", VirtualBackend)
+    registry.register("virtual", VirtualBackend, version="1")
+    registry.register_enumerator("sim", enumerate_virtual)
     return registry
 
 

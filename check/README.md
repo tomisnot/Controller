@@ -30,6 +30,9 @@ D:\python310\python.exe -m unittest check.test_isolation -v
 | `test_device_panel*.py` | 可嵌入设备页：面板交互、嵌入生命周期、状态灯与卡片 |
 | `test_waveform_*.py` | 波形编辑器：模型、引擎、任务、工作台、交互 |
 | `test_device_manager_*.py` | 设备内核：服务、GUI、内核协议、独立进程生命周期 |
+| `test_device_registry.py` | 结构化端点、绑定证据、事务、候选和时序通道契约 |
+| `test_device_panel_service.py` | 正式设备页和主画布的离屏集成、逐参数反馈、服务失联与恢复 |
+| `test_run_snapshot.py` | 运行快照判等、资产固定、静态校验、500 点派生、运行记录及 RPC |
 | `test_isolation.py` | 只把新组件 + `check/` 复制到临时目录后重跑，确认不反向依赖旧 GUI/bridge |
 
 ## 约定

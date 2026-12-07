@@ -15,6 +15,9 @@ QLabel#heading {font-size:15px; font-weight:600;}
 QLabel#muted {color:#748396; font-size:11px;}
 QFrame#card {background:white; border:1px solid #cbd5df; border-radius:4px;}
 QFrame#card[selected="true"] {border:2px solid #168575;}
+QPushButton#deviceBlockLink {border:none; background:transparent; color:#2f6fd0;
+    text-align:left; font-weight:600; padding:0;}
+QPushButton#deviceBlockLink:hover {color:#1c4f9c;}
 QLabel {background:transparent; border:0;}
 QLineEdit, QComboBox, QSpinBox {background:white; border:1px solid #cbd5df; border-radius:3px; padding:1px 4px; min-height:20px;}
 QLineEdit:focus {border-color:#168575;}
@@ -22,6 +25,7 @@ QLineEdit[state="draft"] {background:#fff3cf; border-color:#d8ad4c;}
 QLineEdit[state="pending"] {background:#e5f1ff; border-color:#7eb1dc;}
 QLineEdit[state="confirmed"] {background:#e7f5ee; border-color:#a2cdbb;}
 QLineEdit[state="error"] {background:#fff0ee; border-color:#da9292;}
+QLineEdit[state="offline"] {background:#f1f3f6; color:#65788c;}
 QPushButton, QToolButton {background:white; border:1px solid #cbd5df; border-radius:3px; padding:2px 7px; min-height:19px;}
 QPushButton:hover, QToolButton:hover {background:#e4f2ef; border-color:#56a797;}
 QPushButton:disabled {color:#9ba7b4; background:#f1f3f6;}
@@ -84,9 +88,11 @@ class ElideLabel(W.QLabel):
 
 
 class DragTitle(W.QLabel):
+    clicked = QtCore.pyqtSignal()
+
     def __init__(self, uid, title):
         super().__init__(title)
-        self.uid, self.origin = uid, None
+        self.uid, self.origin, self.dragged = uid, None, False
         self.setTextFormat(QtCore.Qt.PlainText)
         self.setStyleSheet("font-weight:600; color:#253d52;")
         self.setCursor(QtCore.Qt.OpenHandCursor)
@@ -95,6 +101,7 @@ class DragTitle(W.QLabel):
     def mousePressEvent(self, event):
         if event.button() == QtCore.Qt.LeftButton:
             self.origin = event.pos()
+            self.dragged = False
 
     def mouseMoveEvent(self, event):
         if self.origin is not None and event.buttons() & QtCore.Qt.LeftButton and (event.pos()-self.origin).manhattanLength() >= W.QApplication.startDragDistance():
@@ -103,9 +110,12 @@ class DragTitle(W.QLabel):
             drag = QtGui.QDrag(self)
             drag.setMimeData(mime)
             drag.exec_(QtCore.Qt.MoveAction)
+            self.dragged = True
             self.origin = None
 
     def mouseReleaseEvent(self, event):
+        if event.button() == QtCore.Qt.LeftButton and not self.dragged:
+            self.clicked.emit()
         self.origin = None
 
 
@@ -175,6 +185,7 @@ class DeviceCard(W.QFrame):
         header.setFixedHeight(36)
         head = layout(header, horizontal=True)
         title = DragTitle(self.uid, device["name"])
+        title.clicked.connect(lambda: window.select(self.uid))
         title.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Fixed)
         head.addWidget(title, 1)
         self.indicator = ConnectionIndicator()
@@ -195,7 +206,7 @@ class DeviceCard(W.QFrame):
                 raise TypeError("body_factory must return QWidget or None")
             self.body = custom
             content.addWidget(custom)
-        elif device["presenter"] == "simple":
+        elif device["kind"] == "simple":
             for spec in device["parameters"]:
                 key = spec["key"]
                 row = W.QWidget()
@@ -212,10 +223,16 @@ class DeviceCard(W.QFrame):
                 fields.addWidget(label(spec["unit"]))
                 content.addWidget(row)
                 self.inputs[key], self.rows[key] = edit, row
-        elif device["presenter"] in ("wave", "iq"):
-            self.body = DeviceEntry(self.uid)
-            self.body.openRequested.connect(window.special)
-            content.addWidget(self.body)
+        elif device["kind"] in ("complex", "timing"):
+            from ctrl.device_blocks import block_for
+            records = getattr(window.state, "records", None)
+            spec = (records or {}).get(self.uid, {}).get("spec", device)
+            block = block_for(spec, window.state, self.content)
+            block.changed.connect(
+                lambda dev, key, value: window.state.stage(dev, key, str(value)))
+            block.editRequested.connect(window.special)
+            self.body = block
+            content.addWidget(block)
         else:
             self.body = DeviceEntry(self.uid, external=True)
             self.body.set_status_text("未配置状态源")
@@ -228,6 +245,11 @@ class DeviceCard(W.QFrame):
         content.addWidget(driver)
         box.addWidget(self.content)
         self.refresh()
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        if event.button() == QtCore.Qt.LeftButton:
+            self.window.select(self.uid)
 
     def shutdown(self):
         if self._disposed:
@@ -249,26 +271,54 @@ class DeviceCard(W.QFrame):
         state, uid = self.window.state, self.uid
         kind, message = state.status(uid)
         independent = state.is_independent(uid)
-        connection = state.connections[uid]
+        service_online = getattr(state, "service_online", True)
+        connection = state.connections[uid] if service_online else "unknown"
         self.indicator.set_device_state(connection, state.connection_errors.get(uid, ""))
-        self.indicator.set_actions_locked(state.actions_locked or uid in state.pending)
-        self.indicator.setEnabled(not independent and connection != "connecting")
+        records = getattr(state, "records", None)
+        card = records[uid]["card"] if records is not None else None
+        locked = state.actions_locked or uid in state.pending or uid in state.connection_jobs
+        if card is not None:
+            action = "disconnect" if connection == "connected" else "connect"
+            locked = locked or not card["commands"].get(action, {}).get("available", False)
+        self.indicator.set_actions_locked(locked)
+        self.indicator.setEnabled(service_online and not independent and connection != "connecting")
         if independent:
-            self.indicator.setToolTip("未配置外部程序状态源；不提供本地设备重连")
+            if card is None:
+                self.indicator.setToolTip("未配置外部程序状态源；不提供本地设备重连")
+            else:
+                fact = card["state"]["external_status"]
+                text = {"unknown": "状态未知", "unconfigured": "未配置状态源", "running": "运行中",
+                        "stopped": "已停止", "failed": "状态读取失败"}[fact["state"]]
+                if fact.get("observed_at") and (fact.get("stale") or not service_online):
+                    text = "上次观测 · " + text
+                self.indicator.setToolTip(f"无命令通道\n{text}")
+                if isinstance(getattr(self, "body", None), DeviceEntry):
+                    self.body.set_status_text(text)
+        elif not service_online:
+            self.indicator.setToolTip("设备服务失联 · 当前连接状态未知")
         else:
             self.indicator.setToolTip(self.indicator.toolTip() + ("\n模拟连接 · 点击操作" if self.window.is_simulation else "\n点击操作"))
-        backgrounds = dict(draft="#fff3cf", pending="#e5f1ff", confirmed="#e7f5ee", error="#fff0ee")
+        backgrounds = dict(draft="#fff3cf", pending="#e5f1ff", confirmed="#e7f5ee", error="#fff0ee", offline="#f1f3f6")
+        display = getattr(state, "display_value", None)
+        field_status = getattr(state, "field_status", None)
+        writable = getattr(state, "field_writable", None)
         for key, edit in self.inputs.items():
-            value = state.drafts[uid].get(key, f"{state.values[uid][key]:g}")
+            current = display(uid, key) if display else f"{state.values[uid][key]:g}"
+            value = state.drafts[uid].get(key, current)
             if edit.text() != value:
                 edit.setText(value)
-            edit.setReadOnly(uid in state.pending or uid in state.connection_jobs or state.actions_locked)
-            field_kind = kind if key in state.drafts[uid] or kind == "confirmed" else "normal"
+            edit.setReadOnly(uid in state.pending or uid in state.connection_jobs or state.actions_locked
+                             or (writable is not None and not writable(uid, key)))
+            if field_status:
+                field_kind, field_message = field_status(uid, key)
+            else:
+                field_kind = kind if key in state.drafts[uid] or kind == "confirmed" else "normal"
+                field_message = message
             edit.setProperty("state", field_kind)
             edit.style().unpolish(edit)
             edit.style().polish(edit)
             self.rows[key].setStyleSheet("QWidget#parameterRow {background:" + backgrounds.get(field_kind, "transparent") + ";}")
-            edit.setToolTip(f"{message}\n当前{'旧' if uid in state.offline else ''}快照：{state.values[uid][key]:g}\n回车或失焦提交此参数")
+            edit.setToolTip(f"{field_message}\n当前{'旧' if uid in state.offline else ''}快照：{current}\n回车或失焦提交此参数")
         self.command.setText("上条  " + state.commands[uid])
 
 
@@ -309,6 +359,10 @@ class DevicePanel(W.QWidget):
         tools.addStretch()
         button("打开注册表", self.open_registry, tools)
         button("载入文件修改", self.reload, tools)
+        if hasattr(state, "records"):
+            button("发现候选", self.open_candidates, tools)
+            button("人工接管", lambda: state.command("set_mode", {"mode": "human"}), tools)
+            state.messageRaised.connect(self._notify)
         outer.addLayout(tools)
         split = W.QSplitter()
         side = W.QWidget()
@@ -443,6 +497,30 @@ class DevicePanel(W.QWidget):
         if self.report(lambda: self.state.connection_action(uid, action)):
             self._notify(self.state.commands[uid])
 
+    def select(self, uid):
+        """Pick a device from the main view, exactly like the left list does."""
+        if uid not in self.cards:
+            return
+        self.category = None
+        self.reflow()
+        self.inspect(uid)
+        self.scroll.ensureWidgetVisible(self.cards[uid])
+        self._mark_tree(uid)
+
+    def _mark_tree(self, uid):
+        self.tree.blockSignals(True)
+        try:
+            stack = [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
+            while stack:
+                item = stack.pop()
+                data = item.data(0, QtCore.Qt.UserRole) or ()
+                if tuple(data[:2]) == ("device", uid):
+                    self.tree.setCurrentItem(item)
+                    break
+                stack.extend(item.child(i) for i in range(item.childCount()))
+        finally:
+            self.tree.blockSignals(False)
+
     def navigate(self, item, column):
         kind, value = item.data(0, QtCore.Qt.UserRole)
         if kind in ("all", "category"):
@@ -474,7 +552,8 @@ class DevicePanel(W.QWidget):
         if uid not in self.cards:
             return
         if self.report(lambda: self.registry.edit(uid, self.registry.device(uid)["name"], category, before, move=True)):
-            self._notify("分类 / 顺序已保存到示例注册表；设备参数未改变")
+            if not hasattr(self.state, "records"):
+                self._notify("分类 / 顺序已保存到示例注册表")
 
     def inspect(self, uid):
         self.selected = uid
@@ -486,26 +565,32 @@ class DevicePanel(W.QWidget):
         panel = W.QWidget()
         box = layout(panel)
         box.addWidget(label(f"注册信息 · {d['id']}"))
-        form = W.QFormLayout()
-        form.setSpacing(5)
-        self.name_input = W.QLineEdit(d["name"])
-        self.category_input = W.QComboBox()
-        self.category_input.addItems(self.registry.data["categories"])
-        self.category_input.setCurrentText(d["category"])
-        form.addRow("名称", self.name_input)
-        form.addRow("类别", self.category_input)
-        box.addLayout(form)
-        box.addWidget(label("驱动文件", True))
-        driver = W.QPlainTextEdit(d["driver"])
-        driver.setReadOnly(True)
-        driver.setMaximumHeight(55)
-        box.addWidget(driver)
-        address = W.QLineEdit(d["address"])
-        address.setReadOnly(True)
-        box.addWidget(address)
-        button("保存注册信息", lambda: self.save_properties(uid), box, True)
-        note = label("名称与类别保存到文件。\n设备 ID 不随名称改变。", True)
-        box.addWidget(note)
+        from .registration_editor import RegistrationEditor, row_spec
+        spec = None
+        if hasattr(self.state, "records") and uid in self.state.records:
+            spec = self.state.records[uid].get("spec")
+        self.editor = RegistrationEditor(spec or row_spec(d), self.registry.data["categories"])
+        self.editor.saved.connect(self.save_spec)
+        self.editor.closed.connect(self.details.hide)
+        self.name_input = self.editor.label_edit
+        self.category_input = self.editor.category_edit
+        box.addWidget(self.editor)
+        if hasattr(self.state, "records"):
+            card = self.state.records[uid]["card"]
+            evidence = card["identity"]["evidence"]
+            identity = {"manual": "人工登记", "endpoint_only": "仅端点", "reported": "设备自报"}[evidence["kind"]]
+            value = evidence.get("asset_id") or evidence.get("value")
+            box.addWidget(label("身份 · " + identity + (f" · {value}" if value else ""), True))
+            actions = W.QHBoxLayout()
+            button("改址", lambda: self.edit_endpoint(uid), actions)
+            if card["commands"].get("read", {}).get("available"):
+                button("回读", lambda: self.state.command("read", {"device": uid}), actions)
+            if card["commands"].get("identify", {}).get("available"):
+                button("识别", lambda: self.state.command("identify", {"device": uid}), actions)
+            if card["commands"].get("read_status", {}).get("available"):
+                button("读取状态", lambda: self.state.command("read_status", {"device": uid}), actions)
+            box.addLayout(actions)
+        box.addWidget(label("设备 ID 不随名称改变。", True))
         box.addWidget(label("运行证据（模拟）" if self.is_simulation else "运行证据"))
         self.evidence = W.QPlainTextEdit()
         self.evidence.setReadOnly(True)
@@ -518,10 +603,25 @@ class DevicePanel(W.QWidget):
 
     def update_evidence(self, uid):
         text = [self.cards[uid].indicator.toolTip(), self.state.status(uid)[1], "", "当前快照："]
+        display = getattr(self.state, "display_value", None)
         for p in self.registry.device(uid)["parameters"]:
-            text.append(f"{p['label']} = {self.state.values[uid][p['key']]:g} {p['unit']}")
+            value = display(uid, p["key"]) if display else f"{self.state.values[uid][p['key']]:g}"
+            text.append(f"{p['label']} = {value} {p['unit']}")
+        if hasattr(self.state, "records"):
+            card = self.state.records[uid]["card"]
+            observed = card["state"]["observed_identity"]
+            if observed:
+                text.append(f"最近自报：{observed['evidence']['value']} · {observed['at']}"
+                            + (" · 已过期" if observed["stale"] else ""))
+            source = card["description"]["status_source"]
+            if self.state.is_independent(uid):
+                fact = card["state"]["external_status"]
+                text.append(f"状态源：{source} · {fact['state']}" if source else "状态源：未配置")
         text.extend(["", "编辑草稿：", str(self.state.drafts[uid]) if self.state.drafts[uid] else "无", "", "上一条指令：", self.state.commands[uid]])
         self.evidence.setPlainText("\n".join(text))
+
+    def save_spec(self, uid, spec):
+        self.report(lambda: self.registry.apply_spec(uid, spec))
 
     def save_properties(self, uid):
         name, category = self.name_input.text(), self.category_input.currentText()
@@ -535,14 +635,31 @@ class DevicePanel(W.QWidget):
             self.report(lambda: self.registry.commit(data))
 
     def open_registry(self):
-        if not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(self.registry.path.resolve()))):
-            self._notify("请用文本编辑器打开：" + str(self.registry.path.resolve()))
+        path = self.registry.path
+        if path is None:
+            self._notify("服务尚未提供可编辑注册表")
+        elif not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path.resolve()))):
+            self._notify("请用文本编辑器打开：" + str(path.resolve()))
 
     def reload(self):
         if self.state.pending or self.state.connection_jobs:
             W.QMessageBox.information(self, "等待提交结束", "当前有操作在途，请待其结束后再载入注册表。")
             return
-        self.report(self.registry.reload)
+        if hasattr(self.state, "records"):
+            from .registration_ui import preview_file
+            preview_file(self, self.state)
+        else:
+            self.report(self.registry.reload)
+
+    def edit_endpoint(self, uid):
+        from .registration_ui import edit_endpoint
+        edit_endpoint(self, self.state, uid)
+
+    def open_candidates(self):
+        from .registration_ui import CandidatesDialog
+        dialog = CandidatesDialog(self.state, self)
+        dialog.correctRequested.connect(self.inspect)
+        dialog.exec_()
 
     def special(self, uid):
         self.openDeviceRequested.emit(uid)
@@ -558,6 +675,8 @@ class DevicePanel(W.QWidget):
         self._closed = True
         self.registry.changed.disconnect(self.rebuild)
         self.state.changed.disconnect(self.refresh)
+        if hasattr(self.state, "records"):
+            self.state.messageRaised.disconnect(self._notify)
         self.scroll.viewport().removeEventFilter(self)
         for card in self.cards.values():
             card.shutdown()

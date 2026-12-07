@@ -98,6 +98,9 @@ class Action:
         return {k: p.validate(args[k], k) for k, p in self.parameters.items()}
 
 
+KINDS = ("simple", "complex", "independent", "timing")
+
+
 @dataclass(frozen=True)
 class DeviceSpec:
     id: str
@@ -110,15 +113,60 @@ class DeviceSpec:
     settings: dict = field(default_factory=dict)
     simulated: bool = True
     capability_version: str = "1"
+    endpoint: dict | None = None
+    identity: dict = field(default_factory=lambda: {"kind": "manual"})
+    resource_id: str = ""
+    category: str = "未分类"
+    # 设备类别（人填）：简单 / 复杂 / 独立 / 时序。它决定注册时要填哪些字段。
+    kind: str = "simple"
+    status_source: str | None = None
 
     def __post_init__(self):
+        from .addressing import driver_address, legacy_endpoint, normalize_endpoint, normalize_identity, text
+
         identifier(self.id)
-        identifier(self.driver)
         require(isinstance(self.label, str) and bool(self.label.strip()), "invalid_schema", "设备显示名称不能为空")
         require(isinstance(self.address, str), "invalid_schema", "连接地址需要字符串")
         require(type(self.simulated) is bool, "invalid_schema", "后端类型声明必须是布尔值")
+        require(all(isinstance(value, dict) for value in
+                    (self.parameters, self.actions, self.channels, self.settings)),
+                "invalid_schema", "参数、动作、通道与设置必须是对象")
+        require(isinstance(self.settings.get("initial", {}), dict), "invalid_schema", "参数初值需要按名称登记")
+        if self.settings.get("driver_path") is not None:
+            text(self.settings["driver_path"], "driver_path", maximum=1024)
+        if self.settings.get("block") is not None:
+            block = text(self.settings["block"], "settings.block", maximum=300)
+            require(" " not in block and block.count(":") <= 1, "invalid_schema",
+                    "块入口应为 module 或 module:callable")
+        text(self.capability_version, "capability_version")
         for name in (*self.parameters, *self.actions, *self.channels):
             identifier(name)
+        endpoint = (legacy_endpoint(self.address) if self.endpoint is None
+                    else normalize_endpoint(self.endpoint))
+        address = driver_address(endpoint)
+        require(not self.address or self.address.strip() == address,
+                "invalid_endpoint", "结构化端点与兼容地址不一致")
+        if endpoint["transport"] == "none":
+            require(not self.actions and not any(parameter.writable for parameter in self.parameters.values()),
+                    "invalid_schema", "无命令通道的设备不能声明可写参数或设备操作")
+        if self.driver or endpoint["transport"] != "none":
+            identifier(self.driver)
+        require(isinstance(self.resource_id, str), "invalid_schema", "物理资源 ID 必须为文本")
+        if self.resource_id:
+            identifier(self.resource_id)
+        if self.status_source is not None:
+            text(self.status_source, "status_source")
+        require(self.kind in KINDS, "invalid_schema", "设备类别只能是简单、复杂、独立或时序")
+        if self.kind == "independent":
+            require(endpoint["transport"] == "none", "invalid_schema",
+                    "独立设备没有命令通道，端点必须是 none")
+        if self.kind == "timing":
+            require(isinstance(self.settings.get("timing"), dict), "invalid_schema",
+                    "时序设备必须声明 settings.timing")
+        object.__setattr__(self, "category", text(self.category, "category"))
+        object.__setattr__(self, "identity", normalize_identity(self.identity))
+        object.__setattr__(self, "endpoint", endpoint)
+        object.__setattr__(self, "address", address)
 
     def to_dict(self):
         return clone(asdict(self))

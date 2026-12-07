@@ -256,6 +256,7 @@ m.execute('configure', {'device':'dc', 'values':{'ch1.voltage':3}, 'token':token
     def test_bad_driver_capability_claim_rejected_at_registration(self):
         spec = demo_specs()[2].to_dict()
         spec.update(id="invalid-awg", address="sim://invalid")
+        spec.pop("endpoint", None)
         spec["actions"]["upload"]["mutates"] = False
         result = self.m.execute("register", {"spec": spec})
         self.assertEqual(result["error"]["code"], "invalid_schema")

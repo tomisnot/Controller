@@ -9,7 +9,7 @@ from .model import DeviceError, require
 
 
 class DeviceService:
-    def __init__(self, manager, port=0, shutdown_callback=None):
+    def __init__(self, manager, port=0, shutdown_callback=None, *, run_snapshots=None):
         self.manager = manager
         self.tokens = {"human": secrets.token_urlsafe(32), "ai": secrets.token_urlsafe(32)}
         service = self
@@ -37,13 +37,19 @@ class DeviceService:
                     op, args = request.get("op"), request.get("args", {})
                     require(isinstance(args, dict) and "actor" not in args, "invalid_request", "调用者身份由服务端确定")
                     if op == "snapshot":
-                        value = service.manager.snapshot(**args)
+                        value = service.manager.snapshot(actor=actor, **args)
+                    elif op == "sync":
+                        value = service.manager.sync(actor=actor, **args)
                     elif op == "changes":
                         value = service.manager.changes(**args)
                     elif op == "operation":
                         value = service.manager.operation(actor=actor, **args)
                     elif op == "execute":
                         value = service.manager.execute(actor=actor, **args)
+                    elif op in {"registry", "registry_preview", "candidates", "transports"}:
+                        value = getattr(service.manager, op)(**args)
+                    elif run_snapshots is not None and isinstance(op, str) and op.startswith(("snapshot.", "experiment.")):
+                        value = run_snapshots.rpc(op, args, actor)
                     elif op == "shutdown":
                         require(actor == "human", "write_denied", "只有人工入口可以关闭设备服务")
                         require(shutdown_callback is not None, "unsupported", "当前服务由宿主管理生命周期")

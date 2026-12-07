@@ -40,7 +40,7 @@ class EmbeddingTests(unittest.TestCase):
         self.app.processEvents()
         requested = []
         panel.openDeviceRequested.connect(requested.append)
-        QtTest.QTest.mouseClick(panel.cards["awg"].body.open_button, QtCore.Qt.LeftButton)
+        panel.cards["awg"].body.editRequested.emit("awg")
         self.assertEqual(requested, ["awg"])
         panel.inspect("blue")
         self.assertTrue(panel.details.isVisible())

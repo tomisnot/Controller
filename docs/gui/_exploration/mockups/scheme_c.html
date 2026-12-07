@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 C · 自由画布</title>
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="scheme.css">
+<style>
+  .main{grid-template-columns:52px 214px 1fr 310px}
+  .canvas{min-height:760px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="env">虚拟后端</span><span class="vsep"></span>
+  <span class="muted">写权</span>
+  <span class="seg"><span class="on">人工</span><span>AI</span><span>共同</span><span>锁定</span></span>
+  <span class="vsep"></span>
+  <span class="chip"><i class="dot" style="background:var(--confirmed)"></i>在线 · 12:03:41</span>
+  <span class="vsep"></span>
+  <span>方案 <b>里德堡激发</b> <span class="mono muted">r12</span> · <span style="color:var(--draft)">3 处未提交</span></span>
+  <span class="chip" style="border-color:var(--ai);color:var(--ai)">AI · 2 分钟前改了 3 处</span>
+  <span class="grow"></span>
+  <span class="runchip"><span class="mono muted">run-7f3a</span>
+    <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span></span>
+  <button class="primary">提交实验</button><button>接管</button><button class="danger">中止</button>
+</header>
+
+<div class="main">
+  <nav class="nav">
+    <a class="on">配置</a><a href="timing_full.html">时序<br>表格</a><a href="batch.html">批量<br>编排</a>
+    <a>设备<br>管理</a><a>记录<br>比较</a>
+        <div class="schemecard">
+      <div class="sc-h">C · 自由画布</div>
+      <div class="sc-b"><b>软件定</b>· 卡片从注册表来，参数从能力与任务声明来 · 证据颜色、生成状态、诊断 · 布局保存、网格吸附、撤销 · 自动整理的几种算法 · 哪些参数是「常用」的建议 · 连线只表示关系，不参与下发</div>
+      <div class="sc-b"><b>人定</b>· 画布上放什么、放哪 · 分组的划分、命名、范围 · 卡片露哪些参数 · 连线的含义（光路 / 依赖 / 仅备注） · 便签、公式、缩略图 · 一页还是多页</div>
+    </div>    <span class="sp"></span><a>诊断</a><a>设置</a>
+  </nav>
+
+  <!-- 左：素材库。画布上的东西都从这里来 -->
+  <aside class="left">
+    <div class="ptitle"><b>素材</b><span class="grow"></span><span>拖到画布</span></div>
+    <div class="search">搜索设备 / 任务 / 片段 / 标注</div>
+    <div class="scroll">
+      <div class="sec">设备 <span class="n">注册表 33 台 · 本方案 19 台</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>蓝光 EOM<span class="n">2</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>红光 EOM<span class="n">2</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>拉曼 EOM<span class="n">3</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>蓝光 AWG<span class="n">7</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>红光 AWG<span class="n">13</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>PD 微波 AWG<span class="n">15</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>SP 微波 AWG<span class="n">15</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>寻址 AWG<span class="n">17</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>VSG<span class="n">43</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>微波源 1 / 2 / 载波<span class="n">5</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>三轴电极 ×8<span class="n">11</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>DG1 / DG2<span class="n">2</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>PulseStreamer<span class="n">1</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>相机 / SLM<span class="n">3</span></div>
+
+      <div class="sec">任务 <span class="n">波形脚本库</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>高斯 v2<span class="n">7</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>高斯 + 去激发 v10<span class="n">13</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>四脉冲 v2<span class="n">15</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>六高斯脉冲 + 失谐 v12<span class="n">43</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>指数脉冲修正 v3<span class="n">17</span></div>
+      <div class="inv" style="color:var(--faint)"><span class="grip">＋</span>从脚本库挑选（500 个）</div>
+
+      <div class="sec">标注 <span class="n">只画不改</span></div>
+      <div class="inv"><span class="grip">⋮⋮</span>文本便签</div>
+      <div class="inv"><span class="grip">⋮⋮</span>光路箭头</div>
+      <div class="inv"><span class="grip">⋮⋮</span>公式卡（派生量）</div>
+      <div class="inv"><span class="grip">⋮⋮</span>时序缩略图</div>
+    </div>
+  </aside>
+
+  <!-- 中：画布 -->
+  <section class="center">
+    <div class="tools">
+      <span class="tabs"><span class="on">编辑中草稿 r12</span><span>运行中快照 r7 · 只读</span><span>对比 r12 ↔ r7</span></span>
+      <span class="vsep"></span>
+      <span class="muted">画布</span>
+      <span class="seg"><span class="on">选择</span><span>框选</span><span>连线</span><span>抓手</span></span>
+      <span class="vsep"></span>
+      <button class="ghost">自动整理</button>
+      <button class="ghost">按光路排布</button>
+      <button class="ghost">按阶段排布</button>
+      <span class="grow"></span>
+      <span class="muted">缩放 100% · 网格吸附 · 布局随方案保存</span>
+      <button class="ghost">布局 ▾</button>
+    </div>
+
+    <div class="canvas">
+
+      <!-- 分组：冷却 -->
+      <div class="cgroup" style="left:14px;top:12px;width:520px;height:188px">
+        <div class="gh"><span class="grip">⋮⋮</span>冷却<span class="n">3 台 · 9 个参数</span>
+          <span class="pin">
+            <span class="field" style="width:168px;--s:var(--confirmed)"><span class="lb" style="width:56px">MOT 线圈</span><span class="val">2.10<span class="g">✓</span></span><span class="unit">A</span></span>
+          </span>
+        </div>
+        <div class="gp">
+          <div class="pcell ok" data-g="✓"><b>蓝光 EOM</b><i>频率</i><span>1418.5</span><em>MHz</em></div>
+          <div class="pcell ok" data-g="✓"><b>蓝光 EOM</b><i>功率</i><span>-12.0</span><em>dBm</em></div>
+        </div>
+        <div class="gp">
+          <div class="pcell dr" data-g="✎"><b>红光 EOM</b><i>频率</i><span>335.0</span><em>MHz</em></div>
+          <div class="pcell st" data-g="?"><b>红光 EOM</b><i>功率</i><span>-9.0</span><em>dBm</em></div>
+        </div>
+        <div class="gp">
+          <div class="pcell ok" data-g="✓"><b>MOT AOM</b><i>频率</i><span>85.0</span><em>MHz</em></div>
+          <div class="pcell ok" data-g="✓"><b>MOT AOM</b><i>幅度</i><span>310</span><em>mV</em></div>
+        </div>
+        <div class="note" style="padding:6px 9px;font-size:11px;color:var(--muted)">
+          便签：MOT 线圈电流随「MOT cool」步骤变，标定见 2023-09 记录。
+        </div>
+      </div>
+
+      <!-- 分组：激发（折叠） -->
+      <div class="cgroup collapsed" style="left:548px;top:12px;width:300px;height:31px">
+        <div class="gh"><span class="grip">⋮⋮</span>激发<span class="n">4 台 · 51</span>
+          <span class="pin"><span class="chip" style="color:var(--pending);border-color:var(--pending)">拉曼 6808.65 MHz</span><span class="chip" style="color:var(--failed);border-color:var(--failed)">1 失败</span></span>
+        </div>
+      </div>
+
+      <!-- 分组：电极 -->
+      <div class="cgroup" style="left:862px;top:12px;width:330px;height:118px">
+        <div class="gh"><span class="grip">⋮⋮</span>电极<span class="n">8 路 · 11</span></div>
+        <div class="gp">
+          <div class="pcell ok" data-g="✓"><b>三轴</b><i>Vx</i><span>-40.0</span><em>mV</em></div>
+          <div class="pcell ok" data-g="✓"><b>三轴</b><i>Vy</i><span>266.5</span><em>mV</em></div>
+        </div>
+        <div class="gp">
+          <div class="pcell ok" data-g="✓"><b>三轴</b><i>Vz</i><span>11.0</span><em>mV</em></div>
+          <div class="pcell cf" data-g="!"><b>V001</b><i>偏移</i><span>0.0</span><em>mV</em></div>
+        </div>
+        <div class="gp"><div class="pcell more" data-g="·"><b>其余 7 路偏移</b><i></i><span class="more">展开 ▾</span><em></em></div></div>
+      </div>
+
+      <!-- 单卡：VSG（选中） -->
+      <div class="ccard sel" style="left:14px;top:216px;width:300px">
+        <div class="ch"><span class="grip">⋮⋮</span>VSG<span class="meta">任务 六高斯脉冲 + 失谐 v12</span></div>
+        <div class="thumb">
+          <svg width="270" height="30" viewBox="0 0 270 30"><path d="M2 15 L10 15 C18 4 28 4 36 15 L48 15 C56 8 66 8 74 15 L92 15 C100 3 112 3 120 15 L270 15" fill="none" stroke="#6f7bf0" stroke-width="1.4"/></svg>
+        </div>
+        <div class="body">
+          <div class="pcell st" data-g="?"><b>载频</b><i></i><span>16742.45</span><em>MHz</em></div>
+          <div class="pcell st" data-g="?"><b>功率</b><i></i><span>-10.5</span><em>dBm</em></div>
+          <div class="pcell same" data-g="·"><b>脉冲 1 宽</b><i></i><span>26.0</span><em>ns</em></div>
+          <div class="pcell same" data-g="·"><b>脉冲 1 失谐</b><i></i><span>5.0</span><em>MHz</em></div>
+          <div class="pcell same" data-g="·"><b>脉冲 2 宽</b><i></i><span>80.0</span><em>ns</em></div>
+          <div class="pcell more" data-g="·"><b>其余 38 个</b><i></i><span class="more">展开 ▾</span><em></em></div>
+        </div>
+      </div>
+
+      <!-- 单卡：拉曼 EOM -->
+      <div class="ccard" style="left:328px;top:216px;width:250px">
+        <div class="ch"><span class="grip">⋮⋮</span>拉曼 EOM<span class="meta">端口 2000</span></div>
+        <div class="body">
+          <div class="pcell pe" data-g="…"><b>频率</b><i></i><span>6808.65</span><em>MHz</em></div>
+          <div class="pcell fa" data-g="×"><b>功率</b><i></i><span>-15.0</span><em>dBm</em></div>
+          <div class="pcell cf" data-g="!"><b>调制</b><i></i><span>开</span><em></em></div>
+        </div>
+      </div>
+
+      <!-- 单卡：蓝光 AWG -->
+      <div class="ccard" style="left:592px;top:216px;width:262px">
+        <div class="ch"><span class="grip">⋮⋮</span>蓝光 AWG<span class="meta">任务 高斯 v2</span></div>
+        <div class="thumb">
+          <svg width="240" height="30" viewBox="0 0 240 30"><path d="M2 28 C40 28 52 4 90 4 C128 4 140 28 178 28 L238 28" fill="none" stroke="#4a9eff" stroke-width="1.5"/></svg>
+        </div>
+        <div class="body">
+          <div class="pcell ok" data-g="✓"><b>稳态频率</b><i></i><span>110.0</span><em>MHz</em></div>
+          <div class="pcell ok" data-g="✓"><b>幅度</b><i></i><span>1.10</span><em>V</em></div>
+          <div class="pcell same" data-g="·"><b>σ</b><i></i><span>0.28</span><em>µs</em></div>
+          <div class="pcell more" data-g="·"><b>其余 4 个</b><i></i><span class="more">展开 ▾</span><em></em></div>
+        </div>
+      </div>
+
+      <!-- 单卡：红光 AWG -->
+      <div class="ccard" style="left:868px;top:216px;width:262px">
+        <div class="ch"><span class="grip">⋮⋮</span>红光 AWG<span class="meta">任务 高斯 + 去激发 v10</span></div>
+        <div class="thumb">
+          <svg width="240" height="30" viewBox="0 0 240 30"><path d="M2 28 C26 28 36 4 64 4 C90 4 100 22 124 22 C144 22 150 8 170 8 C190 8 196 28 238 28" fill="none" stroke="#e07fc0" stroke-width="1.5"/></svg>
+        </div>
+        <div class="body">
+          <div class="pcell ok" data-g="✓"><b>稳态频率</b><i></i><span>105.0</span><em>MHz</em></div>
+          <div class="pcell ok" data-g="✓"><b>幅度</b><i></i><span>0.42</span><em>V</em></div>
+          <div class="pcell same" data-g="·"><b>去激发比</b><i></i><span>1.0</span><em></em></div>
+          <div class="pcell more" data-g="·"><b>其余 10 个</b><i></i><span class="more">展开 ▾</span><em></em></div>
+        </div>
+      </div>
+
+      <!-- 连线：光路 -->
+      <svg class="link" width="1180" height="760" viewBox="0 0 1180 760">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#5c6a7a"/></marker></defs>
+        <path d="M314 250 C322 250 322 250 328 250" fill="none" stroke="#5c6a7a" stroke-width="1.2" marker-end="url(#ar)"/>
+        <path d="M578 250 C585 250 585 250 592 250" fill="none" stroke="#5c6a7a" stroke-width="1.2" marker-end="url(#ar)"/>
+        <path d="M854 250 C861 250 861 250 868 250" fill="none" stroke="#5c6a7a" stroke-width="1.2" marker-end="url(#ar)"/>
+        <text x="330" y="211" font-size="10" fill="#8b9aab">拉曼光</text>
+        <text x="594" y="211" font-size="10" fill="#8b9aab">420 nm</text>
+        <text x="870" y="211" font-size="10" fill="#8b9aab">1013 nm</text>
+      </svg>
+
+      <!-- 公式卡 -->
+      <div class="ccard" style="left:14px;top:486px;width:300px">
+        <div class="ch"><span class="grip">⋮⋮</span>公式卡<span class="meta">只读派生</span></div>
+        <div class="note">
+          拉曼有效失谐 = 微波源 1 频率 − 拉曼 EOM 频率 × 2<br>
+          <span class="mono" style="color:var(--fg)">= 7488.0 − 6808.65 × 2 = −6129.3 MHz</span><br>
+          <span class="faint">来源：拉曼 EOM · 微波源 1（同一份方案里的两个参数）</span>
+        </div>
+      </div>
+
+      <!-- 时序缩略图 -->
+      <div class="ccard" style="left:328px;top:486px;width:526px">
+        <div class="ch"><span class="grip">⋮⋮</span>时序缩略图<span class="meta">只读 · 点击进入时序表格</span></div>
+        <div style="padding:8px">
+          <svg width="508" height="96" viewBox="0 0 508 96">
+            <g font-size="9" fill="#5c6a7a">
+              <text x="0" y="12">MOT 光</text><text x="0" y="27">泵浦光</text><text x="0" y="42">拉曼光</text>
+              <text x="0" y="57">微波</text><text x="0" y="72">推离光</text><text x="0" y="87">相机</text>
+            </g>
+            <g stroke="#252f3a" stroke-width="1">
+              <line x1="52" y1="4" x2="52" y2="92"/><line x1="128" y1="4" x2="128" y2="92"/>
+              <line x1="230" y1="4" x2="230" y2="92"/><line x1="316" y1="4" x2="316" y2="92"/><line x1="440" y1="4" x2="440" y2="92"/>
+            </g>
+            <rect x="52" y="5" width="76" height="9" fill="#e06c75" opacity=".85"/>
+            <rect x="128" y="5" width="102" height="9" fill="#e06c75" opacity=".55"/>
+            <rect x="230" y="20" width="86" height="9" fill="#e5d04a" opacity=".85"/>
+            <rect x="316" y="35" width="24" height="9" fill="#4a9eff" opacity=".85"/>
+            <rect x="340" y="35" width="22" height="9" fill="#6f7bf0" opacity=".85"/>
+            <rect x="440" y="65" width="44" height="9" fill="#9aa5b1" opacity=".85"/>
+            <rect x="440" y="80" width="60" height="9" fill="#4fc3e0" opacity=".85"/>
+          </svg>
+        </div>
+        <div class="note" style="border-top:1px solid var(--line)">39 步 · 419.6 ms · 3 处未命名 · 2 处零时长</div>
+      </div>
+
+      <!-- 幽灵卡：拖入提示 -->
+      <div class="ccard ghost" style="left:868px;top:486px;width:262px">
+        <div class="ch"><span class="grip">＋</span>拖入设备 / 任务 / 标注</div>
+        <div class="note">从左侧素材库拖进来；或在画布上点右键 → 添加。</div>
+      </div>
+
+      <!-- 幽灵卡：组 -->
+      <div class="ccard ghost" style="left:14px;top:640px;width:300px">
+        <div class="ch"><span class="grip">＋</span>新建分组</div>
+        <div class="note">分组只是画布上的框：把设备卡圈进去，框标题上可以钉参数。分组不改变参数身份。</div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i class="st-confirmed"></i>读回一致</span><span><i class="st-draft"></i>草稿</span>
+      <span><i class="st-pending"></i>提交中</span><span><i class="st-failed"></i>失败</span>
+      <span><i class="st-conflict"></i>冲突</span><span><i class="st-stale"></i>过期</span>
+      <span class="grow"></span>
+      <span class="muted">画布只管「谁在哪、谁和谁有关系」；参数的值与证据不在画布上</span>
+    </div>
+  </section>
+
+  <aside class="right">
+    <div class="ptitle"><b>检查器</b></div>
+    <div class="inspector">
+      <h3>VSG</h3>
+      <div class="sub">激发 · 里德堡跃迁 · 任务 六高斯脉冲 + 失谐 v12</div>
+      <div class="cap">卡片</div>
+      <div class="kv"><b>显示</b><span>常用 5 / 全部 43</span></div>
+      <div class="kv"><b>位置</b><span>x 14 · y 216</span></div>
+      <div class="kv"><b>所在分组</b><span>无</span></div>
+      <div class="kv"><b>连线</b><span>拉曼 EOM → VSG（光路）</span></div>
+      <div class="cap">任务</div>
+      <div class="kv"><b>版本</b><span>v12 · sha 4c1e…</span></div>
+      <div class="kv"><b>参数</b><span>43 个 · 5 个与默认值不同</span></div>
+      <div class="kv"><b>生成结果</b><span>过期 · 需重算</span></div>
+      <div class="cap">诊断</div>
+      <div class="diag" style="--s:var(--stale)"><div class="t">证据过期</div>VSG 四个参数的最后观测在 11:58（设备无主动上报）。回读后恢复确认色。</div>
+      <div class="acts">
+        <button>展开全部 43 个</button><button>回读</button><button>打开波形工作台</button><button>加入分组</button>
+      </div>
+      <div class="faint" style="margin-top:10px;font-size:11px;line-height:1.6">
+        另两套方案：<a href="scheme_a.html" style="color:var(--accent)">A 时序树</a> ·
+        <a href="scheme_b.html" style="color:var(--accent)">B 子系统台面</a><br>
+        共用页面：<a href="timing_full.html" style="color:var(--accent)">时序表格（全屏）</a> ·
+        <a href="batch.html" style="color:var(--accent)">批量实验编排</a>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<footer class="runbar">
+  <span class="mono">run-7f3a</span><span class="muted">快照 r7 · 方案「里德堡激发」</span>
+  <span class="stage"><i class="done">提交</i><i class="done">编译</i><i class="now">准备 2/5</i><i>武装</i><i>执行</i><i>采集</i><i>收尾</i></span>
+  <span class="muted">扫描点</span><span class="mono">7 / 105</span>
+  <span class="bar"><i style="width:6.7%"></i></span>
+  <span class="muted">已触发 28 次 · 预计剩余 41 分</span>
+  <span class="grow"></span>
+  <span class="muted">暂停 AI ≠ 暂停运行</span>
+  <button>边界暂停</button><button>停止后续</button><button class="danger">中止当前</button>
+</footer>
+
+</body>
+</html>

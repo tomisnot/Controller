@@ -4,12 +4,33 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import hashlib
+from pathlib import Path
 import threading
 import uuid
 
+from .addressing import (endpoint_key, identity_key, normalize_endpoint, normalize_identity, text,
+                         transport_catalog, transport_resource)
 from .backend import DriverRegistry
+from .catalog import CARD_VERSION, REGISTRY_VERSION, describe, editable_spec, has_command, parse_registry, resource_key, validate_specs
 from .model import DeviceError, DeviceSpec, Observation, clone, identifier, now, require
+from .registry_file import mirror, read_draft
 from .store import Store, encode
+
+
+def mark_stale(state):
+    for value in state["values"].values():
+        for key in ("sent", "confirmed", "observed"):
+            if value.get(key):
+                value[key]["stale"] = True
+
+
+def close_session(state):
+    state.update(connection="disconnected", session_id=None, identity_status="unverified")
+    if state.get("observed_identity"):
+        state["observed_identity"] = {**state["observed_identity"], "stale": True}
+    mark_stale(state)
+    for value in state["values"].values():
+        value.pop("read_error", None)
 
 
 @dataclass
@@ -27,14 +48,19 @@ class DeviceManager:
     parallel; one device's driver never receives concurrent calls. No GUI imports.
     """
 
-    def __init__(self, database, drivers: DriverRegistry | None = None):
+    def __init__(self, database, drivers: DriverRegistry | None = None, *, registry_file=None):
         self.drivers = drivers or DriverRegistry()
         self._store = Store(database)
+        self.registry_file = Path(registry_file).resolve() if registry_file is not None else None
+        self._registry_file_status = {}
+        self._registry_meta = self._store.metadata("registry")
+        self._candidates = {record["id"]: record for record in self._store.candidates()}
         self._guard = threading.RLock()
         self._drained = threading.Condition(self._guard)
         self._active = 0
         self._local = threading.local()
         self._entries = {}
+        self._locks = {}
         self._closed = False
         self._closing = False
         self._fault = None
@@ -45,19 +71,39 @@ class DeviceManager:
             spec = DeviceSpec.from_dict(raw)
             state = clone(old)
             uncertain = old["connection"] != "disconnected" or old.get("busy") or old.get("lease") or old["quarantined"]
-            state.update(connection="disconnected", busy=None, quarantined=bool(uncertain),
+            close_session(state)
+            if state.get("external_status"):
+                state["external_status"]["stale"] = True
+            state.update(busy=None, quarantined=bool(uncertain),
                          activity="unknown" if uncertain or not old.get("contacted", True) else "idle", revision=old["revision"] + 1)
-            for value in state["values"].values():
-                for key in ("sent", "confirmed", "observed"):
-                    if value.get(key):
-                        value[key]["stale"] = True
-            self._entries[spec.id] = Entry(spec, state)
+            self._entries[spec.id] = Entry(spec, state, self._lock_for(spec))
             self._store.commit([(spec.to_dict(), state)], {"kind": "recovered", "device": spec.id,
                                                           "needs_reconciliation": bool(uncertain)})
         for request_id, fingerprint, receipt in self._store.pending():
             receipt.update(status="unknown", error={"code": "interrupted", "message": "服务曾在操作完成前中断；请核对设备，勿重放", "details": {}})
             self._store.commit([], {"kind": "operation_interrupted", "request_id": request_id},
                                operation=(request_id, fingerprint, receipt))
+        if self._registry_meta is None:
+            self._registry_meta = {"revision": 0, "order": list(self._entries),
+                                   "categories": list(dict.fromkeys(e.spec.category for e in self._entries.values()))}
+        self._registry_meta.setdefault("retired_ids", [])
+        self._sync_registry_file()
+
+    def _lock_for(self, spec):
+        return self._locks.setdefault(resource_key(spec), threading.RLock())
+
+    def _siblings(self, spec):
+        key = resource_key(spec)
+        return (entry for entry in self._entries.values()
+                if entry.spec.id != spec.id and resource_key(entry.spec) == key)
+
+    def _resource_blocker(self, spec):
+        for peer in self._siblings(spec):
+            state = peer.state
+            if (state["connection"] != "disconnected" or state["lease"] or state["busy"]
+                    or state["quarantined"] or state["activity"] == "active"):
+                return peer.spec.id
+        return None
 
     def _available(self):
         require(not self._closed and not self._closing, "closed", "设备管理服务正在关闭或已关闭")
@@ -74,13 +120,16 @@ class DeviceManager:
         """Called with guard. Publish in-memory state only after the SQL transaction commits."""
         event = {"kind": kind, "request_id": getattr(self._local, "request_id", None), **(extra or {})}
         rows = [(self._entries[k].spec.to_dict(), v) for k, v in states.items()]
+        self._persist(rows, event, remove=remove, operation=operation)
+        for key, state in states.items():
+            self._entries[key].state = state
+
+    def _persist(self, rows, event, **changes):
         try:
-            self._store.commit(rows, event, remove=remove, operation=operation)
+            self._store.commit(rows, event, **changes)
         except Exception as exc:
             self._fault = str(exc)
             raise DeviceError("storage_fault", "持久记录失败；操作结果需要核对", cause=str(exc)) from exc
-        for key, state in states.items():
-            self._entries[key].state = state
 
     def _change(self, device, kind, update, **extra):
         with self._guard:
@@ -92,22 +141,101 @@ class DeviceManager:
                        if k not in ("lease", "busy") and before.get(k) != v}
             self._commit({device: state}, kind, extra={"device": device, "changes": changed, **extra})
 
-    def _view(self, entry):
+    def _view(self, entry, actor="human"):
         state = clone(entry.state)
         if state["lease"]:
             state["lease"].pop("token", None)
-        return {"spec": entry.spec.to_dict(), **state}
+        spec = entry.spec
+        identity, description = describe(spec)
+        endpoint_kind = spec.endpoint["transport"]
+        blocker = self._resource_blocker(spec)
+        supported = has_command(spec) and spec.driver in self.drivers.names()
+        online = supported and state["connection"] == "connected"
+        writable = self.mode in (actor, "shared")
+        if endpoint_kind == "none":
+            availability = "no_command"
+        elif endpoint_kind == "unconfigured":
+            availability = "unconfigured"
+        elif state.get("identity_status") == "mismatch":
+            availability = "identity_mismatch"
+        elif state["quarantined"]:
+            availability = "needs_reconciliation"
+        elif blocker:
+            availability = "resource_busy"
+        elif state["busy"]:
+            availability = "busy"
+        elif state["lease"]:
+            availability = "leased"
+        elif online:
+            availability = "available"
+        elif state["error"]:
+            availability = "failed"
+        else:
+            availability = state["connection"] if supported else "driver_unavailable"
+        active = online and not state["busy"] and not blocker
+        commands = {}
+        def command(name, offered, enabled, mutates, **fields):
+            if offered:
+                commands[name] = {"command": name, "available": bool(enabled), "mutates": mutates, **fields}
+        changeable = writable and active and not state["quarantined"]
+        command("connect", supported, writable and not blocker and state["connection"] == "disconnected",
+                True)
+        command("disconnect", supported, changeable and not state["lease"] and state["activity"] == "idle", True)
+        command("read", supported and any(p.readable for p in spec.parameters.values()), active, False)
+        command("configure", supported and any(p.writable for p in spec.parameters.values()), changeable,
+                True, requires_lease=True)
+        command("identify", online and callable(getattr(entry.backend, "identify_identity", None)),
+                active and not state["lease"] and not state["quarantined"] and state["activity"] == "idle", False)
+        command("read_status", self.drivers.status_source(spec.status_source) is not None, not state["busy"], False)
+        raw_spec = spec.to_dict()
+        for key, action in spec.actions.items():
+            command(f"invoke:{key}", supported, changeable if action.mutates else active, action.mutates,
+                    action=key, requires_lease=action.mutates, parameters=raw_spec["actions"][key]["parameters"])
+        card_state = {"connection": state["connection"], "activity": state["activity"], "availability": availability,
+                      "error": state["error"], "values": state["values"], "last_action": state["last_action"],
+                      "revision": state["revision"], "identity_status": state.get("identity_status", "unverified"),
+                      "observed_identity": state.get("observed_identity"), "resource_blocker": blocker,
+                      "session_id": state.get("session_id"), "source": "device_manager",
+                      "external_status": state.get("external_status") or {
+                          "source": spec.status_source, "state": "unknown" if spec.status_source else "unconfigured"}}
+        return {"spec": raw_spec, **state,
+                "card": {"version": CARD_VERSION, "identity": identity, "description": description,
+                         "state": card_state, "commands": commands}}
 
-    def snapshot(self, device=None):
+    def snapshot(self, device=None, *, actor="human"):
         with self._guard:
             require(not self._closed, "closed", "服务已关闭")
             if device:
                 require(device in self._entries, "not_found", "设备不存在", device=device)
-                return self._view(self._entries[device])
-            return {"stream_id": self.stream_id, "cursor": self._store.cursor(), "mode": self.mode,
+                return {**self._view(self._entries[device], actor), "schema_version": CARD_VERSION,
+                        "registry_revision": self._registry_meta["revision"], "mode": self.mode,
+                        "stream_id": self.stream_id, "cursor": self._store.cursor()}
+            return {"schema_version": CARD_VERSION, "registry_revision": self._registry_meta["revision"],
+                    "categories": clone(self._registry_meta["categories"]),
+                    "registry_file": clone(self._registry_file_status),
+                    "stream_id": self.stream_id, "cursor": self._store.cursor(), "mode": self.mode,
                     "control_epoch": self.control_epoch, "storage_fault": self._fault,
                     "drivers": self.drivers.names(),
-                    "devices": [self._view(e) for e in self._entries.values()]}
+                    "transports": self.transports(),
+                    "devices": [self._view(self._entries[key], actor) for key in self._registry_meta["order"]]}
+
+    def sync(self, after, stream_id, registry_revision, *, actor="human"):
+        """Incremental device projection from the same lock and event cursor."""
+        with self._guard:
+            require(not self._closed, "closed", "服务已关闭")
+            delta = self.changes(after, limit=500, stream_id=stream_id)
+            if (delta.get("reset_required") or delta.get("has_more")
+                    or registry_revision != self._registry_meta["revision"]
+                    or any(e["kind"] == "control_changed" for e in delta["events"])):
+                return {"snapshot": self.snapshot(actor=actor)}
+            changed = {e.get("device") for e in delta["events"]}
+            for event in delta["events"]:
+                changed.update(event.get("devices", []))
+            resources = {resource_key(self._entries[key].spec) for key in changed if key in self._entries}
+            return {"stream_id": self.stream_id, "cursor": delta["cursor"],
+                    "registry_file": clone(self._registry_file_status), "storage_fault": self._fault,
+                    "devices": [self._view(entry, actor) for entry in self._entries.values()
+                                if resource_key(entry.spec) in resources]}
 
     def changes(self, after=0, limit=100, stream_id=None):
         require(type(after) is int and after >= 0 and type(limit) is int and 1 <= limit <= 500,
@@ -144,7 +272,9 @@ class DeviceManager:
                 return old[1]
             methods = {name: getattr(self, "_" + name) for name in (
                 "register", "update", "remove", "connect", "disconnect", "read", "configure",
-                "invoke", "stop", "acquire", "release", "reclaim", "set_mode")}
+                 "invoke", "stop", "acquire", "release", "reclaim", "set_mode", "identify", "read_status",
+                 "registry_apply", "registry_apply_file", "propose_candidate", "discover",
+                 "claim_candidate", "dismiss_candidate")}
             require(command in methods, "unknown_command", f"未知命令 {command}")
             receipt = {"request_id": request_id, "command": command, "actor": actor, "status": "pending", "accepted_at": now(),
                        "arguments": {k: v for k, v in arguments.items() if k != "token"}}
@@ -173,25 +303,348 @@ class DeviceManager:
                 self._drained.notify_all()
         return receipt
 
-    def _register(self, spec, *, actor, epoch):
+    def _specs(self):
+        return {key: self._entries[key].spec for key in self._registry_meta["order"]}
+
+    def registry(self):
+        with self._guard:
+            require(not self._closed, "closed", "服务已关闭")
+            return {"version": REGISTRY_VERSION, "registry_revision": self._registry_meta["revision"],
+                    "categories": clone(self._registry_meta["categories"]),
+                    "devices": [editable_spec(spec) for spec in self._specs().values()]}
+
+    @contextmanager
+    def run_submission(self, revision, *, actor, control_epoch):
+        """Serialize the final snapshot publication with registry and ownership updates."""
+        with self._guard:
+            self._permit(actor, control_epoch)
+            if revision is not None:
+                self._expect_registry(revision)
+            yield
+
+    def _sync_registry_file(self, accepted_digest=None):
+        if self.registry_file is None:
+            self._registry_file_status = {"path": None, "state": "unconfigured"}
+            return
+        # Records, active version and approved text digest commit before the
+        # editable mirror. After a crash the active version is recoverable.
+        previous = self._store.metadata("registry_file_digest")
+        current = self._store.metadata("registry_file_submission")
+        result = mirror(self.registry_file, self.registry(), safe_digests={previous, current, accepted_digest})
+        if result["state"] == "synced" and previous != result["digest"]:
+            try:
+                self._store.commit([], {"kind": "registry_file_synced", "revision": self._registry_meta["revision"]},
+                                   metadata={"registry_file_digest": result["digest"], "registry_file_submission": None})
+            except Exception as exc:
+                result = {**result, "state": "error", "message": str(exc)}
+        self._registry_file_status = result
+
+    def _expect_registry(self, revision):
+        require(type(revision) is int and revision == self._registry_meta["revision"],
+                "registry_conflict", "注册表版本已变化，请比较当前版本后重新提交",
+                current_revision=self._registry_meta["revision"])
+
+    @staticmethod
+    def _binding(spec):
+        if spec is None:
+            return None
+        return {"endpoint": spec.endpoint, "identity": spec.identity, "resource_id": spec.resource_id}
+
+    @staticmethod
+    def _only_presentation(previous, replacement):
+        ignored = {"label", "category"}
+        before, after = editable_spec(previous), editable_spec(replacement)
+        return all(before[key] == value for key, value in after.items() if key not in ignored)
+
+    def _registry_diff(self, specs, categories):
+        before = self._specs()
+        return {"added": [key for key in specs if key not in before],
+                "removed": [key for key in before if key not in specs],
+                "changed": [key for key in specs if key in before and before[key] != specs[key]],
+                "order_changed": list(before) != list(specs),
+                "categories_changed": categories != self._registry_meta["categories"]}
+
+    def registry_preview(self, document=None):
+        file_digest = None
+        if document is None:
+            require(self.registry_file is not None, "registry_file_unconfigured", "服务未配置注册表文件")
+            document, file_digest = read_draft(self.registry_file)
+        revision, categories, specs = parse_registry(document)
+        with self._guard:
+            self._available()
+            self._expect_registry(revision)
+            diff = self._registry_diff(specs, categories)
+            for key in diff["added"] + diff["changed"]:
+                self._validate_binding(self._specs().get(key), specs[key], "human")
+                if key not in self._entries or not self._only_presentation(self._entries[key].spec, specs[key]):
+                    self._make_backend(specs[key])
+            blockers = {}
+            for key in diff["added"] + diff["changed"] + diff["removed"]:
+                try:
+                    self._check_replacement(self._entries.get(key), specs.get(key))
+                except DeviceError as exc:
+                    blockers[key] = exc.payload()
+            return {"registry_revision": revision, **diff, "blockers": blockers, "file_digest": file_digest}
+
+    def _make_backend(self, spec):
+        return self.drivers.create(spec) if has_command(spec) else None
+
+    def _validate_binding(self, old, new, actor):
+        if old is None:
+            require(new.id not in self._registry_meta["retired_ids"], "retired_device_id",
+                    "该设备 ID 已退役，不能指向另一台设备", device=new.id)
+        if old is not None and identity_key(old.identity) is not None:
+            require(identity_key(old.identity) == identity_key(new.identity), "identity_mismatch",
+                    "已登记的物理身份不能覆盖；请修正端点或另登记设备", device=old.id)
+        if actor == "ai" and self._binding(old) != self._binding(new):
+            key = endpoint_key(new.endpoint)
+            require(key is None or not any(item["status"] == "pending" and endpoint_key(item["endpoint"]) == key
+                                           for item in self._candidates.values()),
+                    "human_confirmation_required", "候选端点需要人工确认")
+
+    def _check_replacement(self, old, new):
+        if old is not None and new is not None and self._only_presentation(old.spec, new):
+            return
+        if old is not None:
+            self._free(old)
+            require(old.state["connection"] == "disconnected", "connected", "请先断开设备再修改绑定",
+                    device=old.spec.id)
+            blocked = self._resource_blocker(old.spec)
+            require(not blocked, "resource_in_use", "原物理资源仍在使用", device=blocked)
+        if new is not None:
+            blocked = self._resource_blocker(new)
+            require(not blocked, "resource_in_use", "目标物理资源仍在使用", device=blocked)
+
+    def _publish_registry(self, specs, categories, *, actor, reason, kind, candidate=None, accepted_digest=None):
+        """Called under the command guard. Publish all definitions in one transaction."""
+        reason = text(reason, "reason", maximum=1000)
+        diff = self._registry_diff(specs, categories)
+        if not any(diff.values()) and candidate is None:
+            self._sync_registry_file(accepted_digest)
+            return {"registry_revision": self._registry_meta["revision"], **diff,
+                    "registry_file": clone(self._registry_file_status)}
+        touched = diff["added"] + diff["changed"] + diff["removed"]
+        entries = {}
+        bindings = []
+        locks = {}
+        for key in touched:
+            old = self._entries.get(key)
+            new = specs.get(key)
+            if old is not None and new is not None and self._only_presentation(old.spec, new):
+                continue
+            for spec in (old.spec if old else None, new):
+                if spec is not None:
+                    locks[resource_key(spec)] = self._lock_for(spec)
+        with self._try_locks(locks.values()):
+            for key in touched:
+                old, new = self._entries.get(key), specs.get(key)
+                if new is not None:
+                    self._validate_binding(old.spec if old else None, new, actor)
+                self._check_replacement(old, new)
+                before = self._binding(old.spec if old else None)
+                after = self._binding(new)
+                if before != after:
+                    bindings.append({"device": key, "before": before, "after": after,
+                                     "evidence": candidate["identity"] if candidate else
+                                     (new.identity if new else old.spec.identity)})
+                if new is None:
+                    continue
+                if old is not None and self._only_presentation(old.spec, new):
+                    entries[key] = (new, {**old.state, "revision": old.state["revision"] + 1}, old.backend)
+                else:
+                    state = {"revision": old.state["revision"] + 1 if old else 1,
+                             "connection": "disconnected", "activity": "unknown", "quarantined": False,
+                             "contacted": False, "lease": None, "busy": None, "error": None, "values": {},
+                             "last_action": None, "session_id": None, "identity_status": "unverified",
+                             "observed_identity": None}
+                    entries[key] = (new, state, self._make_backend(new))
+            revision = self._registry_meta["revision"] + 1
+            meta = {"revision": revision, "categories": list(categories), "order": list(specs),
+                    "retired_ids": self._registry_meta["retired_ids"] + diff["removed"]}
+            metadata = {"registry": meta}
+            if accepted_digest:
+                metadata["registry_file_submission"] = accepted_digest
+            event = {"kind": kind, "request_id": self._local.request_id, "actor": actor, "reason": reason,
+                     "registry_revision": revision, "bindings": bindings, **diff}
+            if len(touched) == 1:
+                event["device"] = touched[0]
+            if candidate:
+                event.update(candidate=candidate["id"], proposed_by=candidate["proposed_by"])
+            self._persist([(new.to_dict(), state) for new, state, _ in entries.values()], event,
+                          remove=diff["removed"], metadata=metadata, candidates=[candidate] if candidate else [])
+            for key in diff["removed"]:
+                del self._entries[key]
+            for key, (new, state, backend) in entries.items():
+                old = self._entries.get(key)
+                if old is not None and self._only_presentation(old.spec, new):
+                    old.spec, old.state = new, state
+                else:
+                    self._entries[key] = Entry(new, state, self._lock_for(new), backend)
+            self._registry_meta = meta
+            if candidate:
+                self._candidates[candidate["id"]] = candidate
+        self._sync_registry_file(accepted_digest)
+        return {"registry_revision": revision, **diff, "registry_file": clone(self._registry_file_status)}
+
+    def _apply_document(self, document, reason, actor, epoch, accepted_digest=None):
+        revision, categories, specs = parse_registry(document)
+        with self._guard:
+            self._permit(actor, epoch)
+            self._expect_registry(revision)
+            return self._publish_registry(specs, categories, actor=actor, reason=reason,
+                                          kind="registry_applied", accepted_digest=accepted_digest)
+
+    def _registry_apply(self, document, reason, *, actor, epoch):
+        return self._apply_document(document, reason, actor, epoch)
+
+    def _registry_apply_file(self, reason, expected_digest=None, *, actor, epoch):
+        require(self.registry_file is not None, "registry_file_unconfigured", "服务未配置注册表文件")
+        document, digest = read_draft(self.registry_file)
+        require(expected_digest is None or digest == expected_digest,
+                "registry_file_conflict", "文件在预览之后被修改，请重新校验差异")
+        return self._apply_document(document, reason, actor, epoch, digest)
+
+    def _register(self, spec, reason="显式登记设备", *, actor, epoch):
         definition = DeviceSpec.from_dict(spec)
         with self._guard:
             self._permit(actor, epoch)
-            require(definition.id not in self._entries, "already_exists", "设备 ID 已存在")
-            require(definition.driver in self.drivers.names(), "driver_unavailable", "驱动尚未安装")
-            backend = self.drivers.create(definition)  # Constructors validate; connection is explicit.
-            self._check_address(definition)
-            state = {"revision": 1, "connection": "disconnected", "activity": "unknown", "quarantined": False, "contacted": False,
-                     "lease": None, "busy": None, "error": None, "values": {}, "last_action": None}
-            self._store.commit([(definition.to_dict(), state)], {"kind": "registered", "device": definition.id,
-                                "request_id": self._local.request_id})
-            self._entries[definition.id] = Entry(definition, state, backend=backend)
-            return self._view(self._entries[definition.id])
+            specs = self._specs()
+            require(definition.id not in specs, "already_exists", "设备 ID 已存在")
+            specs[definition.id] = definition
+            validate_specs(specs)
+            categories = list(dict.fromkeys(self._registry_meta["categories"] + [definition.category]))
+            self._publish_registry(specs, categories, actor=actor, reason=reason, kind="registered")
+            return self._view(self._entries[definition.id], actor)
 
-    def _check_address(self, spec):
+    def transports(self):
+        return transport_catalog(self.drivers.enumerators())
+
+    def _candidate_blocker(self, candidate, device=None):
+        """Readable preflight. Claim repeats these checks under the write lock."""
         for entry in self._entries.values():
-            require(entry.spec.id == spec.id or not spec.address or entry.spec.address != spec.address,
-                    "address_in_use", "连接地址已被另一设备登记", device=entry.spec.id)
+            if entry.spec.id != device and endpoint_key(entry.spec.endpoint) == endpoint_key(candidate["endpoint"]):
+                return {"code": "address_in_use", "device": entry.spec.id}
+            if (entry.spec.id != device and identity_key(candidate["identity"]) is not None
+                    and identity_key(entry.spec.identity) == identity_key(candidate["identity"])):
+                return {"code": "identity_in_use", "device": entry.spec.id}
+            if ((transport_resource(entry.spec.endpoint) == transport_resource(candidate["endpoint"])
+                 or entry.spec.id == device)
+                    and (entry.state["lease"] or entry.state["busy"] or entry.state["quarantined"]
+                         or entry.state["connection"] != "disconnected")):
+                return {"code": "resource_in_use", "device": entry.spec.id}
+        if device in self._entries:
+            blocked = self._resource_blocker(self._entries[device].spec)
+            if blocked:
+                return {"code": "resource_in_use", "device": blocked}
+            expected = identity_key(self._entries[device].spec.identity)
+            found = identity_key(candidate["identity"])
+            if expected is not None and expected != found:
+                return {"code": "identity_mismatch" if found else "identity_unverified", "device": device}
+        return None
+
+    def candidates(self, *, include_resolved=False, device=None):
+        with self._guard:
+            if device is not None:
+                require(isinstance(device, str) and device in self._entries, "not_found", "目标设备不存在")
+            return [{"candidate": clone(item), "blocker": self._candidate_blocker(item, device)}
+                    for item in self._candidates.values() if include_resolved or item["status"] == "pending"]
+
+    def _record_candidates(self, records, source, actor, reason):
+        with self._guard:
+            self._available()
+            result, new = [], []
+            for raw in records:
+                endpoint = normalize_endpoint(raw["endpoint"])
+                require(endpoint["transport"] not in {"none", "unconfigured"},
+                        "invalid_endpoint", "候选必须有具体端点")
+                identity = normalize_identity(raw.get("identity", {"kind": "endpoint_only", "source": source}))
+                match = next((item for item in list(self._candidates.values()) + new
+                              if item["status"] == "pending" and item["endpoint"] == endpoint
+                              and item["identity"] == identity and item["source"] == source), None)
+                if match is None:
+                    match = {"id": uuid.uuid4().hex, "status": "pending", "endpoint": endpoint,
+                             "identity": identity, "source": source, "proposed_by": actor,
+                             "observed_at": now(), "reason": reason}
+                    new.append(match)
+                result.append({"candidate": clone(match), "blocker": self._candidate_blocker(match)})
+            if new:
+                self._persist([], {"kind": "candidates_proposed", "request_id": self._local.request_id,
+                                   "actor": actor, "candidate_ids": [item["id"] for item in new]},
+                              candidates=new)
+                self._candidates.update((item["id"], item) for item in new)
+            return {"candidates": result}
+
+    def _propose_candidate(self, endpoint, reason, identity=None, *, actor, epoch):
+        # Proposals have their own journal, confer no write control and do no I/O.
+        evidence = normalize_identity(identity if identity is not None else {"kind": "endpoint_only"})
+        require(evidence["kind"] != "reported", "invalid_identity", "设备自报证据只能由枚举器或设备驱动提供")
+        return self._record_candidates([{"endpoint": endpoint, "identity": evidence}], "proposal",
+                                       actor, text(reason, "reason"))
+
+    def _discover(self, transport, *, actor, epoch):
+        identifier(transport)
+        # Providers are passive. Probing an instrument through an unowned
+        # session would race existing leases; active identify is a separate op.
+        records = self.drivers.enumerate(transport)
+        require(isinstance(records, list) and len(records) <= 1024 and
+                all(isinstance(record, dict) and isinstance(record.get("endpoint"), dict)
+                    and record["endpoint"].get("transport") == transport for record in records),
+                "driver_contract", "枚举器必须返回本传输类型的候选列表")
+        return self._record_candidates(records, f"enumerator:{transport}", actor, "主动枚举端点")
+
+    def _pending_candidate(self, candidate_id):
+        identifier(candidate_id)
+        item = self._candidates.get(candidate_id)
+        require(item is not None and item["status"] == "pending",
+                "candidate_unavailable", "候选不存在或已处理")
+        return item
+
+    def _claim_candidate(self, candidate_id, expected_registry_revision, reason, *, actor, epoch,
+                         spec=None, device=None):
+        require(actor == "human", "human_confirmation_required", "候选需要经人工入口确认")
+        require((spec is None) != (device is None), "invalid_arguments", "请选择登记新设备或改绑已有设备")
+        with self._guard:
+            self._permit(actor, epoch)
+            self._expect_registry(expected_registry_revision)
+            candidate = self._pending_candidate(candidate_id)
+            blocker = self._candidate_blocker(candidate, device)
+            require(blocker is None, blocker["code"] if blocker else "", "候选冲突，请核对身份或纠正绑定",
+                    **({"device": blocker["device"]} if blocker else {}))
+            specs = self._specs()
+            if device is not None:
+                identifier(device)
+                require(device in specs, "not_found", "目标设备不存在")
+                raw = editable_spec(specs[device])
+                # A manually recorded asset number remains useful until an
+                # enumerator supplies a comparable device identity.
+                evidence = candidate["identity"] if identity_key(candidate["identity"]) else specs[device].identity
+            else:
+                require(isinstance(spec, dict), "invalid_arguments", "需要设备定义")
+                raw = dict(spec)
+                require(identifier(raw.get("id")) not in specs, "already_exists", "设备 ID 已存在")
+                evidence = candidate["identity"]
+            raw.pop("address", None)
+            raw.update(endpoint=candidate["endpoint"], identity=evidence)
+            definition = DeviceSpec.from_dict(raw)
+            specs[definition.id] = definition
+            validate_specs(specs, strict=True)
+            categories = list(dict.fromkeys(self._registry_meta["categories"] + [definition.category]))
+            claimed = {**candidate, "status": "claimed", "resolved_at": now(),
+                       "confirmed_by": actor, "device": definition.id, "resolution_reason": reason}
+            return self._publish_registry(specs, categories, actor=actor, reason=reason,
+                                          kind="candidate_claimed", candidate=claimed)
+
+    def _dismiss_candidate(self, candidate_id, reason, *, actor, epoch):
+        require(actor == "human", "human_confirmation_required", "候选需要经人工入口处理")
+        with self._guard:
+            self._permit(actor, epoch)
+            candidate = self._pending_candidate(candidate_id)
+            dismissed = {**candidate, "status": "dismissed", "resolved_at": now(),
+                         "confirmed_by": actor, "resolution_reason": text(reason, "reason")}
+            self._persist([], {"kind": "candidate_dismissed", "candidate": candidate_id,
+                               "request_id": self._local.request_id, "actor": actor}, candidates=[dismissed])
+            self._candidates[candidate_id] = dismissed
+            return {"candidate": clone(dismissed)}
 
     @contextmanager
     def _entry(self, device):
@@ -208,22 +661,31 @@ class DeviceManager:
         require(type(expected_revision) is int and expected_revision == entry.state["revision"],
                 "revision_conflict", "设备状态已变化，请刷新后重提", current_revision=entry.state["revision"])
 
-    def _update(self, device, changes, expected_revision, *, actor, epoch):
+    def _update(self, device, changes, expected_revision, reason="显式更新设备登记", *, actor, epoch):
         with self._entry(device) as entry, self._guard:
             self._permit(actor, epoch)
             self._revision(entry, expected_revision)
-            self._free(entry)
-            require(entry.state["connection"] == "disconnected", "connected", "请先断开设备再修改连接配置")
-            require(isinstance(changes, dict) and set(changes) <= {"label", "address", "settings"},
-                    "invalid_arguments", "仅可修改名称、地址和驱动配置；能力由驱动定义")
-            spec = DeviceSpec.from_dict({**entry.spec.to_dict(), **changes})
-            backend = self.drivers.create(spec)
-            self._check_address(spec)
-            state = {**entry.state, "revision": entry.state["revision"] + 1}
-            self._store.commit([(spec.to_dict(), state)], {"kind": "definition_updated", "device": device,
-                                "request_id": self._local.request_id})
-            entry.spec, entry.state, entry.backend = spec, state, backend
-            return self._view(entry)
+            allowed = {"label", "address", "settings", "endpoint", "category", "kind",
+                       "resource_id", "identity", "status_source"}
+            require(isinstance(changes, dict) and changes.keys() <= allowed
+                    and not {"address", "endpoint"} <= changes.keys(),
+                    "invalid_arguments", "设备修改字段无效")
+            raw = editable_spec(entry.spec)
+            if "address" in changes:
+                if changes["address"] == entry.spec.address:
+                    changes = {key: value for key, value in changes.items() if key != "address"}
+                else:
+                    require(entry.spec.endpoint["transport"] in {"legacy", "sim", "unconfigured"},
+                            "invalid_arguments", "请用结构化端点修改此传输形态")
+                    raw.pop("endpoint")
+            raw.update(changes)
+            spec = DeviceSpec.from_dict(raw)
+            specs = self._specs()
+            specs[device] = spec
+            validate_specs(specs)
+            categories = list(dict.fromkeys(self._registry_meta["categories"] + [spec.category]))
+            self._publish_registry(specs, categories, actor=actor, reason=reason, kind="definition_updated")
+            return self._view(self._entries[device], actor)
 
     def _free(self, entry):
         require(not entry.state["busy"], "busy", "设备正在执行操作")
@@ -233,27 +695,32 @@ class DeviceManager:
 
     @contextmanager
     def _resource_locks(self, devices):
-        """Nonblocking under guard: never invert the device-lock/guard lock order."""
+        for device in devices:
+            require(device in self._entries, "not_found", "设备不存在", device=device)
+        with self._try_locks(self._entries[device].lock for device in sorted(devices)):
+            yield
+
+    @contextmanager
+    def _try_locks(self, locks):
+        """Nonblocking under guard: never invert the resource-lock/guard order."""
         acquired = []
         try:
-            for device in sorted(devices):
-                require(device in self._entries, "not_found", "设备不存在", device=device)
-                lock = self._entries[device].lock
-                require(lock.acquire(blocking=False), "busy", "设备正在执行操作", device=device)
+            for lock in dict.fromkeys(locks):
+                require(lock.acquire(blocking=False), "busy", "物理资源正在执行操作")
                 acquired.append(lock)
             yield
         finally:
             for lock in reversed(acquired):
                 lock.release()
 
-    def _remove(self, device, expected_revision, *, actor, epoch):
+    def _remove(self, device, expected_revision, reason="显式移除设备", *, actor, epoch):
         with self._entry(device) as entry, self._guard:
             self._permit(actor, epoch)
             self._revision(entry, expected_revision)
-            self._free(entry)
-            require(entry.state["connection"] == "disconnected", "connected", "请先断开设备")
-            self._commit({}, "removed", extra={"device": device}, remove=[device])
-            del self._entries[device]
+            specs = self._specs()
+            del specs[device]
+            self._publish_registry(specs, self._registry_meta["categories"],
+                                   actor=actor, reason=reason, kind="removed")
             return {"removed": device}
 
     def _lease(self, entry, token, actor):
@@ -261,23 +728,31 @@ class DeviceManager:
         require(lease is not None and lease["token"] == token and lease["actor"] == actor,
                 "lease_required", "需要本调用通道持有的有效占用令牌")
 
-    def _acquire(self, devices, owner, *, actor, epoch):
+    def _acquire(self, devices, owner, expected_revisions=None, *, actor, epoch):
         require(isinstance(devices, list) and devices and len(set(devices)) == len(devices), "invalid_arguments", "设备列表不能为空或重复")
         require(isinstance(owner, str) and 0 < len(owner) <= 120, "invalid_arguments", "需要占用者名称或 run_id")
         with self._guard, self._resource_locks(devices):
             self._permit(actor, epoch)
+            if expected_revisions is not None:
+                require(isinstance(expected_revisions, dict) and set(expected_revisions) == set(devices),
+                        "invalid_arguments", "占用版本必须与设备列表对应")
             for device in devices:
                 require(device in self._entries, "not_found", "设备不存在", device=device)
                 entry = self._entries[device]
+                if expected_revisions is not None:
+                    self._revision(entry, expected_revisions[device])
                 self._free(entry)
-                require(entry.state["connection"] == "connected", "not_connected", "请先连接设备", device=device)
+                self._online(entry)
+                blocked = self._resource_blocker(entry.spec)
+                require(not blocked, "resource_in_use", "同一物理资源已有连接或占用", device=blocked)
             token = uuid.uuid4().hex
             states = {}
             for device in devices:
                 states[device] = {**self._entries[device].state, "revision": self._entries[device].state["revision"] + 1,
                                   "lease": {"token": token, "actor": actor, "owner": owner, "acquired_at": now()}}
             self._commit(states, "acquired", extra={"devices": devices, "owner": owner, "actor": actor})
-            return {"token": token, "devices": devices, "owner": owner}
+            return {"token": token, "devices": devices, "owner": owner,
+                    "revisions": {device: states[device]["revision"] for device in devices}}
 
     def _release(self, devices, token, *, actor, epoch):
         require(isinstance(devices, list) and devices and len(set(devices)) == len(devices), "invalid_arguments", "设备列表无效")
@@ -334,10 +809,7 @@ class DeviceManager:
                 s["error"] = error.payload()
                 if mutates:
                     s.update(quarantined=True, activity="unknown")
-                    for value in s["values"].values():
-                        for key in ("sent", "confirmed", "observed"):
-                            if value.get(key):
-                                value[key]["stale"] = True
+                    mark_stale(s)
             self._change(device, "io_failed", fail)
             raise error from exc
         finally:
@@ -347,42 +819,152 @@ class DeviceManager:
         with self._entry(device) as entry:
             with self._guard:
                 self._permit(actor, epoch)
+                self._require_command(entry.spec)
+                blocked = self._resource_blocker(entry.spec)
+                require(not blocked, "resource_in_use", "同一物理资源已有连接、占用或待核对状态", device=blocked)
                 require(entry.state["connection"] == "disconnected", "connected", "设备已连接；重连前先停止并断开")
                 # Recovery can reconnect a quarantined lease, but must not restore outputs.
                 self._change(device, "connecting", lambda s: s.update(connection="connecting", contacted=True))
+            identity_error = None
             try:
                 with self._io(entry, actor=actor, epoch=epoch):
                     if entry.backend is None:
                         entry.backend = self.drivers.create(entry.spec)
                     entry.backend.connect()
-                    activity = self._activity(entry)
-                    self._change(device, "connected", lambda s: s.update(connection="connected", activity=activity,
-                                 quarantined=s["quarantined"] or activity == "unknown", error=None))
+                    observed = self._observe_identity(entry)
+                    identity_error = self._compare_identity(entry, observed)
+                    if identity_error:
+                        self._reject_identity(entry, observed, identity_error)
+                    else:
+                        activity = self._activity(entry)
+                        self._change(device, "connected", lambda s: s.update(
+                            connection="connected", activity=activity, session_id=uuid.uuid4().hex,
+                            observed_identity=observed, identity_status=self._matched_status(entry, observed),
+                            quarantined=s["quarantined"] or activity == "unknown", error=None,
+                            last_action=self._last_action("connect")))
             except DeviceError:
-                self._change(device, "connection_failed", lambda s: s.update(connection="disconnected"))
+                # A timeout does not prove the adapter never opened a session.
+                if entry.backend is not None:
+                    try:
+                        entry.backend.disconnect()
+                    except Exception:
+                        pass  # _io already recorded quarantine and unknown outcome.
+                self._change(device, "connection_failed", close_session)
                 raise
-            return self.snapshot(device)
+            if identity_error:
+                raise identity_error
+            return self.snapshot(device, actor=actor)
+
+    @staticmethod
+    def _require_command(spec):
+        kind = spec.endpoint["transport"]
+        require(kind != "none", "no_command_channel", "设备没有命令通道", device=spec.id)
+        require(kind != "unconfigured", "endpoint_unconfigured", "尚未配置命令端点", device=spec.id)
+
+    def _last_action(self, name):
+        return {"action": name, "at": now(), "request_id": self._local.request_id}
+
+    def _observe_identity(self, entry):
+        reader = getattr(entry.backend, "identify_identity", None)
+        if reader is None:
+            return None
+        evidence = reader()
+        if evidence is None:
+            return None
+        evidence = normalize_identity(evidence)
+        require(identity_key(evidence) is not None, "driver_contract", "驱动身份读回需要可比较的自报证据")
+        return {"evidence": evidence, "at": now(), "endpoint": entry.spec.endpoint, "stale": False}
+
+    @staticmethod
+    def _compare_identity(entry, observation):
+        expected = identity_key(entry.spec.identity)
+        found = identity_key(observation["evidence"]) if observation else None
+        if expected is not None and expected != found:
+            return DeviceError("identity_mismatch" if found else "identity_unverified",
+                               "端点身份与登记不符" if found else "未能确认登记的物理身份",
+                               expected=entry.spec.identity, observed=observation)
+        return None
+
+    @staticmethod
+    def _matched_status(entry, observation):
+        if identity_key(entry.spec.identity) is not None:
+            return "verified"
+        return "observed" if observation else "unverified"
+
+    def _reject_identity(self, entry, observation, error):
+        try:
+            entry.backend.disconnect()
+        except Exception as exc:
+            def mark_unknown(state):
+                close_session(state)
+                state.update(identity_status="mismatch" if observation else "unverified",
+                             observed_identity={**observation, "stale": True} if observation else None,
+                             activity="unknown", quarantined=True)
+            self._change(entry.spec.id, "identity_rejected", mark_unknown)
+            raise DeviceError("device_outcome_unknown", "身份未核验，且未能确认连接已关闭",
+                              identity=error.payload()) from exc
+        def rejected(state):
+            close_session(state)
+            state.update(identity_status="mismatch" if observation else "unverified",
+                         observed_identity={**observation, "stale": True} if observation else None,
+                         error=error.payload(), activity="unknown", contacted=False)
+        self._change(entry.spec.id, "identity_rejected", rejected, evidence=observation)
+
+    def _identify(self, device, *, actor, epoch):
+        with self._entry(device) as entry:
+            self._online(entry)
+            self._free(entry)
+            require(callable(getattr(entry.backend, "identify_identity", None)), "unsupported",
+                    "驱动没有可比较的身份接口")
+            with self._io(entry, mutates=False):
+                observed = self._observe_identity(entry)
+            error = self._compare_identity(entry, observed)
+            if error:
+                self._reject_identity(entry, observed, error)
+                raise error
+            self._change(device, "identity_observed", lambda s: s.update(
+                observed_identity=observed, identity_status=self._matched_status(entry, observed),
+                last_action=self._last_action("identify")), evidence=observed)
+            return self.snapshot(device, actor=actor)
+
+    def _read_status(self, device, *, actor, epoch):
+        with self._entry(device) as entry:
+            source = entry.spec.status_source
+            read = self.drivers.status_source(source)
+            require(read is not None, "unsupported", "未装配这个外部程序的状态来源")
+            try:
+                with self._io(entry, mutates=False):
+                    observation = read(entry.spec)
+                    require(observation in ("running", "stopped", "unknown"),
+                            "driver_contract", "外部状态应为 running、stopped 或 unknown")
+                    fact = {"source": source, "state": observation, "observed_at": now(), "stale": False}
+                    self._change(device, "external_status_observed", lambda s: s.update(
+                        external_status=fact, error=None, last_action=self._last_action("read_status")))
+            except DeviceError:
+                self._change(device, "external_status_failed", lambda s: s.update(
+                    external_status={"source": source, "state": "failed", "observed_at": now(), "stale": False}))
+                raise
+            return self.snapshot(device, actor=actor)
 
     def _disconnect(self, device, *, actor, epoch):
         with self._entry(device) as entry:
             with self._guard:
                 self._permit(actor, epoch)
+                self._require_command(entry.spec)
                 self._free(entry)
                 if entry.state["connection"] == "disconnected":
-                    return self.snapshot(device)
+                    return self.snapshot(device, actor=actor)
             with self._io(entry, actor=actor, epoch=epoch):
                 if entry.backend:
                     entry.backend.disconnect()
                 def disconnected(s):
-                    s.update(connection="disconnected")
-                    for value in s["values"].values():
-                        for key in ("sent", "confirmed", "observed"):
-                            if value.get(key):
-                                value[key]["stale"] = True
+                    close_session(s)
+                    s.update(error=None, last_action=self._last_action("disconnect"))
                 self._change(device, "disconnected", disconnected)
-            return self.snapshot(device)
+            return self.snapshot(device, actor=actor)
 
     def _online(self, entry):
+        self._require_command(entry.spec)
         require(entry.state["connection"] == "connected", "not_connected", "设备未连接")
 
     def _read(self, device, parameters=None, *, actor, epoch):
@@ -393,15 +975,33 @@ class DeviceManager:
                     "not_readable", "请求包含不可回读的参数")
             with self._io(entry, mutates=False):
                 for name in names:
-                    observation = entry.backend.read(name)
-                    require(isinstance(observation, Observation), "driver_contract", "驱动未返回 Observation")
-                    entry.spec.parameters[name].validate(observation.value, name)
-                    require(observation.quality != "sent", "driver_contract", "读回不能只有发送证据")
-                    evidence = observation.to_dict()
-                    self._change(device, "observed", lambda s, n=name, e=evidence: s["values"].setdefault(n, {}).update(observed=e), parameter=name)
+                    try:
+                        observation = entry.backend.read(name)
+                        require(isinstance(observation, Observation), "driver_contract", "驱动未返回 Observation")
+                        entry.spec.parameters[name].validate(observation.value, name)
+                        require(observation.quality != "sent", "driver_contract", "读回不能只有发送证据")
+                        evidence = observation.to_dict()
+                    except Exception as exc:
+                        def read_failed(state):
+                            field = state["values"].setdefault(name, {})
+                            if field.get("observed"):
+                                field["observed"]["stale"] = True
+                            field["read_error"] = {"message": str(exc), "at": now()}
+                        self._change(device, "observation_failed", read_failed, parameter=name)
+                        raise
+
+                    def read_observed(state):
+                        field = state["values"].setdefault(name, {})
+                        field["observed"] = evidence
+                        field.pop("read_error", None)
+                    self._change(device, "observed", read_observed, parameter=name)
                 activity = self._activity(entry)
-                self._change(device, "read_complete", lambda s: s.update(activity=activity))
-            return self.snapshot(device)
+                def read_complete(state):
+                    state.update(activity=activity, last_action=self._last_action("read"))
+                    if (state["error"] or {}).get("code") == "read_failed":
+                        state["error"] = None
+                self._change(device, "read_complete", read_complete)
+            return self.snapshot(device, actor=actor)
 
     def _configure(self, device, values, token, expected_revision, *, actor, epoch):
         with self._entry(device) as entry:
@@ -434,6 +1034,7 @@ class DeviceManager:
                         evidence = observation.to_dict()
                         def written(s):
                             field = s["values"][name]
+                            field.pop("read_error", None)
                             field["sent"] = {"value": value, "source": entry.spec.driver, "quality": "sent", "observed_at": now(), "stale": False}
                             if field.get("observed"):
                                 field["observed"]["stale"] = True
@@ -444,12 +1045,13 @@ class DeviceManager:
                         self._change(device, "parameter_written", written, parameter=name)
                         completed.append(name)
                     activity = self._activity(entry)
-                    self._change(device, "configuration_complete", lambda s: s.update(activity=activity, error=None))
+                    self._change(device, "configuration_complete", lambda s: s.update(
+                        activity=activity, error=None, last_action=self._last_action("configure")))
             except DeviceError as exc:
                 exc.details["completed_parameters"] = completed
                 exc.details["uncompleted_parameters"] = [k for k in values if k not in completed]
                 raise
-            return {"device": self.snapshot(device), "completed_parameters": completed}
+            return {"device": self.snapshot(device, actor=actor), "completed_parameters": completed}
 
     def _invoke(self, device, action, arguments, token=None, *, actor, epoch):
         with self._entry(device) as entry:
@@ -466,7 +1068,11 @@ class DeviceManager:
                 result = clone(entry.backend.invoke(action, arguments))
                 require(isinstance(result, dict), "driver_contract", "动作必须返回 JSON 对象")
                 activity = self._activity(entry)
-                self._change(device, "action_completed", lambda s: s.update(activity=activity, last_action={"action": action, "at": now(), "request_id": self._local.request_id}))
+                def completed(state):
+                    state.update(activity=activity, last_action=self._last_action(action))
+                    if spec.mutates:
+                        mark_stale(state)
+                self._change(device, "action_completed", completed)
             return {"device": device, "action": action, "result": result}
 
     def _stop(self, device, token=None, *, actor, epoch):
@@ -488,7 +1094,7 @@ class DeviceManager:
                             if value.get(key):
                                 value[key]["stale"] = True
                 self._change(device, "stopped", stopped)
-            return {"device": self.snapshot(device), "evidence": result}
+            return {"device": self.snapshot(device, actor=actor), "evidence": result}
 
     def close(self):
         """Drain accepted work, ask backends to stop, persist uncertainty on failure.
@@ -515,14 +1121,12 @@ class DeviceManager:
                         require(result.get("stopped") is True and self._activity(entry) == "idle", "stop_unconfirmed", "关闭时未确认停止")
                         entry.backend.disconnect()
                         state.update(quarantined=False, activity="idle", lease=None, error=None)
-                    state.update(connection="disconnected", busy=None)
+                    close_session(state)
+                    state["busy"] = None
                 except Exception as exc:
                     failures.append({"device": device, "error": str(exc)})
                     state.update(quarantined=True, activity="unknown", busy=None, error={"code": "shutdown_unknown", "message": str(exc)})
-                for value in state["values"].values():
-                    for key in ("sent", "confirmed", "observed"):
-                        if value.get(key):
-                            value[key]["stale"] = True
+                mark_stale(state)
                 state["revision"] += 1
                 with self._guard:
                     try:

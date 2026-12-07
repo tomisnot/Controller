@@ -8,7 +8,9 @@
 - [架构方案](docs/nextgen_architecture.md)：主干/模块边界、版本共存、设备交接、mecha 接入与共同状态。
 - [开发任务书](docs/nextgen_taskbook.md)：13 个工作包、30 个集成场景；从 B01 + B13 最小契约和虚拟实验闭环开始。
 - [覆盖台账](docs/nextgen_coverage.json)：需求、责任和验收证据；设计项不等于已实现。
-- [设备管理交接](docs/device_management_handoff.md)：现有资产与未完成的服务接线。
+- [设备管理交接](docs/device_management_handoff.md)记录注册表、设备卡、状态端口和虚拟验收。
+- [运行快照后端](docs/run_snapshot_spec.md#15-后端-v1-实装--2026-12-06)记录冻结格式、两级快照和实验提交接口。
+- [主前端需求](docs/gui/frontend_requirements.md)与[主前端设计](docs/gui/frontend_design.md)：主 GUI 的使用者需求、实现状态与设计思路；实现入口为 `ctrl/workspace/`。
 - [时序 UI 的硬件要求](docs/timing_ui_hardware_requirements.md)：以器件物理能力为准，UI 必须实现什么、必须拒绝什么、怎么验收。
 - [电平图案模型](docs/ttl_signal_model.md)：多通道输出（数字 0/1 + 模拟电压）的完备定义（初始值 + 有序跳变 + 窗口 + 量化 + 原点），表格/信号两种视图共用一份文档。
 - [电平图案文档格式](docs/ttl_pattern_format.md)：`ctrl/ttl_pattern` 背后的薄数据规范（v2：数字 0/1 + 模拟电压台阶，严格 JSON、无设备信息、原点可空）。
@@ -27,10 +29,11 @@ Python 3.10+；GUI 使用 PyQt5、NumPy、pyqtgraph。以下为独立组件入�
 | `ctrl/waveform_editor/preview.cmd` / `.py` | 快捷、组合、自定义、专用四种视图的波形编辑器 |
 | `ctrl/legacy_timing/preview.cmd` / `.py` | 旧版时序两页（DAO Control / Delay Generator）原样搬运的演示，只拆后端 |
 | `ctrl/ttl_pattern/preview.cmd` / `.py` | 与设备无关的多通道电平图案编辑器（数字 0/1 + 模拟电压台阶，表格/信号双视图），供 DO、DG、PulseStreamer 与模拟输出共用 |
+| `ctrl/workspace/launch.py` | 动作树画布、时序编辑和块内时间轴。用 `--endpoint` 连接设备服务 |
 
 组件文档：[设备内核](ctrl/device_manager/README.md)、[设备页](ctrl/device_panel/README.md)、[波形编辑器](ctrl/waveform_editor/README.md)、[旧版时序搬运](ctrl/legacy_timing/README.md)、[TTL 图案模块](ctrl/ttl_pattern/README.md)。任务示例独立放在 `examples/waveform_tasks/`；所有验证代码集中在 [check/](check/README.md)。
 
-完整实验运行主干、正式注册/状态接线、通用模块热更新和 mecha/dsh 集成仍待建设。当前以虚拟实验室验证软件行为，真实设备精度和物理结果另行验收。
+设备页和主画布共用设备服务。虚拟时序卡的登记和启动命令见[设备服务使用说明](ctrl/device_manager/README.md#注册表与主前端)。完整实验运行主干、通用模块热更新、mecha/dsh 集成和真实硬件验证仍待建设。
 
 ## 验证与数据
 

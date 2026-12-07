@@ -18,8 +18,8 @@ CHECK_NAMES = [
     "check.test_waveform_editor", "check.test_waveform_workbench",
     "check.test_waveform_engine", "check.test_device_panel",
     "check.test_device_panel_embedding", "check.test_device_panel_widgets",
-    "check.test_device_manager_kernel", "check.test_ttl_pattern_model",
-    "check.test_ttl_pattern_views", "check.test_legacy_timing",
+    "check.test_device_manager_kernel", "check.test_device_registry",
+    "check.test_run_snapshot.SnapshotTests", "check.test_run_snapshot.RegistrySnapshotTests",
 ]
 
 
@@ -33,20 +33,22 @@ class IsolationTests(unittest.TestCase):
             isolated = Path(directory)
             self.assertEqual(isolated.resolve().parent, base.resolve())
             for relative in ("ctrl/device_manager", "ctrl/device_panel", "ctrl/waveform_editor",
-                             "ctrl/legacy_timing", "ctrl/ttl_pattern",
-                             "examples/waveform_tasks", "check"):
+                             "ctrl/run_snapshot", "examples", "check"):
                 shutil.copytree(ROOT / relative, isolated / relative,
                                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            shutil.copy2(ROOT / "ctrl/device_blocks.py", isolated / "ctrl/device_blocks.py")
             self.assertFalse((isolated / "ctrl/gui").exists())
             self.assertFalse((isolated / "ctrl/bridge").exists())
             script = '''
 import sys, unittest
+import ctrl.run_snapshot
+assert not any(n in sys.modules for n in ("PyQt5", "ctrl.workspace", "ctrl.daq"))
 from ctrl.waveform_editor import Waveform
 assert "PyQt5" not in sys.modules
 import ctrl.device_manager.launch
-import ctrl.waveform_editor.preview
-import ctrl.device_panel.preview
-import ctrl.device_manager.gui
+import ctrl.waveform_editor.worker
+import ctrl.device_panel.registration_editor
+import ctrl.device_manager.service
 names = %r
 suite = unittest.defaultTestLoader.loadTestsFromNames(names)
 result = unittest.TextTestRunner(verbosity=1).run(suite)
