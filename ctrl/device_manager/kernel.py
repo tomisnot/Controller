@@ -10,10 +10,10 @@ import uuid
 
 from .addressing import (endpoint_key, identity_key, normalize_endpoint, normalize_identity, text,
                          transport_catalog, transport_resource)
-from .backend import DriverRegistry
+from .backend import DriverLoader
 from .catalog import CARD_VERSION, REGISTRY_VERSION, describe, editable_spec, has_command, parse_registry, resource_key, validate_specs
 from .model import DeviceError, DeviceSpec, Observation, clone, identifier, now, require
-from .registry_file import mirror, read_draft
+from .registry_file import file_digest, mirror, read_draft
 from .store import Store, encode
 
 
@@ -48,8 +48,8 @@ class DeviceManager:
     parallel; one device's driver never receives concurrent calls. No GUI imports.
     """
 
-    def __init__(self, database, drivers: DriverRegistry | None = None, *, registry_file=None):
-        self.drivers = drivers or DriverRegistry()
+    def __init__(self, database, driver_loader: DriverLoader | None = None, *, registry_file=None):
+        self.driver_loader = driver_loader or DriverLoader()
         self._store = Store(database)
         self.registry_file = Path(registry_file).resolve() if registry_file is not None else None
         self._registry_file_status = {}
@@ -87,7 +87,11 @@ class DeviceManager:
             self._registry_meta = {"revision": 0, "order": list(self._entries),
                                    "categories": list(dict.fromkeys(e.spec.category for e in self._entries.values()))}
         self._registry_meta.setdefault("retired_ids", [])
-        self._sync_registry_file()
+        try:
+            self._load_registry_file()
+        except Exception:
+            self._store.close()
+            raise
 
     def _lock_for(self, spec):
         return self._locks.setdefault(resource_key(spec), threading.RLock())
@@ -149,7 +153,7 @@ class DeviceManager:
         identity, description = describe(spec)
         endpoint_kind = spec.endpoint["transport"]
         blocker = self._resource_blocker(spec)
-        supported = has_command(spec) and spec.driver in self.drivers.names()
+        supported = has_command(spec) and self.driver_loader.available(spec.driver)
         online = supported and state["connection"] == "connected"
         writable = self.mode in (actor, "shared")
         if endpoint_kind == "none":
@@ -186,7 +190,7 @@ class DeviceManager:
                 True, requires_lease=True)
         command("identify", online and callable(getattr(entry.backend, "identify_identity", None)),
                 active and not state["lease"] and not state["quarantined"] and state["activity"] == "idle", False)
-        command("read_status", self.drivers.status_source(spec.status_source) is not None, not state["busy"], False)
+        command("read_status", self.driver_loader.status_source(spec.status_source) is not None, not state["busy"], False)
         raw_spec = spec.to_dict()
         for key, action in spec.actions.items():
             command(f"invoke:{key}", supported, changeable if action.mutates else active, action.mutates,
@@ -215,7 +219,6 @@ class DeviceManager:
                     "registry_file": clone(self._registry_file_status),
                     "stream_id": self.stream_id, "cursor": self._store.cursor(), "mode": self.mode,
                     "control_epoch": self.control_epoch, "storage_fault": self._fault,
-                    "drivers": self.drivers.names(),
                     "transports": self.transports(),
                     "devices": [self._view(self._entries[key], actor) for key in self._registry_meta["order"]]}
 
@@ -331,13 +334,45 @@ class DeviceManager:
         previous = self._store.metadata("registry_file_digest")
         current = self._store.metadata("registry_file_submission")
         result = mirror(self.registry_file, self.registry(), safe_digests={previous, current, accepted_digest})
-        if result["state"] == "synced" and previous != result["digest"]:
+        if result["state"] == "synced" and (
+                previous != result["digest"] or self._store.metadata("registry_file_pending")):
             try:
                 self._store.commit([], {"kind": "registry_file_synced", "revision": self._registry_meta["revision"]},
-                                   metadata={"registry_file_digest": result["digest"], "registry_file_submission": None})
+                                   metadata={"registry_file_digest": result["digest"],
+                                             "registry_file_submission": None, "registry_file_pending": False})
             except Exception as exc:
                 result = {**result, "state": "error", "message": str(exc)}
         self._registry_file_status = result
+
+    def _load_registry_file(self):
+        """Activate edits made while stopped, or finish a previously accepted publication."""
+        if (self.registry_file is None or not self.registry_file.exists()
+                or self._store.metadata("registry_file_pending")):
+            self._sync_registry_file()
+            return
+        document, digest = read_draft(self.registry_file)
+        if digest == self._store.metadata("registry_file_digest"):
+            self._registry_file_status = {"path": str(self.registry_file), "state": "synced", "digest": digest}
+            return
+        revision, categories, specs = parse_registry(document)
+        fresh = self._store.metadata("registry") is None and not self._entries
+        if not fresh:
+            self._expect_registry(revision)
+        self._publish_registry(specs, categories, actor="human", reason="启动时读取设备注册表",
+                               kind="registry_loaded", accepted_digest=digest,
+                               initial_revision=revision if fresh else None)
+
+    def _check_registry_file(self, expected_digest):
+        if self.registry_file is None:
+            return
+        try:
+            current = file_digest(self.registry_file)
+        except OSError as exc:
+            raise DeviceError("registry_file_error", str(exc)) from exc
+        if current != expected_digest:
+            self._registry_file_status = {"path": str(self.registry_file), "state": "edited",
+                                          "message": "注册表文件已有改动，请先校验并提交文件"}
+            raise DeviceError("registry_file_conflict", self._registry_file_status["message"])
 
     def _expect_registry(self, revision):
         require(type(revision) is int and revision == self._registry_meta["revision"],
@@ -386,8 +421,12 @@ class DeviceManager:
                     blockers[key] = exc.payload()
             return {"registry_revision": revision, **diff, "blockers": blockers, "file_digest": file_digest}
 
+    def driver_versions(self):
+        paths = {entry.spec.driver for entry in self._entries.values() if has_command(entry.spec)}
+        return {path: self.driver_loader.version(path) for path in paths}
+
     def _make_backend(self, spec):
-        return self.drivers.create(spec) if has_command(spec) else None
+        return self.driver_loader.create(spec) if has_command(spec) else None
 
     def _validate_binding(self, old, new, actor):
         if old is None:
@@ -415,11 +454,14 @@ class DeviceManager:
             blocked = self._resource_blocker(new)
             require(not blocked, "resource_in_use", "目标物理资源仍在使用", device=blocked)
 
-    def _publish_registry(self, specs, categories, *, actor, reason, kind, candidate=None, accepted_digest=None):
+    def _publish_registry(self, specs, categories, *, actor, reason, kind, candidate=None,
+                          accepted_digest=None, initial_revision=None):
         """Called under the command guard. Publish all definitions in one transaction."""
         reason = text(reason, "reason", maximum=1000)
+        file_base = accepted_digest or self._store.metadata("registry_file_digest")
+        self._check_registry_file(file_base)
         diff = self._registry_diff(specs, categories)
-        if not any(diff.values()) and candidate is None:
+        if not any(diff.values()) and candidate is None and initial_revision is None:
             self._sync_registry_file(accepted_digest)
             return {"registry_revision": self._registry_meta["revision"], **diff,
                     "registry_file": clone(self._registry_file_status)}
@@ -458,13 +500,14 @@ class DeviceManager:
                              "last_action": None, "session_id": None, "identity_status": "unverified",
                              "observed_identity": None}
                     entries[key] = (new, state, self._make_backend(new))
-            revision = self._registry_meta["revision"] + 1
+            revision = self._registry_meta["revision"] + 1 if initial_revision is None else initial_revision
             meta = {"revision": revision, "categories": list(categories), "order": list(specs),
                     "retired_ids": self._registry_meta["retired_ids"] + diff["removed"]}
             metadata = {"registry": meta}
-            if accepted_digest:
-                metadata["registry_file_submission"] = accepted_digest
-            event = {"kind": kind, "request_id": self._local.request_id, "actor": actor, "reason": reason,
+            if self.registry_file is not None:
+                self._check_registry_file(file_base)
+                metadata.update(registry_file_submission=file_base, registry_file_pending=True)
+            event = {"kind": kind, "request_id": getattr(self._local, "request_id", None), "actor": actor, "reason": reason,
                      "registry_revision": revision, "bindings": bindings, **diff}
             if len(touched) == 1:
                 event["device"] = touched[0]
@@ -497,10 +540,10 @@ class DeviceManager:
     def _registry_apply(self, document, reason, *, actor, epoch):
         return self._apply_document(document, reason, actor, epoch)
 
-    def _registry_apply_file(self, reason, expected_digest=None, *, actor, epoch):
+    def _registry_apply_file(self, reason, expected_digest, *, actor, epoch):
         require(self.registry_file is not None, "registry_file_unconfigured", "服务未配置注册表文件")
         document, digest = read_draft(self.registry_file)
-        require(expected_digest is None or digest == expected_digest,
+        require(digest == expected_digest,
                 "registry_file_conflict", "文件在预览之后被修改，请重新校验差异")
         return self._apply_document(document, reason, actor, epoch, digest)
 
@@ -517,7 +560,7 @@ class DeviceManager:
             return self._view(self._entries[definition.id], actor)
 
     def transports(self):
-        return transport_catalog(self.drivers.enumerators())
+        return transport_catalog(self.driver_loader.enumerators())
 
     def _candidate_blocker(self, candidate, device=None):
         """Readable preflight. Claim repeats these checks under the write lock."""
@@ -585,7 +628,7 @@ class DeviceManager:
         identifier(transport)
         # Providers are passive. Probing an instrument through an unowned
         # session would race existing leases; active identify is a separate op.
-        records = self.drivers.enumerate(transport)
+        records = self.driver_loader.enumerate(transport)
         require(isinstance(records, list) and len(records) <= 1024 and
                 all(isinstance(record, dict) and isinstance(record.get("endpoint"), dict)
                     and record["endpoint"].get("transport") == transport for record in records),
@@ -623,7 +666,6 @@ class DeviceManager:
                 raw = dict(spec)
                 require(identifier(raw.get("id")) not in specs, "already_exists", "设备 ID 已存在")
                 evidence = candidate["identity"]
-            raw.pop("address", None)
             raw.update(endpoint=candidate["endpoint"], identity=evidence)
             definition = DeviceSpec.from_dict(raw)
             specs[definition.id] = definition
@@ -665,19 +707,11 @@ class DeviceManager:
         with self._entry(device) as entry, self._guard:
             self._permit(actor, epoch)
             self._revision(entry, expected_revision)
-            allowed = {"label", "address", "settings", "endpoint", "category", "kind",
+            allowed = {"label", "settings", "endpoint", "category", "kind",
                        "resource_id", "identity", "status_source"}
-            require(isinstance(changes, dict) and changes.keys() <= allowed
-                    and not {"address", "endpoint"} <= changes.keys(),
+            require(isinstance(changes, dict) and changes.keys() <= allowed,
                     "invalid_arguments", "设备修改字段无效")
             raw = editable_spec(entry.spec)
-            if "address" in changes:
-                if changes["address"] == entry.spec.address:
-                    changes = {key: value for key, value in changes.items() if key != "address"}
-                else:
-                    require(entry.spec.endpoint["transport"] in {"legacy", "sim", "unconfigured"},
-                            "invalid_arguments", "请用结构化端点修改此传输形态")
-                    raw.pop("endpoint")
             raw.update(changes)
             spec = DeviceSpec.from_dict(raw)
             specs = self._specs()
@@ -829,7 +863,7 @@ class DeviceManager:
             try:
                 with self._io(entry, actor=actor, epoch=epoch):
                     if entry.backend is None:
-                        entry.backend = self.drivers.create(entry.spec)
+                        entry.backend = self.driver_loader.create(entry.spec)
                     entry.backend.connect()
                     observed = self._observe_identity(entry)
                     identity_error = self._compare_identity(entry, observed)
@@ -930,7 +964,7 @@ class DeviceManager:
     def _read_status(self, device, *, actor, epoch):
         with self._entry(device) as entry:
             source = entry.spec.status_source
-            read = self.drivers.status_source(source)
+            read = self.driver_loader.status_source(source)
             require(read is not None, "unsupported", "未装配这个外部程序的状态来源")
             try:
                 with self._io(entry, mutates=False):

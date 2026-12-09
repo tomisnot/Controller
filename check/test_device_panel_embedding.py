@@ -7,7 +7,7 @@ import unittest
 
 from PyQt5 import QtCore, QtTest, QtWidgets as W
 from ctrl.device_panel import DevicePanel
-from examples.device_demo import create_demo_backend
+from check.demo_backend import create_demo_backend
 
 
 class EmbeddingTests(unittest.TestCase):
@@ -40,7 +40,7 @@ class EmbeddingTests(unittest.TestCase):
         self.app.processEvents()
         requested = []
         panel.openDeviceRequested.connect(requested.append)
-        panel.cards["awg"].body.editRequested.emit("awg")
+        panel.special("awg")
         self.assertEqual(requested, ["awg"])
         panel.inspect("blue")
         self.assertTrue(panel.details.isVisible())

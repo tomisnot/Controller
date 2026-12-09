@@ -18,10 +18,10 @@ from .model import (DeviceProfile, SHAPES, WaveformResult, default_definition,
 STYLE = """
 QWidget#WaveformEditor { background: #f4f7fb; color: #22324a; }
 QLabel { color: #344660; }
-QLabel#eyebrow { color: #168779; font-size: 11px; font-weight: 700; }
-QLabel#sectionTitle { color: #172b45; font-size: 16px; font-weight: 600; }
-QLabel#hint { color: #728097; font-size: 11px; }
-QLabel#metric { color: #1a354e; font-size: 13px; font-weight: 600; padding: 8px; }
+QLabel#eyebrow { color: #168779; font-size: 12px; font-weight: 700; }
+QLabel#sectionTitle { color: #172b45; font-size: 19px; font-weight: 600; }
+QLabel#hint { color: #728097; font-size: 12px; }
+QLabel#metric { color: #1a354e; font-size: 15px; font-weight: 600; padding: 8px; }
 QFrame#card { background: white; border: 1px solid #e1e7ef; border-radius: 8px; }
 QLineEdit, QComboBox, QTableWidget, QPlainTextEdit {
     color: #263b54; background: white; border: 1px solid #d4deea;
@@ -86,6 +86,7 @@ class WaveformEditor(QtWidgets.QWidget):
         self._draft_error = ""
         self._pending_revision = -1
         self._last_visual_mode = "basic"
+        self._closed = False
         self._worker_output = bytearray()
         self._worker_error = bytearray()
         self._worker_failure = ""
@@ -278,14 +279,14 @@ class WaveformEditor(QtWidgets.QWidget):
         layout.addWidget(hint)
         self.code = QtWidgets.QPlainTextEdit()
         self.code.setObjectName("code")
-        self.code.setFont(QtGui.QFont("Consolas", 10))
+        self.code.setFont(QtGui.QFont("Consolas", 11))
         self.code.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
         self.code.setMinimumHeight(160)
         self.code.textChanged.connect(self._edited)
         layout.addWidget(self.code, 1)
         layout.addWidget(label("脚本参数 · JSON", "hint"))
         self.parameters = QtWidgets.QPlainTextEdit()
-        self.parameters.setFont(QtGui.QFont("Consolas", 10))
+        self.parameters.setFont(QtGui.QFont("Consolas", 11))
         self.parameters.setMaximumHeight(100)
         self.parameters.textChanged.connect(self._edited)
         layout.addWidget(self.parameters)
@@ -544,6 +545,8 @@ class WaveformEditor(QtWidgets.QWidget):
         self.export_button.setEnabled(enabled)
 
     def generate_preview(self):
+        if self._closed:
+            return
         self._debounce.stop()
         if self._draft_error:
             self._fail(self._draft_error)
@@ -746,6 +749,7 @@ class WaveformEditor(QtWidgets.QWidget):
             self._file_action(lambda: self.export_samples(path))
 
     def shutdown(self):
+        self._closed = True
         self._debounce.stop()
         self._timeout.stop()
         if self._process is not None:

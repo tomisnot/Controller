@@ -9,7 +9,7 @@ from ctrl.device_manager import DeviceManager, DeviceSpec
 from ctrl.device_manager.addressing import normalize_endpoint, transport_catalog
 from ctrl.device_manager.catalog import REGISTRY_VERSION, editable_spec
 from ctrl.device_manager.model import DeviceError
-from ctrl.device_manager.sim import virtual_drivers, virtual_identity
+from ctrl.device_manager.sim import virtual_driver_loader, virtual_identity
 
 
 from ctrl.device_manager.model import Parameter
@@ -20,10 +20,7 @@ DEFAULT_PARAMETERS = {"level": Parameter(label="电平")}
 def virtual_spec(uid, address=None, **kwargs):
     """A simple device needs at least one parameter; tests may override that."""
     kwargs.setdefault("parameters", DEFAULT_PARAMETERS)
-    settings = dict(kwargs.get("settings") or {})
-    settings.setdefault("initial", {"level": 0.0})
-    kwargs["settings"] = settings
-    return DeviceSpec(uid, uid, "virtual", endpoint={"transport": "sim", "name": address or uid}, **kwargs)
+    return DeviceSpec(uid, uid, "ctrl/device_manager/sim.py", endpoint={"transport": "sim", "name": address or uid}, **kwargs)
 
 
 class RegistryTests(unittest.TestCase):
@@ -37,7 +34,7 @@ class RegistryTests(unittest.TestCase):
         self.manager = self.open_manager()
 
     def open_manager(self, drivers=None):
-        manager = DeviceManager(self.path / "devices.sqlite3", drivers or virtual_drivers(), registry_file=self.file)
+        manager = DeviceManager(self.path / "devices.sqlite3", drivers or virtual_driver_loader(), registry_file=self.file)
         self.addCleanup(manager.close)
         return manager
 
@@ -55,13 +52,6 @@ class RegistryTests(unittest.TestCase):
     def fails(self, code, command, **args):
         receipt = self.execute(command, **args)
         self.assertEqual(receipt.get("error", {}).get("code"), code, receipt)
-
-    def test_legacy_presenter_is_migrated_out_of_top_level_spec(self):
-        raw = editable_spec(virtual_spec("legacy"))
-        raw["presenter"] = "wave"
-        spec = DeviceSpec.from_dict(raw)
-        self.assertNotIn("presenter", spec.to_dict())
-        self.assertEqual(spec.settings["legacy_presenter"], "wave")
 
     def test_structured_transports_and_noncommand_card(self):
         inputs = {
@@ -88,25 +78,12 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(card["state"]["external_status"], {"source": "detector", "state": "unknown"})
         self.assertEqual(card["commands"], {})
         self.fails("no_command_channel", "connect", device="viewer")
-        blank = self.register(DeviceSpec("blank", "未填", "virtual"))["card"]
+        blank = self.register(DeviceSpec("blank", "未填", "ctrl/device_manager/sim.py"))["card"]
         self.assertEqual(blank["state"]["availability"], "unconfigured")
         self.fails("endpoint_unconfigured", "connect", device="blank")
 
-    def test_legacy_and_structured_addresses_cannot_register_the_same_device(self):
-        aliases = [
-            ("GPIB0::12", {"transport": "gpib", "board": 0, "primary": 12}),
-            ("Dev1", {"transport": "ni_daq", "device": "dev1"}),
-            ("USB0::0x1234::5678::SERIAL::INSTR",
-             {"transport": "usb_tmc", "vendor_id": 0x1234, "product_id": 5678, "serial": "SERIAL"}),
-        ]
-        for index, (address, endpoint) in enumerate(aliases):
-            with self.subTest(address=address):
-                self.register(DeviceSpec(f"old{index}", "旧登记", "virtual", address))
-                definition = DeviceSpec("copy", "新登记", "virtual", endpoint=endpoint)
-                self.fails("address_in_use", "register", spec=editable_spec(definition))
-
     def test_external_status_source_does_not_require_a_connection(self):
-        drivers = virtual_drivers()
+        drivers = virtual_driver_loader()
         drivers.register_status_source("camera-status", lambda spec: "running")
         self.manager.close()
         self.manager = self.open_manager(drivers)
@@ -149,18 +126,22 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(result["registry_file"]["state"], "synced")
         self.manager.close()
         self.manager = self.open_manager()
-        self.assertEqual(self.manager.snapshot("a")["spec"]["address"], "sim://b")
+        self.assertEqual(self.manager.snapshot("a")["spec"]["endpoint"]["name"], "b")
         self.fails("registry_conflict", "registry_apply", document=draft, reason="旧文件")
 
-    def test_category_update_without_overwriting_local_edits(self):
+    def test_gui_update_waits_for_pending_file_edit_and_restart_reads_file(self):
         registered = self.register(virtual_spec("device"))
-        local = self.file.read_bytes() + b"\n"
+        document = json.loads(self.file.read_text(encoding="utf-8"))
+        document["devices"][0]["label"] = "手工修改"
+        local = json.dumps(document, ensure_ascii=False).encode()
         self.file.write_bytes(local)
-        result = self.success("update", device="device", changes={"category": "延时"},
-                              expected_revision=registered["revision"])
-        self.assertEqual(result["card"]["identity"]["category"], "延时")
-        self.assertEqual(self.manager.snapshot()["registry_file"]["state"], "edited")
+        self.fails("registry_file_conflict", "update", device="device", changes={"category": "延时"},
+                   expected_revision=registered["revision"])
+        self.assertEqual(self.manager.snapshot("device")["card"]["identity"]["label"], "device")
         self.assertEqual(self.file.read_bytes(), local)
+        self.manager.close()
+        self.manager = self.open_manager()
+        self.assertEqual(self.manager.snapshot("device")["card"]["identity"]["label"], "手工修改")
 
     def test_identity_is_checked_on_each_new_session(self):
         self.register(virtual_spec("awg", identity=virtual_identity("awg")))
@@ -196,9 +177,8 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(self.manager.candidates(device="dc")[2]["blocker"]["code"], "identity_mismatch")
         args = {"candidate_id": free["candidate"]["id"], "expected_registry_revision": current,
                 "reason": "已确认",
-                "spec": {"id": "spare", "label": "备用", "driver": "virtual",
-                         "parameters": {"level": {"label": "电平", "kind": "number"}},
-                         "settings": {"initial": {"level": 0.0}}}}
+                "spec": {"id": "spare", "label": "备用", "driver": "ctrl/device_manager/sim.py",
+                         "parameters": {"level": {"label": "电平", "kind": "number"}}}}
         ai = self.manager.execute("claim_candidate", args, actor="ai")
         self.assertEqual(ai["error"]["code"], "human_confirmation_required")
         control = self.success("set_mode", mode="shared")["control_epoch"]
@@ -255,6 +235,20 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual([row["spec"]["label"] for row in snapshot["devices"]], ["device"])
         self.assertEqual(snapshot["registry_revision"], draft["registry_revision"])
         self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["devices"][0]["label"], "device")
+
+
+class ParameterWidgetTest(unittest.TestCase):
+    def test_a_widget_hint_is_validated_and_empty_ones_are_not_written(self):
+        shaped = DeviceSpec("plot", "图", "ctrl/device_manager/sim.py",
+                            parameters={"colour": Parameter("颜色", kind="string", widget="color")},
+                            endpoint={"transport": "sim", "name": "plot"})
+        self.assertEqual(shaped.to_dict()["parameters"]["colour"]["widget"], "color")
+        plain = DeviceSpec("plain", "普通", "ctrl/device_manager/sim.py",
+                           parameters={"voltage": Parameter("电压")},
+                           endpoint={"transport": "sim", "name": "plain"})
+        self.assertNotIn("widget", plain.to_dict()["parameters"]["voltage"])
+        with self.assertRaises(DeviceError):
+            Parameter("坏", widget="colour")
 
 
 class DeviceClassTest(unittest.TestCase):

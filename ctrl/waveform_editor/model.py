@@ -64,7 +64,7 @@ class WaveformResult:
         }
 
     def to_waveform(self, definition):
-        """Freeze an adopted result/config pair for storage or driver hand-off."""
+        """Capture an adopted result/config pair for storage or driver hand-off."""
         from .waveform import Waveform
         return Waveform.from_result(self, definition)
 

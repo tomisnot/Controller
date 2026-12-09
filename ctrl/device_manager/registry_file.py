@@ -1,4 +1,4 @@
-"""The editable registry file is a draft based on an active registry revision."""
+"""Read or atomically replace the single editable registry document."""
 import hashlib
 import json
 import os
@@ -19,6 +19,16 @@ def read_draft(path):
         raw = stream.read(MAX_REGISTRY_BYTES + 1)
     require(len(raw) <= MAX_REGISTRY_BYTES, "invalid_registry", "注册文件过大")
     return json.loads(raw.decode("utf-8-sig")), digest(raw)
+
+
+def file_digest(path):
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_REGISTRY_BYTES + 1)
+    except FileNotFoundError:
+        return None
+    require(len(raw) <= MAX_REGISTRY_BYTES, "invalid_registry", "注册文件过大")
+    return digest(raw)
 
 
 def mirror(path, document, *, safe_digests=()):

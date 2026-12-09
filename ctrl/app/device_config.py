@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from copy import deepcopy
 from pathlib import Path
@@ -18,12 +19,10 @@ EDGE = 40
 EDGE_DWELL = 0.45      # how long the pointer must rest at an edge before a page turn
 
 
-def block_size(device):
-    """Declared size first, then a default per kind."""
-    settings = device.get("settings") if isinstance(device, dict) else getattr(device, "settings", None)
-    size = (settings or {}).get("size") if isinstance(settings, dict) else None
-    if isinstance(size, (list, tuple)) and len(size) == 2:
-        return max(1, min(COLS, int(size[0]))), max(1, min(ROWS, int(size[1])))
+def block_size(device, block=None):
+    """Block-owned default; user size lives in layout.json, not registry."""
+    if block is not None and getattr(block, "default_size", None):
+        return block.default_size
     kind = device_kind(device)
     if kind == "timing":
         return COLS, 3          # a timing editor runs across the whole screen
@@ -47,10 +46,13 @@ class CellFrame(QtWidgets.QFrame):
         box.setContentsMargins(8, 4, 8, 6)
         box.setSpacing(4)
         self.title = QtWidgets.QLabel(title)
+        self.title.setTextFormat(QtCore.Qt.PlainText)
         self.title.setStyleSheet("font-weight:600; color:#253d52;")
         self.title.setCursor(QtCore.Qt.OpenHandCursor)
         self.title.setFixedHeight(GRIP_H)
-        box.addWidget(self.title)
+        header = QtWidgets.QHBoxLayout()
+        header.addWidget(self.title, 1)
+        box.addLayout(header)
         body.setParent(self)
         box.addWidget(body, 1)
         for widget in (self, self.title):
@@ -143,15 +145,23 @@ class DeviceCanvas(QtWidgets.QWidget):
         data = {}
         try:
             raw = json.loads(Path(path).read_text(encoding="utf-8"))
-            data = raw.get("cells", {}) if raw.get("version") == 3 else {}
+            if isinstance(raw, dict) and raw.get("version") == 3 and isinstance(raw.get("cells"), dict):
+                data = raw["cells"]
         except (OSError, ValueError):
             data = {}
         self.place = {}
         for uid, spot in data.items():
-            if uid in devices:
-                self.place[uid] = {"page": int(spot.get("page", 0)), "row": int(spot.get("row", 0)),
-                                   "col": int(spot.get("col", 0)), "w": int(spot.get("w", 1)),
-                                   "h": int(spot.get("h", 1))}
+            if uid not in devices or not isinstance(spot, dict):
+                continue
+            try:
+                page = max(0, int(spot.get("page", 0)))
+                w = max(1, min(COLS, int(spot.get("w", 1))))
+                h = max(1, min(ROWS, int(spot.get("h", 1))))
+                col = max(0, min(COLS - w, int(spot.get("col", 0))))
+                row = max(0, min(ROWS - h, int(spot.get("row", 0))))
+            except (TypeError, ValueError):
+                continue
+            self.place[uid] = {"page": page, "row": row, "col": col, "w": w, "h": h}
         for uid, device in devices.items():
             if uid in self.place:
                 continue
@@ -164,12 +174,16 @@ class DeviceCanvas(QtWidgets.QWidget):
                 page, found = self.pages(), self._find_free(self.pages(), w, h)
             col, row = found or (0, 0)
             self.place[uid] = {"page": page, "row": row, "col": col, "w": w, "h": h}
+        self.page = min(self.page, self.pages() - 1)
         self._apply()
 
     def save_layout(self, path):
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text(json.dumps({"version": 3, "cells": self.place},
-                                         ensure_ascii=False, indent=1), encoding="utf-8")
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        output = QtCore.QSaveFile(str(path))
+        data = json.dumps({"version": 3, "cells": self.place}, ensure_ascii=False, indent=1).encode("utf-8")
+        if not output.open(QtCore.QIODevice.WriteOnly) or output.write(data) != len(data) or not output.commit():
+            raise OSError(output.errorString())
 
     def _apply(self):
         width, height = self.cell_size()
@@ -332,8 +346,8 @@ class DeviceCanvas(QtWidgets.QWidget):
             for col in range(COLS):
                 rect = QtCore.QRectF(MARGIN + col * (width + GAP), MARGIN + row * (height + GAP),
                                      width, height)
-                painter.setPen(QtGui.QPen(QtGui.QColor("#e3e6ea"), 1, QtCore.Qt.DashLine))
-                painter.setBrush(QtGui.QColor("#ffffff"))
+                painter.setPen(QtGui.QPen(QtGui.QColor("#d8dce2"), 1, QtCore.Qt.DashLine))
+                painter.setBrush(QtGui.QColor("#f6f7f9"))
                 painter.drawRoundedRect(rect, 6, 6)
         preview = self._preview
         if preview and preview["page"] == self.page:
@@ -369,21 +383,70 @@ class DeviceCanvas(QtWidgets.QWidget):
         self._apply()
 
 
+class PickGlow(QtWidgets.QWidget):
+    """A pulsing blue border over the page while parameters are being picked."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
+        self.setAttribute(QtCore.Qt.WA_NoSystemBackground, True)
+        self.setAttribute(QtCore.Qt.WA_TranslucentBackground, True)
+        self._phase = 0.0
+        self._timer = QtCore.QTimer(self)
+        self._timer.setInterval(50)
+        self._timer.timeout.connect(self._tick)
+        self.hide()
+        parent.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if obj is self.parentWidget() and event.type() == QtCore.QEvent.Resize:
+            self.setGeometry(self.parentWidget().rect())
+        return False
+
+    def _tick(self):
+        self._phase = (self._phase + 0.055) % (2 * math.pi)
+        self.update()
+
+    def set_picking(self, on):
+        if on:
+            self.setGeometry(self.parentWidget().rect())
+            self.show()
+            self.raise_()
+            self._timer.start()
+        else:
+            self._timer.stop()
+            self.hide()
+
+    def paintEvent(self, event):
+        painter = QtGui.QPainter(self)
+        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        pulse = 0.55 + 0.45 * math.sin(self._phase)
+        for ring in range(4):
+            alpha = int(max(0.0, (120 - 26 * ring) * pulse))
+            painter.setPen(QtGui.QPen(QtGui.QColor(59, 130, 246, alpha), 3.0 + 3.0 * ring))
+            painter.setBrush(QtCore.Qt.NoBrush)
+            inset = 3 + 4 * ring
+            painter.drawRoundedRect(self.rect().adjusted(inset, inset, -inset, -inset), 11, 11)
+
+
 class DeviceConfigPage(QtWidgets.QWidget):
     """The main battlefield: every registered device as a block on a grid."""
+
+    layoutError = QtCore.pyqtSignal(str)
 
     def __init__(self, data_root, parent=None, *, open_run=None):
         super().__init__(parent)
         self.layout_path = Path(data_root) / "layout.json"
+        self._definitions = {}
         box = QtWidgets.QVBoxLayout(self)
         box.setContentsMargins(10, 8, 10, 6)
         top = QtWidgets.QHBoxLayout()
         title = QtWidgets.QLabel("设备配置")
-        title.setStyleSheet("font-size:16px; font-weight:600;")
+        title.setStyleSheet("font-size:19px; font-weight:600;")
         top.addWidget(title)
         top.addStretch(1)
         if open_run is not None:
-            run = QtWidgets.QPushButton("提交快照…")
+            run = QtWidgets.QPushButton("运行…")
             run.clicked.connect(open_run)
             top.addWidget(run)
         self.page_label = QtWidgets.QLabel("")
@@ -395,10 +458,14 @@ class DeviceConfigPage(QtWidgets.QWidget):
         box.addLayout(top)
         self.canvas = DeviceCanvas()
         box.addWidget(self.canvas, 1)
+        self._glow = PickGlow(self)
         self.previous.clicked.connect(lambda: self._turn(-1))
         self.next.clicked.connect(lambda: self._turn(1))
         self.canvas.moved.connect(self._sync)
         self.canvas.pageChanged.connect(self._flip)
+
+    def set_pick_glow(self, on):
+        self._glow.set_picking(on)
 
     def _turn(self, step):
         self.canvas.set_page(self.canvas.page + step)
@@ -411,7 +478,10 @@ class DeviceConfigPage(QtWidgets.QWidget):
 
     def _sync(self):
         self.page_label.setText(f"第 {self.canvas.page + 1} / {self.canvas.pages()} 页")
-        self.canvas.save_layout(self.layout_path)
+        try:
+            self.canvas.save_layout(self.layout_path)
+        except OSError as exc:
+            self.layoutError.emit(f"布局保存失败 · {exc}")
 
     def shutdown(self):
         for cell in self.canvas.cells.values():
@@ -423,15 +493,27 @@ class DeviceConfigPage(QtWidgets.QWidget):
         self.shutdown()
         super().closeEvent(event)
 
-    def set_devices(self, devices, factory=None):
-        """devices: {uid: record}; factory(device, parent) may build a block."""
-        self.shutdown()
-        for cell in self.canvas.cells.values():
+    def set_devices(self, devices, factory=None, *, persist_layout=True):
+        """Keep unaffected device widgets and the geometry keyed by their stable IDs."""
+        for uid, cell in list(self.canvas.cells.items()):
+            if uid in devices and self._definitions.get(uid) == devices[uid]:
+                continue
+            if self.canvas.dragging is cell:
+                self.canvas.dragging = None
+                self.canvas._preview = None
+            callback = getattr(cell.body, "shutdown", None)
+            if callback:
+                callback()
+            cell.hide()
             cell.deleteLater()
-        self.canvas.cells = {}
+            del self.canvas.cells[uid]
         for uid, device in devices.items():
+            if uid in self.canvas.cells:
+                continue
             block = factory(uid, device) if factory else block_for(device, None, None)
             title = device.get("label") or device.get("name") or uid
-            self.canvas.add_cell(uid, block, block_size(device), title)
+            self.canvas.add_cell(uid, block, block_size(device, block), title)
+        self._definitions = deepcopy(devices)
         self.canvas.load_layout(self.layout_path, devices)
-        self._sync()
+        if persist_layout:
+            self._sync()

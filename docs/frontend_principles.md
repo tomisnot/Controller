@@ -7,33 +7,33 @@
 - 设备的身份、端点、能力（参数/动作/通道）、类别声明只写在注册里；
 - 前端只做投影：`kind` 决定形态、`parameters` 决定控件、`channels` 决定车道、`category` 只决定分组；
 - 前端不发明设备、不发明通道、不猜能力；没有注册就没有卡片和块；
-- 快照冻结的是注册修订（驱动版本、端点、通道、参数），不是界面状态。
+- 快照保存的是注册修订（驱动版本、端点、通道、参数），不是界面状态。
 
-代码：`device_manager/catalog.py`（describe）、`device_panel/service_ports.py`（投影）、`run_snapshot/compiler.py`（冻结）。
+代码：`device_manager/catalog.py`（describe）、`device_panel/service_ports.py`（投影）、`run_snapshot/compiler.py`（保存）。
 
-## 二、一个设备就是一个块，块里是什么由设备决定
+## 二、一个设备就是一个块，块形态由能力决定
 
-- 契约只有三样：一个工厂（`settings.block` → `module:callable`）、一个 QWidget、三个信号（`draftChanged / changed / editRequested`）；
-- 简单设备的块由宿主内置（`ParamBlock`），复杂设备的块由设备自己给；
-- 宿主只负责解析入口、把块放进浮窗/网格/卡片，不读 settings、不画任务行、不猜参数；
-- 入口失败回落占位块，并显示原因，不静默。
+- 前端按 `kind` 和波形能力选择块：时序设备 → `TimingBlock`，声明 `waveform_profile` 的设备 → `WaveformBlock`，其余 → `ParamBlock` / `ComplexBlock`；
+- 注册表不再保存块入口、摘要参数、默认尺寸或任务绑定；
+- 宿主只负责把块放进配置网格、转发信号，不猜参数；
+- 块内部由它自己的编辑器决定。
 
-代码：`ctrl/device_blocks.py`、`ctrl/app/demo_blocks.py`、`device_config.py`（格子）。
+代码：`ctrl/device_blocks.py`、`ctrl/app/waveform_blocks.py`、`device_config.py`（格子）。
 
-## 三、参数就是设备参数，提交就是 configure
+## 三、设备配置属于当前快照
 
-- 没有“方案输入”这种第二类参数；AWG 的旋钮和设备电压一样，走同一条写参数路径，各自有证据槽；
-- 一次可提交多个值，联合约束交给驱动的 `validate_configuration`，界面不加“应用”按钮；
-- 提交语义统一：输入记草稿，回车或失焦提交，同值不重复提交；
-- 任务选择/版本属于注册（`settings`），不是运行时参数。
+- 实验参数、时序、波形归在对应设备的当前快照条目下。参数组件回车编译当前设备；采用波形时保存定义，不保存 samples。
+- 运行自动补编译黄色设备，成功后备份当前快照；失败不备份。
+- 管理页显示运行证据，维护操作经独立的设备命令接口发出。
 
-代码：`device_manager/kernel.py`（configure）、`device_blocks.py`（信号）、`device_panel/panel.py`（submission）。
+相关实现见 [设备配置页](gui/device_config_page.md) 和 [运行快照](run_snapshot_spec.md)。
 
 ## 四、时序前端是同一模板的实例，布局与事实分离
 
 - 时序设备由 `settings.timing` + `channels` 声明；`timing_ui` 按通道画车道，DAQ/DG/PS 只是数据不同的实例；
 - 编辑器可分离：同一份实例放进设备配置的整屏格子，不再有“第几页写死 DAQ”；
 - 位置、大小、页码只是布局：存本地 `layout.json`，不进快照；
+- 块用哪种形态（`compact` / `full`）是参数 `parameters.view`，进快照，导入后据此重建组件；
 - 布局变更不影响运行事实，呈现性修改（名称、类别）与命令无关。
 
 代码：`ctrl/timing_ui/`、`ctrl/app/device_config.py`、`ctrl/app/shell.py`。

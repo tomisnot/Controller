@@ -1,20 +1,16 @@
-"""Real waveform-editor blocks with the legacy compact task panel."""
+"""Registry-driven waveform block with frontend-owned editor mode."""
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 from PyQt5 import QtCore, QtWidgets
 
-from ctrl.device_blocks import ComplexBlock, device_id, device_label
-from ctrl.waveform_editor import DeviceProfile, SpecializedWaveformEditor
-from ctrl.waveform_editor.task_session import TaskSession
-
-ROOT = Path(__file__).resolve().parents[2]
+from ctrl.device_blocks import ComplexBlock, device_id, device_label, set_glow
+from ctrl.param_state import field_style
+from ctrl.pick import SWEEPABLE, Slot
+from ctrl.waveform_editor import DeviceProfile, WaveformEditor
 
 
 def _profile(device, settings):
-    raw = settings.get("waveform_profile", "AWG")
+    raw = settings.get("waveform_profile")
     if isinstance(raw, str):
         return DeviceProfile(kind=raw, name=device_label(device))
     if isinstance(raw, dict):
@@ -23,56 +19,97 @@ def _profile(device, settings):
     raise ValueError("waveform_profile 应为 AWG/VSG 或能力对象")
 
 
-def _task_path(source):
-    path = (ROOT / source).resolve()
-    if ROOT not in path.parents:
-        raise ValueError("波形任务源码必须位于项目目录内")
-    return path
-
-
 class WaveformBlock(ComplexBlock):
-    """Legacy task link + parameter row, backed by the real waveform session."""
+    """Compact or full editor presentation, selected by the current snapshot."""
 
     waveformAdopted = QtCore.pyqtSignal(dict)
+    waveformEdited = QtCore.pyqtSignal(str, dict)
+    waveformEditing = QtCore.pyqtSignal(str, str)
+    waveformCommitFinished = QtCore.pyqtSignal(str)
+    waveformFailed = QtCore.pyqtSignal(str, str)
+    waveformModeChanged = QtCore.pyqtSignal(str, str)
 
     def __init__(self, device, ports=None, parent=None):
         super().__init__(device, None, parent, placeholder=False)
-        settings = device.get("settings", {}) if isinstance(device, dict) else getattr(device, "settings", {})
-        self.session = TaskSession(_profile(device, settings), self)
-        self.editor = SpecializedWaveformEditor(session=self.session, parent=self)
-        self.editor.hide()
-        self.task_button = QtWidgets.QPushButton("加载波形任务…")
+        settings = device["settings"]
+        self.mode = "compact"
+        self.editor = WaveformEditor(_profile(device, settings), self)
+        self.session = self.editor.specialized.session
+        self.task_button = QtWidgets.QPushButton("编辑波形…")
         self.task_button.setObjectName("deviceBlockLink")
         self.task_button.setFlat(True)
         self.task_button.setCursor(QtCore.Qt.PointingHandCursor)
         self.task_button.clicked.connect(self._open_editor)
+        self.mode_button = QtWidgets.QPushButton("切换完整编辑器")
+        self.mode_button.setObjectName("deviceBlockLink")
+        self.mode_button.setFlat(True)
+        self.mode_button.setCursor(QtCore.Qt.PointingHandCursor)
+        self.mode_button.clicked.connect(self._toggle_mode)
+        self.layout().addWidget(self.mode_button)
         self.layout().addWidget(self.task_button)
         self.form = QtWidgets.QHBoxLayout()
         self.form.setSpacing(6)
         self.layout().addLayout(self.form)
+        self.adoption = QtWidgets.QLabel("尚未采用波形")
+        self.layout().addWidget(self.adoption)
+        self._has_adopted = False
         self.fields = {}
+        self._statuses = {}
+        self._selected_paths = set()
         self._rendered_hash = None
         self._editing = False
+        self._channels = {cid for cid, channel in device.get("channels", {}).items()
+                          if channel.get("kind") in {"waveform_output", "rf_output"}
+                          and channel.get("direction", "out") in {"out", "inout"}}
         self.session.changed.connect(self._refresh)
         self.editor.adopted.connect(self._adopted)
+        self.editor.definition_changed.connect(self._waveform_edited)
         self._dialog = None
-        self.storage_path = ROOT / "data/app/waveforms" / f"{device_id(device)}.json"
-        try:
-            task = settings.get("waveform_task") or {}
-            if task.get("source"):
-                self.editor.load_task_file(_task_path(task["source"]))
-            elif self.session.profile.kind == "AWG":
-                self.editor.load_task_file(ROOT / "examples/waveform_tasks/aom_tone.py")
-        except (ValueError, OSError, KeyError, TypeError) as exc:
-            self.editor.status.setText(str(exc))
-            self.editor.status.setToolTip(str(exc))
+        self._apply_mode()
         self._refresh()
 
+    @property
+    def default_size(self):
+        return (4, 4) if self.mode == "full" else (2, 2)
+
+    def _apply_mode(self):
+        full = self.mode == "full"
+        self.mode_button.setText("切换极简编辑器" if full else "切换完整编辑器")
+        self.task_button.setVisible(not full)
+        self.adoption.setVisible(not full)
+        for index in range(self.form.count()):
+            widget = self.form.itemAt(index).widget()
+            if widget:
+                widget.setVisible(not full)
+        if full:
+            if self.layout().indexOf(self.editor) < 0:
+                self.layout().addWidget(self.editor, 1)
+            self.editor.show()
+        else:
+            self.editor.hide()
+            self.layout().removeWidget(self.editor)
+
+    def set_view(self, mode):
+        """Restore the component variant without emitting an edit."""
+        if mode not in ("compact", "full"):
+            mode = "compact"
+        if mode == self.mode:
+            return
+        self.mode = mode
+        self._apply_mode()
+        self._refresh()
+
+    def _toggle_mode(self):
+        self.set_view("full" if self.mode == "compact" else "compact")
+        self.waveformModeChanged.emit(device_id(self.device), self.mode)
+
     def _refresh(self):
+        if self.mode == "full":
+            return
         task = self.session.task
         self.task_button.setText(
-            f"任务 {task.meta['name']} · v{task.meta['version']}" if task else "加载波形任务…")
-        self.task_button.setToolTip(self.editor.status.toolTip() or self.editor.status.text())
+            f"任务 {task.meta['name']} · v{task.meta['version']}" if task else "编辑波形…")
+        self.task_button.setToolTip(self.editor.specialized.status.toolTip())
         if task and task.sha256 != self._rendered_hash:
             self._build_fields()
             self._rendered_hash = task.sha256
@@ -110,20 +147,35 @@ class WaveformBlock(ComplexBlock):
                 widget = QtWidgets.QLineEdit()
                 widget.setFixedWidth(58)
                 widget.setObjectName("deviceBlockField")
-                widget.textEdited.connect(self._draft_edited)
-                widget.editingFinished.connect(self._parameters_edited)
+                widget.textEdited.connect(lambda _text, name=key: self._editing_started(name))
+                widget.returnPressed.connect(self._parameters_edited)
             widget.setToolTip(field.get("description", key))
+            widget.installEventFilter(self)
             self.fields[key] = widget
             self.form.addWidget(widget)
             unit = QtWidgets.QLabel(field.get("unit", ""))
             unit.setTextFormat(QtCore.Qt.PlainText)
             self.form.addWidget(unit)
         self.form.addStretch(1)
+        for name, (state, text) in self._statuses.items():
+            field = self.fields.get(name)
+            if field is not None:
+                field.setStyleSheet(field_style(state))
+                field.setToolTip(text or name)
+        self._apply_marks()
+        if self.mode == "full":
+            for index in range(self.form.count()):
+                widget = self.form.itemAt(index).widget()
+                if widget:
+                    widget.hide()
 
-    def _draft_edited(self):
+    def _editing_started(self, key=""):
         self._editing = True
         try:
-            self.session.invalidate("参数正在编辑，回车或失焦后生效")
+            channel = sorted(self._channels)[0] if self._channels else ""
+            if key and channel:
+                self.waveformEditing.emit(self.device_id(), f"{channel}~{key}")
+            self.session.invalidate("参数正在编辑，回车后生效")
         finally:
             self._editing = False
 
@@ -132,6 +184,7 @@ class WaveformBlock(ComplexBlock):
             return
         self._editing = True
         try:
+            before = dict(self.session.parameters)
             parameters = {}
             for field in self.session.task.meta["parameters"]:
                 key, kind = field["key"], field["type"]
@@ -146,10 +199,14 @@ class WaveformBlock(ComplexBlock):
                     value = float(widget.text())
                 parameters[key] = value
             self.session.set_parameters(parameters)
+            if parameters != before:
+                self.waveformEdited.emit(self.device_id(), parameters)
         except (ValueError, TypeError) as exc:
             self.session.invalidate(str(exc))
+            self.waveformFailed.emit(self.device_id(), str(exc))
         finally:
             self._editing = False
+            self.waveformCommitFinished.emit(self.device_id())
 
     def _open_editor(self):
         if self._dialog is not None:
@@ -168,38 +225,105 @@ class WaveformBlock(ComplexBlock):
         self.editor.setParent(self)
         self.editor.hide()
         self._dialog = None
+        self._apply_mode()
         self._refresh()
 
-    def set_storage_path(self, path):
-        self.storage_path = Path(path)
-        if not self.storage_path.exists():
+    def mark_selected(self, paths):
+        self._selected_paths = set(paths)
+        self._apply_marks()
+
+    def _apply_marks(self):
+        prefix = f"{self.device_id()}/waveform["
+        for key, field in self.fields.items():
+            set_glow(field, any(path.startswith(prefix) and path.endswith("]." + key)
+                                for path in self._selected_paths))
+
+    def pick_fields(self):
+        """Only offered once the service can resolve a task parameter."""
+        if "waveform.task_param" not in SWEEPABLE or self.mode != "compact":
+            return {}
+        return dict(self.fields)
+
+    def pick_slot(self, key):
+        fields = {item["key"]: item for item in (self.session.task.meta["parameters"]
+                                                 if self.session.task else [])}
+        field = fields.get(key, {})
+        channel = sorted(self._channels)[0] if self._channels else ""
+        return Slot(device=self.device_id(), kind="waveform.task_param",
+                    key={"channel": channel, "parameter": key},
+                    value=self.session.parameters.get(key),
+                    unit=field.get("unit", ""),
+                    label=f"{device_label(self.device)} · {field.get('label', key)}",
+                    type=field.get("type", "number")).as_dict()
+
+    def eventFilter(self, obj, event):
+        if self._picking and event.type() == QtCore.QEvent.MouseButtonPress:
+            key = next((name for name, field in self.pick_fields().items() if field is obj), "")
+            if key:
+                self.slotPicked.emit(self.pick_slot(key))
+            return True
+        if event.type() == QtCore.QEvent.FocusIn and obj in self.fields.values():
+            key = next((name for name, field in self.fields.items() if field is obj), "")
+            channel = sorted(self._channels)[0] if self._channels else ""
+            if key and channel:
+                self.waveformEditing.emit(self.device_id(), f"{channel}~{key}")
+        return super().eventFilter(obj, event)
+
+    def status_keys(self):
+        if self.session.task is None or not self.fields:
+            return ()
+        channel = sorted(self._channels)[0] if self._channels else ""
+        return tuple(f"{channel}~{key}" for key in self.fields)
+
+    def set_status(self, uid, key, state, text):
+        if uid != self.device_id():
+            return
+        if "~" not in key:
+            if key in self._channels:
+                for name in self.fields:
+                    self.set_status(uid, f"{key}~{name}", state, text)
+            return
+        channel, name = key.split("~", 1)
+        field = self.fields.get(name)
+        if field is None:
+            return
+        self._statuses[name] = (state, text)
+        field.setStyleSheet(field_style(state))
+        field.setToolTip(text or name)
+
+    def set_adopted(self, waveforms):
+        if not waveforms:
             return
         try:
-            record = json.loads(self.storage_path.read_text(encoding="utf-8"))
-            self.editor.set_definition(record["definition"])
-        except (ValueError, OSError, KeyError, TypeError) as exc:
-            self.editor.status.setText(f"采用记录恢复失败：{exc}")
-            self.editor.status.setToolTip(str(exc))
+            self._channels = set(waveforms)
+            first = next(iter(waveforms.values()))
+            definition = first["definition"] if isinstance(first, dict) else first
+            self.editor.set_definition(definition)
+            self._has_adopted = True
+            self.adoption.setText("当前快照已采用波形")
+        except (ValueError, KeyError, TypeError) as exc:
+            self.adoption.setText("波形计划恢复失败")
+            self.adoption.setToolTip(str(exc))
         self._refresh()
+
+    def _waveform_edited(self, _definition):
+        if self._has_adopted:
+            self.adoption.setText("采用版本已保存 · 当前编辑待采用")
 
     def _adopted(self, payload):
-        record = {"schema_version": 1, "device_id": device_id(self.device),
-                  "definition": payload["definition"],
-                  "result": payload["result"].to_payload(),
-                  "revision": payload["revision"]}
-        try:
-            self.storage_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self.storage_path.with_suffix(".tmp")
-            temporary.write_text(json.dumps(record, ensure_ascii=False, allow_nan=False), encoding="utf-8")
-            temporary.replace(self.storage_path)
-        except OSError as exc:
-            self.editor.status.setText(f"采用记录保存失败：{exc}")
-            self.editor.status.setToolTip(str(exc))
-            self._refresh()
+        result = payload["result"]
+        expected = {cid for cid, channel in self.device["channels"].items()
+                    if channel["kind"] in {"waveform_output", "rf_output"}
+                    and channel.get("direction", "out") in {"out", "inout"}}
+        if set(result.channels) != expected:
+            self.adoption.setText("生成的波形通道必须完整覆盖登记的输出通道")
             return
-        self.editor.status.setText("已采用并保存 · 未下发设备")
-        self._refresh()
-        self.waveformAdopted.emit(record)
+        self.waveformAdopted.emit({cid: {"definition": payload["definition"],
+                                         "sample_rate_hz": result.sample_rate_hz,
+                                         "unit": self.session.profile.unit}
+                                   for cid in result.channels})
+        self._has_adopted = True
+        self.adoption.setText("当前快照已采用波形")
 
     def shutdown(self):
         if getattr(self, "_closed", False):
@@ -208,7 +332,6 @@ class WaveformBlock(ComplexBlock):
         if self._dialog is not None:
             self._dialog.reject()
         self.editor.shutdown()
-        self.session.shutdown()
 
 
 def build_block(device, ports=None, parent=None):

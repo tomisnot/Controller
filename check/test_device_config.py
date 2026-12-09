@@ -25,8 +25,8 @@ class SizeTest(unittest.TestCase):
     def test_a_simple_device_takes_one_cell(self):
         self.assertEqual(block_size({"kind": "simple"}), (1, 1))
 
-    def test_a_declared_size_wins(self):
-        self.assertEqual(block_size({"kind": "timing", "settings": {"size": [4, 3]}}), (4, 3))
+    def test_registry_size_is_not_a_layout_declaration(self):
+        self.assertEqual(block_size({"kind": "timing", "settings": {"size": [4, 3]}}), (COLS, 3))
 
 
 class CanvasTest(unittest.TestCase):
@@ -86,6 +86,19 @@ class CanvasTest(unittest.TestCase):
         canvas.drag_to(edge)
         canvas.end_drag()
         self.assertGreaterEqual(canvas.pages(), 2)
+        page.close()
+
+    def test_layout_matches_only_registered_ids_and_clamps_values(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "layout.json").write_text(json.dumps({"version": 3, "cells": {
+            "a": {"page": 2, "row": 99, "col": 99, "w": 99, "h": 99},
+            "removed": {"page": 0, "row": 0, "col": 0, "w": 1, "h": 1},
+        }}), encoding="utf-8")
+        page = DeviceConfigPage(root)
+        page.set_devices(self.devices())
+        self.assertNotIn("removed", page.canvas.place)
+        self.assertEqual(page.canvas.place["a"]["w"], COLS)
+        self.assertEqual(page.canvas.place["a"]["h"], ROWS)
         page.close()
 
     def test_the_layout_file_is_written(self):
@@ -149,24 +162,6 @@ class CanvasTest(unittest.TestCase):
         self.assertLessEqual(abs(canvas.place["b"]["col"] - home["col"])
                              + abs(canvas.place["b"]["row"] - home["row"]), 2)
         page.close()
-
-
-class ConsoleTabsTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
-        cls.root = Path(__file__).resolve().parents[1]
-
-    def test_three_pages_and_a_full_grid(self):
-        from ctrl.app.shell import ConsoleWindow
-        window = ConsoleWindow(self.root / "data/app/registry.json", self.root / "data/app")
-        window.resize(1400, 900)
-        window.show()
-        self.app.processEvents()
-        titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-        self.assertEqual(titles, ["设备配置", "实验编排", "设备管理"])
-        self.assertEqual(len(window.config.canvas.cells), 44)
-        window.close()
 
 
 if __name__ == "__main__":

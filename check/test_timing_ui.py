@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import unittest
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -136,6 +137,7 @@ class EditorTest(unittest.TestCase):
 
     def editor(self):
         editor = DaqEditor(small_plan())
+        editor.confirm = lambda relations, edges: True
         editor.resize(900, 260)
         editor.show()
         self.app.processEvents()
@@ -313,6 +315,7 @@ class GridModeTest(unittest.TestCase):
 
     def editor(self):
         editor = DaqEditor(small_plan())
+        editor.confirm = lambda relations, edges: True
         editor.resize(900, 260)
         editor.show()
         self.app.processEvents()
@@ -334,6 +337,43 @@ class GridModeTest(unittest.TestCase):
         editor._set_mode("signal")
         after = [(i.start_ns, i.end_ns) for i in editor.plan().line("do_mot").sorted_intervals()]
         self.assertEqual(before, after)
+
+    def test_leaving_signal_mode_drops_relations_after_confirmation(self):
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 100.0, 1).with_relation("sig:1", "t0", 100.0)
+        editor = DaqEditor(plan)
+        asked = []
+        editor.confirm = lambda relations, edges: asked.append((relations, edges)) or False
+        editor._set_mode("signal")
+        self.assertEqual(editor.plan().form, "edges")
+        editor._set_mode("grid")
+        self.assertEqual(asked, [(1, 1)])
+        self.assertEqual(editor.plan().form, "edges")
+        self.assertTrue(editor.plan().relations())
+        editor.confirm = lambda relations, edges: True
+        editor._set_mode("grid")
+        self.assertEqual(editor.plan().form, "table")
+        self.assertEqual(editor.plan().relations(), [])
+        self.assertEqual(editor.plan().line("sig").edges[0].at, 100.0)
+
+    def test_the_document_form_follows_the_mode_and_restores(self):
+        from ctrl.timing_ui.mapping import restore_timing, timing_configuration
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 200.0, 1).with_edge("sig", 500.0, 0)
+        table = timing_configuration(plan)
+        self.assertEqual(table["form"], "table")
+        self.assertEqual(table["boundaries_ns"], [0.0, 200.0, 500.0, 1000.0])
+        self.assertEqual(table["channels"][0]["values"], [0.0, 1.0, 0.0])
+        restored = restore_timing(Plan(span_ns=1000.0, resolution_ns=1.0,
+                                      lines=[Line("sig", "Sig", 0, DO)]), table, [])
+        self.assertEqual(restored.form, "table")
+        self.assertEqual([(edge.at, edge.value) for edge in restored.line("sig").edges],
+                         [(200.0, 1.0), (500.0, 0.0)])
+        plan.form = "edges"
+        edges = timing_configuration(plan)
+        self.assertEqual(edges["form"], "edges")
+        self.assertEqual(edges["channels"][0]["initial"], 0.0)
+        self.assertEqual([edge["at_ns"] for edge in edges["channels"][0]["edges"]], [200.0, 500.0])
 
     def test_a_cell_flicks_one_column_of_one_line(self):
         editor = self.editor()
@@ -402,10 +442,11 @@ class BindingTest(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
     def devices(self):
-        from pathlib import Path
-        from ctrl.timing_ui.picker import devices_from_registry
+        from ctrl.timing_ui.mapping import trigger_inputs
         root = Path(__file__).resolve().parents[1]
-        return devices_from_registry(root / "data/device_manager/registry.json")
+        data = json.loads((root / "data/registry.json").read_text(encoding="utf-8"))
+        definitions = {row["id"]: row for row in data["devices"]}
+        return trigger_inputs(definitions, definitions["daq"])
 
     def test_the_registry_turns_into_pickable_devices(self):
         devices = self.devices()
@@ -422,51 +463,40 @@ class BindingTest(unittest.TestCase):
         self.assertIsNone(editor.plan().line("do_mot").device)
 
 
-class SnapshotTest(unittest.TestCase):
-    """The plan compiles to a run snapshot, and a snapshot rebuilds the plan."""
+class RegistryMappingTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
-    def test_the_plan_compiles_to_a_snapshot(self):
-        from ctrl.timing_ui.snapshot import to_spec
-        from ctrl.run_snapshot.compiler import prepare
-        prepared = prepare(to_spec(demo_plan()))
-        body = json.loads(prepared.snapshot.payload)
-        self.assertEqual(prepared.snapshot.hash, prepared.snapshot.hash)
-        self.assertEqual(len(body["timing"][0]["channels"]), 32)
-        self.assertTrue(body["compiled"])
+    def test_registered_channels_determine_the_timing_plan(self):
+        import json
+        from ctrl.timing_ui.mapping import plan_from_device
+        root = Path(__file__).resolve().parents[1]
+        data = json.loads((root / "data/registry.json").read_text(encoding="utf-8"))
+        row = next(item for item in data["devices"] if item["id"] == "daq")
+        plan = plan_from_device({**row, "channels": {**row["channels"], "trigger": {"kind": "trigger_input"}}})
+        self.assertEqual({line.id for line in plan.lines}, set(row["channels"]))
+        self.assertEqual(len(plan.lines), 32)
+        self.assertEqual(plan.span_ns, row["settings"]["timing"]["span_ns"])
+        self.assertEqual(plan.resolution_ns, row["settings"]["timing"]["resolution_ns"])
 
-    def test_the_snapshot_rebuilds_the_same_plan(self):
-        from ctrl.timing_ui.snapshot import from_body, to_spec
-        from ctrl.run_snapshot.compiler import prepare
-        source = demo_plan()
-        body = json.loads(prepare(to_spec(source)).snapshot.payload)
-        restored = from_body(body)
-        self.assertEqual(len(restored.lines), len(source.lines))
-        self.assertAlmostEqual(restored.span_ns, source.span_ns, delta=1.0)
-        for line in source.lines:
-            back = restored.line(line.id)
-            self.assertIsNotNone(back)
-            self.assertEqual([(i.start_ns, i.end_ns) for i in back.sorted_intervals()],
-                             [(i.start_ns, i.end_ns) for i in line.sorted_intervals()])
-            if line.device:
-                self.assertEqual([p.key for p in back.device.params],
-                                 [p.key for p in line.device.params])
-                for left, right in zip(line.device.params, back.device.params):
-                    self.assertAlmostEqual(left.value, right.value, places=6)
+    def test_draft_cannot_invent_a_channel(self):
+        from ctrl.timing_ui.mapping import restore_timing, timing_configuration
+        base = Plan(span_ns=1000, lines=[Line("do0", "DO0", 0, DO)])
+        configuration = timing_configuration(Plan(span_ns=1000, lines=[Line("other", "Other", 0, DO)]))
+        with self.assertRaises(TimingError):
+            restore_timing(base, configuration, [])
 
-    def test_a_changed_plan_is_a_different_snapshot(self):
-        from ctrl.timing_ui.snapshot import to_spec
-        from ctrl.run_snapshot.compiler import prepare
-        one = prepare(to_spec(demo_plan()))
-        edited = demo_plan().with_interval("do_spare", 0, 1_000_000)
-        two = prepare(to_spec(edited))
-        self.assertNotEqual(one.snapshot.hash, two.snapshot.hash)
-
-    def test_transient_state_is_not_in_the_snapshot(self):
-        from ctrl.timing_ui.snapshot import to_spec
-        spec = to_spec(demo_plan())
-        text = json.dumps(spec)
-        for word in ("view", "selected", "scroll"):
-            self.assertNotIn(word, text)
+    def test_registered_timing_entry_builds_a_timing_block(self):
+        import json
+        from ctrl.device_blocks import block_for
+        from ctrl.timing_ui.blocks import TimingBlock
+        root = Path(__file__).resolve().parents[1]
+        data = json.loads((root / "data/registry.json").read_text(encoding="utf-8"))
+        row = next(item for item in data["devices"] if item["id"] == "daq")
+        block = block_for(row)
+        self.assertIsInstance(block, TimingBlock)
+        self.assertEqual(len(block.editor.plan().lines), 32)
 
 
 class RelationTest(unittest.TestCase):
@@ -480,18 +510,147 @@ class RelationTest(unittest.TestCase):
         plan = self.plan().with_relation("do:2", "do:1", 50.0)
         self.assertEqual(plan.resolve()["do:2"], 150.0)
 
-    def test_moving_a_relative_edge_changes_the_delay_not_the_reference(self):
+    def test_moving_a_relative_edge_keeps_its_distance_and_moves_the_reference(self):
         plan = self.plan().with_relation("do:2", "do:1", 50.0)
         moved = plan.with_edge_time("do:2", 400.0)
         self.assertEqual(moved.edge("do:2").ref, "do:1")
-        self.assertEqual(moved.edge("do:2").delay, 300.0)
+        self.assertEqual(moved.edge("do:2").delay, 50.0)
         self.assertEqual(moved.resolve()["do:2"], 400.0)
+        self.assertEqual(moved.resolve()["do:1"], 350.0)
+
+    def test_clearing_an_absolute_time_frees_the_edge(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 200.0, 1)
+        editor = DaqEditor(plan)
+        editor.confirm = lambda relations, edges: True
+        editor.resize(800, 200)
+        editor.show()
+        editor._set_mode("signal")
+        app.processEvents()
+        editor.canvas._edit_edge_time("sig:1")
+        app.processEvents()
+        edit = editor.canvas._time_edit
+        self.assertTrue(edit.text())
+        edit.setText("")
+        editor.canvas._commit_edge_time("sig:1", edit)
+        self.assertTrue(editor.plan().edge("sig:1").is_relative)
+        self.assertEqual(editor.plan().edge("sig:1").ref, "t0")
+        self.assertAlmostEqual(editor.plan().resolve()["sig:1"], 200.0)
+
+    def test_typing_a_time_into_a_constrained_edge_is_refused(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 200.0, 1).with_relation("sig:1", "t0", 200.0)
+        editor = DaqEditor(plan)
+        editor.confirm = lambda relations, edges: True
+        editor.resize(800, 200)
+        editor.show()
+        editor._set_mode("signal")
+        app.processEvents()
+        seen = []
+        editor.canvas.warn = lambda message: seen.append(message)
+        editor.canvas._edit_edge_time("sig:1")
+        app.processEvents()
+        edit = editor.canvas._time_edit
+        self.assertIsNotNone(edit)
+        self.assertEqual(edit.text(), "")
+        edit.setText("5")
+        editor.canvas._commit_edge_time("sig:1", edit)
+        self.assertTrue(seen)
+        self.assertTrue(editor.plan().edge("sig:1").is_relative)
+        self.assertAlmostEqual(editor.plan().resolve()["sig:1"], 200.0)
+
+    def test_the_canvas_keeps_a_chosen_edge_marked(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 200.0, 1)
+        editor = DaqEditor(plan, device="dg")
+        editor.resize(900, 240)
+        editor.show()
+        editor._set_mode("signal")
+        app.processEvents()
+        canvas = editor.canvas
+        canvas.set_marked({"dg/timing/edge[sig:1].at"})
+        self.assertTrue(canvas._edge_time_marked(plan.line("sig").edges[0]))
+        canvas.repaint()
+        app.processEvents()
+
+    def test_a_chosen_distance_marks_the_dimension_not_the_edge(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 200.0, 1).with_edge("sig", 500.0, 0)
+        plan = plan.with_relation("sig:2", "sig:1", 300.0)
+        editor = DaqEditor(plan, device="dg")
+        editor.resize(900, 240)
+        editor.show()
+        editor._set_mode("signal")
+        app.processEvents()
+        canvas = editor.canvas
+        canvas.repaint()
+        canvas.set_marked({"dg/timing/edge[sig:2].delay"})
+        edge = plan.edge("sig:2")
+        self.assertFalse(canvas._edge_time_marked(edge))
+        self.assertTrue(canvas._edge_delay_marked(edge))
+        canvas.repaint()
+        app.processEvents()
+
+    def test_the_canvas_offers_timing_slots(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 200.0, 1)
+        editor = DaqEditor(plan, device="dg")
+        editor.confirm = lambda relations, edges: True
+        editor.resize(900, 240)
+        editor.show()
+        editor._set_mode("signal")
+        app.processEvents()
+        canvas = editor.canvas
+        canvas.set_pick_mode(True)
+        from PyQt5 import QtCore as Core
+        slot = canvas.slot_at(Core.QPoint(int(canvas._time_to_x(200.0)),
+                                          int(canvas._row_top(0) + 5)))
+        self.assertEqual(slot["kind"], "timing.edge.at")
+        self.assertEqual(slot["path"], "dg/timing/edge[sig:1].at")
+        self.assertAlmostEqual(slot["value"], 200.0)
+        editor._set_mode("grid")
+        canvas.set_pick_mode(True)
+        x = int(canvas._column_x(0) + canvas._column_width() / 2)
+        y = int(canvas._row_top(0) + canvas._row_height() / 2)
+        cell = canvas.slot_at(Core.QPoint(x, y))
+        self.assertEqual(cell["kind"], "timing.cell")
+        self.assertEqual(cell["path"], "dg/timing/cell[sig][0]")
+        header = canvas.slot_at(Core.QPoint(x, 10))
+        self.assertEqual(header["kind"], "timing.column.duration")
+        self.assertEqual(header["path"], "dg/timing/column[0].duration")
+
+    def test_the_signal_view_paints_edges_and_dimension_lines(self):
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+        plan = Plan(span_ns=1000.0, resolution_ns=1.0, lines=[Line("sig", "Sig", 0, DO)])
+        plan = plan.with_edge("sig", 200.0, 1).with_edge("sig", 500.0, 0)
+        plan = plan.with_relation("sig:2", "sig:1", 300.0)
+        editor = DaqEditor(plan)
+        editor.confirm = lambda relations, edges: True
+        editor.resize(900, 240)
+        editor.show()
+        editor._set_mode("signal")
+        app.processEvents()
+        editor.canvas.repaint()
+        self.assertEqual(len(editor.canvas._dimension_hits), 1)
+
+    def test_a_cell_toggles_on_and_off(self):
+        plan = Plan(span_ns=1000.0, lines=[Line("do", "线", 0, DO)])
+        plan = plan.with_cell("do", 200.0, 400.0, True)
+        self.assertAlmostEqual(level_at(plan.line("do"), plan, 300.0), 1.0)
+        plan = plan.with_cell("do", 200.0, 400.0, False)
+        self.assertAlmostEqual(level_at(plan.line("do"), plan, 300.0), 0.0)
+        self.assertEqual(plan.line("do").edges, [])
 
     def test_freezing_an_edge_drops_the_relation(self):
         plan = self.plan().with_relation("do:2", "do:1", 50.0)
-        frozen = plan.with_edge_absolute("do:2", 320.0)
-        self.assertEqual(frozen.edge("do:2").ref, "")
-        self.assertEqual(frozen.resolve()["do:2"], 320.0)
+        stored = plan.with_edge_absolute("do:2", 320.0)
+        self.assertEqual(stored.edge("do:2").ref, "")
+        self.assertEqual(stored.resolve()["do:2"], 320.0)
 
     def test_a_reference_cycle_is_refused(self):
         plan = self.plan().with_relation("do:2", "do:1", 50.0)
@@ -511,22 +670,14 @@ class RelationTest(unittest.TestCase):
         self.assertEqual([(w.start_ns, w.end_ns) for w in windows], [(500.0, 700.0)])
 
 
-class SnapshotRoundTripTest(unittest.TestCase):
-    """Plan -> spec -> frozen body -> plan, with edges rebuilt from the absolute edges."""
-
-    def test_the_snapshot_rebuilds_every_segment(self):
-        import json
-        from ctrl.run_snapshot.compiler import prepare
-        from examples.timing_demo import demo_plan
-        from ctrl.timing_ui.snapshot import from_body, to_spec
-        source = demo_plan()
-        body = json.loads(prepare(to_spec(source)).snapshot.payload)
-        back = from_body(body)
-        self.assertEqual(len(back.lines), len(source.lines))
-        for line in source.lines:
-            mine = [(w.start_ns, w.end_ns) for w in line.sorted_intervals()]
-            theirs = [(w.start_ns, w.end_ns) for w in back.line(line.id).sorted_intervals()]
-            self.assertEqual(mine, theirs, line.id)
+class TimingConfigurationTest(unittest.TestCase):
+    def test_editable_configuration_round_trips_edge_relations(self):
+        from ctrl.timing_ui.mapping import restore_timing, timing_configuration
+        base = Plan(span_ns=100, lines=[Line("do0", "DO0", 0, DO)])
+        source = base.with_edge("do0", 20, 1).with_edge("do0", 100, 0)
+        source = source.with_relation("do0:2", "do0:1", 80)
+        back = restore_timing(base, timing_configuration(source), [])
+        self.assertEqual(timing_configuration(source), timing_configuration(back))
 
 
 class DeviceBlockTest(unittest.TestCase):
@@ -546,16 +697,16 @@ class DeviceBlockTest(unittest.TestCase):
         from ctrl.timing_ui.blocks import build_block
         block = build_block(self.simple())
         drafts, seen = [], []
-        block.draftChanged.connect(lambda *item: drafts.append(item))
+        block.editingChanged.connect(lambda *item: drafts.append(item))
         block.changed.connect(lambda *item: seen.append(item))
         field = block.fields["delay"]
         field.setText("5")
         field.textEdited.emit("5")
         self.assertEqual(seen, [])
         self.assertEqual(drafts, [("mot", "delay", "5")])
-        field.editingFinished.emit()
+        field.returnPressed.emit()
         self.assertEqual(seen, [("mot", "delay", 5.0)])
-        field.editingFinished.emit()
+        field.returnPressed.emit()
         self.assertEqual(len(seen), 1)          # the same text does not submit twice
 
     def test_a_complex_device_is_asked_for_its_own_block(self):

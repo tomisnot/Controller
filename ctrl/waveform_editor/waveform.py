@@ -1,7 +1,7 @@
 """Validated waveform hand-off, independent of Qt, bridges and device drivers.
 
-Generation recipes stay in model/engine/tasks. This type owns a frozen snapshot
-of their output; hardware-specific encoding belongs in a driver adapter.
+Generation recipes stay in model/engine/tasks. This type owns a snapshot of
+their output; hardware-specific encoding belongs in a driver adapter.
 """
 from dataclasses import dataclass, field
 import json

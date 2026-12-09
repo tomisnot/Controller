@@ -54,7 +54,7 @@ page = DevicePanel(registry_port, state_port, body_factory=body_factory)
 
 返回 QWidget 或 None。自定义 QWidget 可以实现幂等 `shutdown()` 来解除自己的信号/任务；注册更新导致卡片重建和面板关闭时都会调用。组件保留固定宽度、名称、状态灯、驱动路径和上一条指令；内容区由宿主提供。
 
-默认 AWG/VSG 与独立程序入口、连接灯由本包 `widgets.py` 提供。`DeviceEntry.openRequested(device_id)` 请求宿主打开页面或程序。`ConnectionIndicator` 显示服务连接投影并发送操作请求，执行时由内核核对权限和状态。正式注册表允许声明呈现器，现有视图支持 simple、wave、iq、camera、slm、external 和 timing。工厂可按稳定 ID 提供卡片内容。
+默认 AWG/VSG 与独立程序入口、连接灯由本包 `widgets.py` 提供。`DeviceEntry.openRequested(device_id)` 请求宿主打开页面或程序。`ConnectionIndicator` 显示服务连接投影并发送操作请求，执行时由内核核对权限和状态。注册表不再声明呈现器；卡片内容由宿主 `body_factory` 按稳定 ID 提供。
 
 ## 文件归属
 
@@ -64,12 +64,9 @@ page = DevicePanel(registry_port, state_port, body_factory=body_factory)
 | `contracts.py` | 宿主适配接口，纯 Python 类型约定 |
 | `service_ports.py` | 正式设备服务的注册和状态端口 |
 | `registration_ui.py` | 改址、注册文件预览和候选处理对话框 |
-| `registry.py` | 演示文件的 Qt 通知、校验、主动载入和原子写入 |
-| `demo_backend.py` | 演示用的注册数据与模拟状态（夹具） |
 | `registration_editor.py` | 注册信息编辑器：按 key/值类型生成控件 |
-| `test_panel.py`、`test_embedding.py` | 交互、文件保存、连接状态及嵌入生命周期检查 |
 
-`RegistryDocument(path)` 的输入为独立演示文件，传入 `initial=...` 可创建演示数据。主应用通过 `ServicePorts` 使用[设备内核的正式注册协议](device_manager.md#注册表与主前端)。
+演示/测试夹具已移到 `check/registry_fixture.py` 与 `check/demo_backend.py`，不进入 `ctrl` 正式包。主应用通过 `ServicePorts` 使用[设备内核的正式注册协议](device_manager.md#注册表与主前端)。
 
 ## 检查
 
@@ -81,7 +78,7 @@ D:/python310/python.exe check/run.py device_panel
 
 ```python
 from ctrl.device_panel import DevicePanel
-from examples.device_demo import create_demo_backend
+from check.demo_backend import create_demo_backend  # 测试夹具，不属于正式服务
 
 registry, state = create_demo_backend(registry_path)
 page = DevicePanel(registry, state)

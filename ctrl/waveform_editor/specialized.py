@@ -15,12 +15,11 @@ class SpecializedWaveformEditor(W.QWidget):
     generation_failed = QtCore.pyqtSignal(str)
     freeRequested = QtCore.pyqtSignal(dict)
 
-    def __init__(self, profile=None, parent=None, *, session=None, bindings=None, device_id=None, slot="default"):
+    def __init__(self, profile=None, parent=None, *, session=None):
         super().__init__(parent)
         self._owns_session = session is None
         self.session = session or TaskSession(profile, self)
         self.profile = self.session.profile
-        self.bindings, self.device_id, self.slot = bindings, device_id, slot
         self._editing, self._closed, self._rendered_hash = False, False, None
         self.fields = {}
         root = W.QVBoxLayout(self)
@@ -39,8 +38,6 @@ class SpecializedWaveformEditor(W.QWidget):
         head.addWidget(self.title, 1)
         self._button(head, "载入代码", self._load_code)
         self._button(head, "编辑代码…", self.edit_code)
-        self.binding_button = self._button(head, "关联…", self.binding_dialog)
-        self.binding_button.setEnabled(self.bindings is not None)
         more = W.QToolButton()
         more.setText("更多")
         more.setPopupMode(W.QToolButton.InstantPopup)
@@ -232,22 +229,6 @@ class SpecializedWaveformEditor(W.QWidget):
         box.addWidget(note)
         dialog.exec_()
 
-    def bind_current(self, bindings=None, device_id=None, slot=None):
-        self.current_result()  # Publish only a successfully generated current source/parameter revision.
-        target = bindings or self.bindings
-        uid = device_id or self.device_id
-        if target is None or not uid:
-            raise ValueError("请先指定注册表和设备")
-        reference = target.bind(uid, slot or self.slot, self.session.task)
-        self.status.setText("设备任务关联已保存；未上传波形")
-        return reference
-
-    def load_bound_task(self, *, reload=True):
-        if self.bindings is None or not self.device_id:
-            raise ValueError("请先指定注册表和设备")
-        task = self.bindings.load(self.device_id, self.slot, reload=reload)
-        self.set_task_source(task.source)
-
     def _load_code(self):
         path, _ = W.QFileDialog.getOpenFileName(self, "载入任务定义", "", "Python (*.py)")
         if path:
@@ -298,10 +279,6 @@ class SpecializedWaveformEditor(W.QWidget):
         buttons.rejected.connect(dialog.reject)
         box.addWidget(buttons)
         dialog.exec_()
-
-    def binding_dialog(self):
-        from .task_binding_dialog import TaskBindingDialog
-        TaskBindingDialog(self).exec_()
 
     def shutdown(self):
         if self._closed:

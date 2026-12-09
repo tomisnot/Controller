@@ -1,40 +1,29 @@
 # 实验室控制台
 
-正式入口是项目根目录的 `Controller.py`，源码位于 `ctrl/app/`。
+从 Controller 根目录双击 `启动.bat`，或运行 `D:\python310\python.exe Controller.py`。
 
-## 三页结构
-
-| 页 | 内容 |
+| 页 | 用途 |
 |---|---|
-| 设备配置 | 8×6 网格上的设备块，可拖动、翻页，布局保存在 `data/app/layout.json` |
-| 实验编排 | 当前为占位页；DAQ / DG / PulseStreamer 编辑器作为设备块放在“设备配置”中 |
-| 设备管理 | 类别树、设备卡片、注册信息侧栏 |
+| 设备配置 | 按注册表创建设备块。所有设备自动参与实验，编辑参数、时序或采用波形。 |
+| 任务编排 | 选取扫描参数：点「选取扫描参数」进入选取态，随后在设备块里点一个参数；Esc 退出。每个变量一行，可展开编辑取值方式（列表/线性/对数/表达式）、方向、值和预览；顶部显示轴数与点数。扫描值随快照保存，运行、导出和运行备份都带上 `plan`。 |
+| 运行 | 运行当前快照；查看运行状态，导入/导出当前快照。 |
+| 设备管理 | 编辑设备登记、查看连接和读回，执行维护操作。 |
 
-## 波形设备块
+当前快照是唯一可编辑计划。回车只保存，运行直接提交快照，不做校验或编译。波形任务参数的轴只把值写进任务参数，不生成配方。有扫描计划时：建立 `data/runtime/sequences/<时间>/`，写入 `plan.json`、`point-0001.json` 和 `results/`，然后每秒应用一个点，组件上的值跟着变，结束后恢复原快照。没有扫描时，运行成功后把快照本身备份到 `data/runtime/snapshots/`。
 
-AWG/VSG 是复杂设备，块内由设备自己决定。当前块保留旧版简洁外观：
+## 数据位置
 
-- 一个任务按钮；
-- 下方是按任务声明自动生成的参数行；
-- 点击任务按钮打开完整波形编辑器弹窗，保留代码编辑、任务载入/保存、生成、预览、采用和展开功能；
-- 两处共用同一个 `TaskSession`。
+| 路径 | 内容 |
+|---|---|
+| `data/registry.json` | 控制台启动读取的设备注册表，登记了 60 台设备。 |
+| `data/waveform_tasks/` | 可载入的波形任务源文件；任务由当前快照参数选择，不登记在注册表。 |
+| `data/initial_snapshot.json` | 启动基准快照；没有当前快照时从它填入设备参数。 |
+| `data/runtime/gui/layout.json` | 按设备 ID 保存块的位置和大小。 |
+| `data/runtime/current_snapshot.json` | 唯一可编辑计划；含设备参数、时序、波形、环境、期望和扫描计划。 |
+| `data/runtime/snapshots/` | 没有扫描时，运行成功后备份的快照。 |
+| `data/runtime/sequences/` | 有扫描时的运行文件夹：`plan.json`、`point-0001.json`、`results/`。 |
+| `data/runtime/service/` | 生效注册、运行状态、端点、日志与快照仓库。 |
 
-## 数据
+注册表可直接改，也可在设备管理页改。服务运行时，手工改完文件后在管理页点「载入文件修改」，核对差异并提交。停机期间的文件修改在下次启动时校验并生效。
 
-- `data/app/registry.json`：控制台认可的 44 台设备预设；
-- `data/app/base_snapshot.json`：基础时序快照；
-- `data/app/layout.json`：本地布局；
-- `data/app/waveforms/`：波形采用记录；
-- `data/app/runs/`：本地快照历史。
-
-重新生成基础配置：
-
-```powershell
-D:\python310\python.exe tools/make_base.py
-```
-
-## 启动
-
-```powershell
-D:\python310\python.exe Controller.py
-```
+接口和保存规则见 [运行快照](run_snapshot_spec.md)。服务生命周期见 [设备管理内核](device_manager.md)。

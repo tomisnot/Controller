@@ -1,6 +1,6 @@
 # 专用波形任务协议与接入
 
-专用模式是操作面板组件。任务定义决定公开自由度，注册表记录设备与任务的关联，驱动继续负责硬件通信。编辑和生成均不自动上传或播放波形。
+专用模式是操作面板组件。任务定义决定公开自由度，任务源码、版本、参数和摘要作为运行参数进入草稿/快照；注册表只声明设备能力。驱动继续负责硬件通信。编辑和生成均不自动上传或播放波形。
 
 ## 文件职责
 
@@ -9,8 +9,6 @@
 | tasks.py | 无 Qt 的任务协议、静态元数据解析、编译和生成 |
 | task_session.py | 独立于 QWidget 的草稿、修订号和后台进程状态 |
 | specialized.py | 紧凑参数表单、代码编辑、预览和采用 |
-| task_bindings.py | 任务源码发布与注册表关联，无设备 I/O |
-| task_binding_dialog.py | 可选的注册表文件和设备选择界面 |
 | workbench.py | 四种视图的装配与单向展开 |
 | ../../examples/waveform_tasks/ | 独立具体示例，核心模块不导入它们 |
 
@@ -40,38 +38,15 @@ block.adopted.connect(on_adopted)
 
 完整工作台使用 `WaveformEditor.load_task_file(path)` 自动进入第四个视图。通用和专用草稿分别保留。“展开到通用工作台”使用当前已生成的 v2 定义并附上任务来源；后续通用编辑不会反向改变专用任务。
 
-## 注册表关联
+## 任务选择
 
-```python
-from ctrl.device_panel.registry import RegistryDocument
-from ctrl.waveform_editor import RegistryTaskBindings, SpecializedWaveformEditor
-
-bindings = RegistryTaskBindings(RegistryDocument(registry_path))
-block = SpecializedWaveformEditor(profile, bindings=bindings,
-                                  device_id="awg-main", slot="CH1")
-block.load_bound_task(reload=True)
-```
-
-注册表中对应 device 的可选字段为：
-
-```json
-{"waveform_tasks": {"CH1": {
-  "id": "example.aom_tone",
-  "version": "1",
-  "sha256": "<64 位源码摘要>",
-  "source_file": "waveform_tasks/<摘要>.py"
-}}}
-```
-
-设备 ID 加槽位标识一条关联。槽位由宿主约定，例如 default、CH1；不根据设备类别或驱动文件猜测。参数值属于实验方案，不写入此关联。当前适配 RegistryDocument 文件接口；生产设备管理服务尚未接入此功能。其他宿主可提供等价的 path、data、device、commit、reload 接口。
-
-“应用代码”只替换当前任务草稿，参数恢复新定义默认值；“另存任务代码”保存可编辑文件；“更新关联”则在当前版本成功生成后，发布按 SHA256 命名的源码并提交注册表引用。“刷新”显式重新读取注册表，没有文件轮询。已有绑定保持旧内容，只有主动更新关联才切换版本；即使 version 文本不变，源码摘要仍能区分修改。已发布文件遭改写会报错。注册表提交失败可能留下未引用的源码文件，但不会自动删除历史版本。
+任务不属于设备注册。用户从文件载入任务代码，生成并采用后，任务源码、ID、版本和摘要**作为波形参数**写进实验草稿/快照。注册表只声明设备的波形能力（`settings.waveform_profile`），不保存任务默认值、槽位或源码路径。
 
 ## 实验快照与无 GUI 生成
 
 专用方案使用 `schema_version=3`，保存完整任务源码、ID、版本、摘要及参数。会话还保存设备能力快照；生成后包含 resolved v2 定义。载入方案后需重新生成才可采用。普通 `generate(definition, profile)` 支持专用方案；在无 GUI 调用中同步执行可信任务代码。
 
-当前快照完整保存单文件任务，外部文件、第三方库版本和校准资产尚不自动打包。任务应尽量自包含、确定性生成，避免读取 GUI 状态或控制设备。未来实验提交层还需保存实际设备设置、执行结果及环境信息。
+当前快照完整保存单文件任务，外部文件、第三方库版本和校准资产尚不自动打包。任务应尽量自包含、确定性生成，避免读取 GUI 状态或控制设备。快照保存任务定义、源码摘要和参数；`resolved` 可选。没有 `resolved` 时，采样率和点数在导入或执行时生成，不保存 samples。运行结果经运行记录保存。
 
 ## 检查
 

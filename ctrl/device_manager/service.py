@@ -7,6 +7,8 @@ import threading
 
 from .model import DeviceError, require
 
+MAX_REQUEST_BYTES = 32_000_000
+
 
 class DeviceService:
     def __init__(self, manager, port=0, shutdown_callback=None, *, run_snapshots=None):
@@ -30,7 +32,8 @@ class DeviceService:
                     actor = next((side for side, token in service.tokens.items() if hmac.compare_digest(supplied, token)), None)
                     require(actor is not None, "unauthorized", "需要服务端签发的调用令牌")
                     length = int(self.headers.get("Content-Length", "0"))
-                    require(0 < length <= 8_000_000, "invalid_request", "请求大小应为 1–8000000 字节")
+                    require(0 < length <= MAX_REQUEST_BYTES, "invalid_request",
+                            f"请求大小应为 1–{MAX_REQUEST_BYTES} 字节")
                     self.connection.settimeout(15)
                     request = json.loads(self.rfile.read(length))
                     require(isinstance(request, dict) and set(request) <= {"op", "args"}, "invalid_request", "请求字段无效")

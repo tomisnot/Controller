@@ -22,14 +22,15 @@ class AppLaunchTests(unittest.TestCase):
     def gui_data(self, root):
         gui = root / "gui"
         gui.mkdir()
-        for name in ("base_snapshot.json", "registry.json"):
-            shutil.copy2(ROOT / "data" / "app" / name, gui / name)
+        shutil.copy2(ROOT / "data/registry.json", root / "registry.json")
+        shutil.copytree(ROOT / "data/waveform_tasks", root / "waveform_tasks",
+                        ignore=shutil.ignore_patterns("__pycache__"))
         return gui
 
     def run_launch(self, service_data, gui_data, shot):
         return subprocess.run(
             [sys.executable, str(LAUNCH), "--service-data", str(service_data),
-             "--data", str(gui_data), "--shot", str(shot)],
+             "--data", str(gui_data), "--registry", str(gui_data.parent / "registry.json"), "--shot", str(shot)],
             cwd=str(ROOT), env=self.environment(), capture_output=True, text=True,
             encoding="utf-8", timeout=30)
 
@@ -59,7 +60,7 @@ class AppLaunchTests(unittest.TestCase):
                 self.assertEqual(json.loads(endpoint.read_text(encoding="utf-8"))["pid"], pid)
                 client = DeviceClient.from_endpoint(endpoint)
                 snapshot = client.snapshot()
-                self.assertEqual(len(snapshot["devices"]), 44)
+                self.assertEqual(len(snapshot["devices"]), 60)
                 self.assertIn("blue", {row["card"]["identity"]["id"] for row in snapshot["devices"]})
             finally:
                 endpoint = service_data / "endpoint.json"

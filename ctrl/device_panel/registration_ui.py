@@ -10,13 +10,13 @@ _TRANSPORT_LABELS = {
     "vxi11": "网口 VXI-11", "hislip": "网口 HiSLIP", "tcp_socket": "TCP Socket",
     "usb_tmc": "USB TMC", "usb_serial": "USB 转串口", "rs232": "RS-232", "rs485": "RS-485",
     "gpib": "GPIB", "ni_daq": "NI-DAQ", "gpib_board": "GPIB 板", "gateway": "网关 / 复用器",
-    "sim": "虚拟", "none": "无命令通道", "unconfigured": "未配置", "legacy": "兼容地址",
+    "sim": "虚拟", "none": "无命令通道", "unconfigured": "未配置",
 }
 _FIELDS = {
     "host": "主机", "port": "端口", "instrument": "仪器服务名", "scope": "地址作用域（可选）",
     "serial": "序列号", "vendor_id": "厂商 ID", "product_id": "产品 ID", "interface": "接口",
     "station": "从站号", "board": "板卡号", "primary": "主地址", "secondary": "次地址",
-    "device": "设备名", "gateway": "网关 ID", "channel": "通道号", "name": "虚拟设备名", "address": "地址",
+    "device": "设备名", "gateway": "网关 ID", "channel": "通道号", "name": "虚拟设备名",
 }
 
 
@@ -30,7 +30,7 @@ class EndpointDialog(W.QDialog):
         self.fields = {}
         self.transport = W.QComboBox()
         for value in transports:
-            if value not in {"unconfigured", "legacy", "none"} or (
+            if value not in {"unconfigured", "none"} or (
                     not proposal and value in {"none", initial["transport"]}):
                 self.transport.addItem(_TRANSPORT_LABELS.get(value, value), value)
         self.transport.setCurrentIndex(max(self.transport.findData(initial["transport"]), 0))
@@ -262,8 +262,8 @@ class CandidatesDialog(W.QDialog):
         dialog = W.QDialog(self)
         dialog.setWindowTitle("登记新设备")
         form = W.QFormLayout(dialog)
-        uid, name, driver, category = W.QLineEdit(), W.QLineEdit(), W.QComboBox(), W.QComboBox()
-        driver.addItems(self.ports.snapshot["drivers"])
+        uid, name, driver, category = W.QLineEdit(), W.QLineEdit(), W.QLineEdit(), W.QComboBox()
+        driver.setPlaceholderText("ctrl/device_manager/sim.py")
         category.setEditable(True)
         category.addItems(self.ports.snapshot["categories"] or ["未分类"])
         for label, control in (("设备 ID", uid), ("名称", name), ("驱动", driver), ("类别", category)):
@@ -275,7 +275,7 @@ class CandidatesDialog(W.QDialog):
         if dialog.exec_() != W.QDialog.Accepted:
             return None
         return {"spec": {"id": uid.text().strip(), "label": name.text().strip(),
-                         "driver": driver.currentText(), "category": category.currentText(),
+                         "driver": driver.text().strip(), "category": category.currentText(),
                          "simulated": candidate["endpoint"]["transport"] == "sim"}}
 
     def _correct(self):

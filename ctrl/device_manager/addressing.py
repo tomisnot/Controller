@@ -2,7 +2,7 @@
 from ipaddress import IPv6Address
 import re
 
-from .model import DeviceError, require
+from .model import require
 
 
 # Typical capabilities. A provider advertises what the installed adapter can
@@ -22,7 +22,6 @@ TRANSPORTS = {
     "sim": ("provider", "device", "simulated"),
     "none": ("none", "none", "not_applicable"),
     "unconfigured": ("none", "none", "unknown"),
-    "legacy": ("none", "driver_specific", "unknown"),
 }
 
 _FIELDS = {
@@ -40,7 +39,6 @@ _FIELDS = {
     "sim": (("name",), ()),
     "none": ((), ()),
     "unconfigured": ((), ()),
-    "legacy": (("address",), ()),
 }
 
 
@@ -111,16 +109,6 @@ def normalize_endpoint(raw):
     return out
 
 
-def legacy_endpoint(address):
-    """Conservative conversion of old records. COM and unknown VISA syntax
-    keep their original address until an operator supplies the transport."""
-    if not address.strip():
-        return {"transport": "unconfigured"}
-    if address.startswith("sim://"):
-        return normalize_endpoint({"transport": "sim", "name": address[6:]})
-    return normalize_endpoint({"transport": "legacy", "address": address})
-
-
 def endpoint_label(endpoint):
     transport = endpoint["transport"]
     if transport == "none":
@@ -133,12 +121,10 @@ def endpoint_label(endpoint):
 
 
 def driver_address(endpoint):
-    """Compatibility spelling for adapters receiving a DeviceSpec.address."""
+    """Render one structured endpoint as the stable address string adapters receive."""
     t = endpoint["transport"]
     if t in {"none", "unconfigured"}:
         return ""
-    if t == "legacy":
-        return endpoint["address"]
     if t == "sim":
         return "sim://" + endpoint["name"]
     if t in {"vxi11", "hislip"}:
@@ -166,10 +152,6 @@ def endpoint_key(endpoint):
     if t in {"none", "unconfigured"}:
         return None
     scope = endpoint.get("scope", "local")
-    if t == "legacy":
-        equivalent = _legacy_equivalent(endpoint["address"], scope)
-        if equivalent is not None:
-            return endpoint_key(equivalent)
     if t in {"rs232", "usb_serial"}:
         return (scope, "serial", endpoint["port"])
     if t == "rs485":
@@ -186,50 +168,11 @@ def transport_resource(endpoint):
     scope = endpoint.get("scope", "local")
     if t in {"rs232", "usb_serial", "rs485"}:
         return (scope, "serial", endpoint["port"])
-    if t == "legacy":
-        equivalent = _legacy_equivalent(endpoint["address"], scope)
-        if equivalent is not None:
-            return transport_resource(equivalent)
     if t == "gateway":
         return (scope, "gateway", endpoint["gateway"])
     return endpoint_key(endpoint)
 
 
-def _legacy_equivalent(address, scope):
-    """Recognize common old spellings for conflict checks, retaining the driver address."""
-    raw = None
-    if re.fullmatch(r"COM[1-9][0-9]*", address, re.IGNORECASE) or address.startswith("/dev/"):
-        raw = {"transport": "rs232", "port": address}
-    elif match := re.fullmatch(r"GPIB([0-9]+)::([0-9]+)(?:::(\d+))?(?:::INSTR)?", address, re.IGNORECASE):
-        board, primary, secondary = match.groups()
-        raw = {"transport": "gpib", "board": int(board), "primary": int(primary)}
-        if secondary is not None:
-            raw["secondary"] = int(secondary)
-    elif match := re.fullmatch(r"GPIB([0-9]+)", address, re.IGNORECASE):
-        raw = {"transport": "gpib_board", "board": int(match[1])}
-    elif re.fullmatch(r"Dev[0-9]+", address, re.IGNORECASE):
-        raw = {"transport": "ni_daq", "device": address}
-    elif match := re.fullmatch(
-            r"USB0::(0x[0-9a-f]+|[0-9]+)::(0x[0-9a-f]+|[0-9]+)::([^:]+)(?:::([0-9]+))?::INSTR",
-            address, re.IGNORECASE):
-        vendor, product, serial, interface = match.groups()
-        raw = {"transport": "usb_tmc", "serial": serial, "interface": int(interface or 0),
-               "vendor_id": int(vendor, 16 if vendor.lower().startswith("0x") else 10),
-               "product_id": int(product, 16 if product.lower().startswith("0x") else 10)}
-    elif match := re.fullmatch(r"TCPIP0::([^:]+)(?:::([^:]+))?::INSTR", address, re.IGNORECASE):
-        host, instrument = match.groups()
-        raw = {"transport": "hislip" if instrument and instrument.lower().startswith("hislip") else "vxi11",
-               "host": host}
-        if instrument is not None:
-            raw["instrument"] = instrument
-    elif match := re.fullmatch(r"(\[[^\]]+\]|[^:]+):([0-9]+)", address):
-        raw = {"transport": "tcp_socket", "host": match[1], "port": int(match[2])}
-    if raw is not None:
-        try:
-            return normalize_endpoint({**raw, "scope": scope})
-        except DeviceError:
-            pass
-    return None
 
 
 def normalize_identity(raw):

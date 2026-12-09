@@ -11,6 +11,9 @@ from ctrl.device_manager.catalog import PORT_KINDS
 DEVICE_KINDS = (("simple", "简单"), ("complex", "复杂"),
                 ("independent", "独立"), ("timing", "时序"))
 PARAMETER_KINDS = ("number", "integer", "boolean", "string", "samples")
+PARAMETER_WIDGETS = (("", "自动"), ("line", "单行"), ("scientific", "数值"),
+                     ("combo", "下拉"), ("multiline", "多行"),
+                     ("richtext", "富文本"), ("color", "颜色"))
 DIRECTIONS = ("in", "out", "inout")
 IDENTITIES = (("manual", "人工登记"), ("endpoint_only", "仅端点"), ("reported", "设备自报"))
 
@@ -22,8 +25,7 @@ def row_spec(row):
         parameters[item["key"]] = {"label": item.get("label", item["key"]),
                                      "kind": "number", "unit": item.get("unit", ""),
                                      "minimum": item.get("minimum"),
-                                     "maximum": item.get("maximum"),
-                                     "initial": item.get("initial"), "writable": True}
+                                     "maximum": item.get("maximum"), "writable": True}
     address = str(row.get("address", ""))
     transport = "sim" if address.startswith("demo://") else "none"
     name = address.split("://", 1)[1] if "://" in address else row["id"]
@@ -31,7 +33,7 @@ def row_spec(row):
             "category": row.get("category", "未分类"), "kind": row.get("kind", "simple"),
             "simulated": True, "identity": {"kind": "manual"},
             "endpoint": {"transport": transport, "name": name},
-            "driver": {"entry": row.get("driver", ""), "version": ""},
+            "driver": row.get("driver", ""),
             "parameters": parameters, "channels": row.get("channels") or {},
             "actions": row.get("actions") or {}, "settings": row.get("settings") or {}}
 
@@ -57,9 +59,9 @@ def _text(value):
 class ScalarEditor(QtWidgets.QWidget):
     """One key, one control: bool -> checkbox, number -> line edit, enum -> combo."""
 
-    def __init__(self, value, *, key="", choices=(), integer=False, parent=None):
+    def __init__(self, value, *, key="", choices=(), integer=False, text=False, parent=None):
         super().__init__(parent)
-        self.key, self.integer = key, integer
+        self.key, self.integer, self.text = key, integer, text
         self.choices_data = []
         box = QtWidgets.QHBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
@@ -77,7 +79,7 @@ class ScalarEditor(QtWidgets.QWidget):
             self.widget = QtWidgets.QLineEdit(_text(value))
             if integer:
                 self.widget.setValidator(QtGui.QIntValidator(-10 ** 9, 10 ** 9, self))
-            elif isinstance(value, (int, float)) or value is None:
+            elif not text and (isinstance(value, (int, float)) or value is None):
                 self.widget.setValidator(QtGui.QDoubleValidator(-1e12, 1e12, 6, self))
         self.widget.setMinimumWidth(150)
         box.addWidget(self.widget)
@@ -90,6 +92,8 @@ class ScalarEditor(QtWidgets.QWidget):
             return (self.choices_data[self.widget.currentIndex()]
                     if self.choices_data else self.widget.currentText())
         raw = self.widget.text()
+        if self.text:
+            return raw.strip()
         if raw.strip() == "" and not isinstance(self.widget.validator(), QtGui.QIntValidator):
             return ""
         try:
@@ -117,16 +121,17 @@ class DictEditor(QtWidgets.QWidget):
         choices = self.enums.get(key)
         if isinstance(item, dict):
             return DictEditor(item, enums=self.enums)
-        return ScalarEditor(item, key=key, choices=choices or ())
+        return ScalarEditor(item, key=key, choices=choices or (), text=isinstance(item, str),
+                           integer=isinstance(item, int) and not isinstance(item, bool))
 
     def value(self):
         return {key: editor.value() for key, editor in self.fields.items()}
 
 
 class ParametersTable(QtWidgets.QWidget):
-    """Parameters: key/label/kind/unit/range/initial/writable, one row each."""
+    """Parameters: key/label/kind/unit/range/writable, one row each."""
 
-    COLUMNS = ("键", "名称", "类型", "单位", "下限", "上限", "初值", "可写")
+    COLUMNS = ("键", "名称", "类型", "单位", "下限", "上限", "可写", "控件")
 
     def __init__(self, parameters, parent=None):
         super().__init__(parent)
@@ -156,10 +161,17 @@ class ParametersTable(QtWidgets.QWidget):
         self.table.insertRow(row)
         cells = (key, item.get("label", ""), item.get("kind", "number"), item.get("unit", ""),
                  _text(item.get("minimum")), _text(item.get("maximum")),
-                 _text(item.get("initial")), "1" if item.get("writable", True) else "0")
+                 "1" if item.get("writable", True) else "0")
         for column, value in enumerate(cells):
             self.table.setItem(row, column, QtWidgets.QTableWidgetItem(value))
         self.table.setCellWidget(row, 2, self._combo(PARAMETER_KINDS, cells[2]))
+        widget_combo = QtWidgets.QComboBox()
+        for value, caption in PARAMETER_WIDGETS:
+            widget_combo.addItem(caption, value)
+        saved = str(item.get("widget") or "")
+        widget_combo.setCurrentIndex(max(0, [value for value, _ in PARAMETER_WIDGETS].index(saved)
+                                         if saved in [value for value, _ in PARAMETER_WIDGETS] else 0))
+        self.table.setCellWidget(row, 7, widget_combo)
 
     def _combo(self, choices, current):
         combo = QtWidgets.QComboBox()
@@ -184,8 +196,11 @@ class ParametersTable(QtWidgets.QWidget):
                     "unit": self.table.item(row, 3).text() if self.table.item(row, 3) else "",
                     "minimum": _number(self.table.item(row, 4).text() if self.table.item(row, 4) else ""),
                     "maximum": _number(self.table.item(row, 5).text() if self.table.item(row, 5) else ""),
-                    "initial": _number(self.table.item(row, 6).text() if self.table.item(row, 6) else ""),
-                    "writable": (self.table.item(row, 7).text() if self.table.item(row, 7) else "1") not in ("0", "false", "")}
+                    "writable": (self.table.item(row, 6).text() if self.table.item(row, 6) else "1") not in ("0", "false", "")}
+            widget = self.table.cellWidget(row, 7)
+            chosen = (widget.currentData() or "") if widget is not None else ""
+            if chosen:
+                item["widget"] = chosen
             result[key] = item
         return result
 
@@ -246,13 +261,16 @@ class ChannelsTable(QtWidgets.QWidget):
             key = (self.table.item(row, 0).text() if self.table.item(row, 0) else "").strip()
             if not key:
                 continue
-            result[key] = {"kind": self.table.cellWidget(row, 1).currentText(),
-                           "direction": self.table.cellWidget(row, 2).currentText(),
-                           "number": _number(self.table.item(row, 3).text() if self.table.item(row, 3) else "", True),
-                           "unit": self.table.item(row, 4).text() if self.table.item(row, 4) else "",
-                           "minimum": _number(self.table.item(row, 5).text() if self.table.item(row, 5) else ""),
-                           "maximum": _number(self.table.item(row, 6).text() if self.table.item(row, 6) else ""),
-                           "initial": _number(self.table.item(row, 7).text() if self.table.item(row, 7) else "")}
+            item = {"kind": self.table.cellWidget(row, 1).currentText(),
+                    "direction": self.table.cellWidget(row, 2).currentText(),
+                    "number": _number(self.table.item(row, 3).text() if self.table.item(row, 3) else "", True),
+                    "unit": self.table.item(row, 4).text() if self.table.item(row, 4) else "",
+                    "minimum": _number(self.table.item(row, 5).text() if self.table.item(row, 5) else ""),
+                    "maximum": _number(self.table.item(row, 6).text() if self.table.item(row, 6) else "")}
+            initial = _number(self.table.item(row, 7).text() if self.table.item(row, 7) else "")
+            if initial is not None:
+                item["initial"] = initial
+            result[key] = item
         return result
 
 
@@ -301,11 +319,9 @@ class RegistrationEditor(QtWidgets.QWidget):
         self.endpoint_edit = DictEditor(spec.get("endpoint") or {"transport": "sim"},
                                         enums={"transport": [(key, key) for key in transport_catalog()]})
         box.addWidget(self.endpoint_edit)
-        driver = spec.get("driver")
-        if isinstance(driver, dict):
-            self.driver_edit = DictEditor(driver)
-        else:
-            self.driver_edit = DictEditor({"entry": driver or "", "version": ""})
+        self.driver_edit = QtWidgets.QLineEdit(spec.get("driver") or "")
+        self.driver_edit.setPlaceholderText("ctrl/device_manager/sim.py")
+        box.addWidget(QtWidgets.QLabel("驱动模块路径"))
         box.addWidget(self.driver_edit)
 
         self._section(box, "参数")
@@ -318,8 +334,6 @@ class RegistrationEditor(QtWidgets.QWidget):
 
         self._section(box, "设置")
         settings = deepcopy(spec.get("settings") or {})
-        for key in ("block", "timed_by", "waveform_profile", "driver_path"):
-            settings.setdefault(key, "")
         self.settings_edit = DictEditor(settings)
         box.addWidget(self.settings_edit)
 
@@ -340,7 +354,7 @@ class RegistrationEditor(QtWidgets.QWidget):
                     identity={"kind": self.identity_edit.value()},
                     simulated=bool(self.simulated_edit.value()),
                     endpoint=self.endpoint_edit.value(),
-                    driver=self.driver_edit.value(),
+                    driver=self.driver_edit.text().strip(),
                     parameters=self.parameters_edit.value(),
                     channels=self.channels_edit.value(),
                     settings={key: value for key, value in self.settings_edit.value().items()

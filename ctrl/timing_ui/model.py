@@ -1,9 +1,9 @@
-"""Edges are the truth here; intervals are what they look like.
+"""The editable timing plan: a line is an initial level plus ordered edges.
 
-A line is an initial level plus ordered edges. An edge is either an absolute time or
-"this other edge plus a delay" - a relation. Everything the UI shows (capsules, table
-columns, signal traces) is derived from the same edge list, so switching views can
-never lose a relation: relations do not live in the view.
+An edge is either an absolute time or "this other edge plus a delay" - a relation.
+The plan is the in-memory working copy for both documents: the table view reads
+columns derived from the edges, the signal view reads the edges and their relations
+directly. The document that gets stored is decided by plan.form.
 """
 from __future__ import annotations
 
@@ -55,13 +55,17 @@ class Device:
     label: str
     kind: str = "simple"
     params: list = field(default_factory=list)
+    trigger_channel: str = ""
+
+    @property
+    def binding(self):
+        return f"{self.id}/{self.trigger_channel}" if self.trigger_channel else self.id
 
     def param(self, key):
         return next((item for item in self.params if item.key == key), None)
 
     def copy(self):
-        return Device(self.id, self.label, self.kind,
-                      [item.copy() for item in self.params])
+        return replace(self, params=[item.copy() for item in self.params])
 
 
 T0 = "t0"
@@ -121,6 +125,7 @@ class Plan:
     span_ns: float = 1_000_000.0
     resolution_ns: float = 1.0
     lines: list = field(default_factory=list)
+    form: str = "table"
 
     # -- lookups ----------------------------------------------------------- #
     def line(self, line_id):
@@ -231,24 +236,32 @@ class Plan:
 
     # -- edits (pure) ------------------------------------------------------ #
     def with_edge_time(self, edge_id, time_ns):
-        """Move an edge. A relative edge keeps its relation: its delay changes."""
+        """Move an edge. A constrained edge carries its relation group with it, so the
+        distances that bind the group never change; only the distance field can edit them."""
         def edit(plan):
             edge = plan.edge(edge_id)
             if edge is None:
                 raise TimingError(f"没有边沿 {edge_id}", f"edge[{edge_id}]")
-            if edge.is_relative:
-                times = plan.resolve()
-                base = 0.0 if edge.ref == T0 else times.get(edge.ref)
-                if base is None:
-                    raise TimingError(f"引用了不存在的边沿 {edge.ref}",
-                                      f"edge[{edge_id}].ref")
-                edge.delay = float(time_ns) - base
-            else:
-                edge.at = float(time_ns)
+            times = plan.resolve()
+            delta = float(time_ns) - times[edge_id]
+            anchor, seen = edge, set()
+            while anchor.is_relative:
+                if anchor.id in seen:
+                    raise TimingError("边沿的引用成环了", f"edge[{edge_id}]")
+                seen.add(anchor.id)
+                if not anchor.ref or anchor.ref == T0:
+                    anchor.delay += delta
+                    return
+                parent = plan.edge(anchor.ref)
+                if parent is None:
+                    raise TimingError(f"引用了不存在的边沿 {anchor.ref}",
+                                      f"edge[{anchor.id}].ref")
+                anchor = parent
+            anchor.at = float(anchor.at or 0.0) + delta
         return self._edit(edit)
 
     def with_edge_absolute(self, edge_id, time_ns):
-        """Freeze a relative edge into an absolute time (drops the relation)."""
+        """Resolve a relative edge into an absolute time (drops the relation)."""
         def edit(plan):
             edge = plan.edge(edge_id)
             if edge is None:
@@ -295,7 +308,7 @@ class Plan:
         return self._edit(edit)
 
     def with_cell(self, line_id, start_ns, end_ns, on):
-        """Table semantics: one column of one line is switched on or off."""
+        """Table semantics: paint one cell on or off, its neighbours keep their levels."""
         def edit(plan):
             line = plan.line(line_id)
             if line is None:
@@ -304,16 +317,21 @@ class Plan:
             if end <= start:
                 raise TimingError("格子需要正的宽度", f"line[{line_id}]")
             times = plan.resolve()
-            keep = []
-            for edge in line.edges:
+            previous = _level_at(plan, line, start - 1e-9) if start > 0 else float(line.initial)
+            following = _level_at(plan, line, end)
+            target = _default_level(plan, line, start) if on else float(line.initial)
+            at_start, at_end = [], []
+            for edge in list(line.edges):
                 moment = times[edge.id]
-                if moment <= start or moment >= end:
-                    keep.append(edge)
-            line.edges = keep
-            if on:
-                level = _default_level(plan, line, start)
-                _append_edge(plan, line_id, start, level)
-                _append_edge(plan, line_id, end, line.initial)
+                if abs(moment - start) < 1e-9:
+                    at_start.append(edge)
+                elif abs(moment - end) < 1e-9:
+                    at_end.append(edge)
+            if start == 0:
+                line.initial = target
+            else:
+                _set_boundary(line, start, target, previous, at_start)
+            _set_boundary(line, end, following, target, at_end)
         return self._edit(edit)
 
     def with_column(self, index, duration_ns):
@@ -395,10 +413,31 @@ class Plan:
 
     def copy(self):
         plan = Plan(self.name, self.span_ns, self.resolution_ns,
-                    [line.copy() for line in self.lines])
+                    [line.copy() for line in self.lines], self.form)
         for line in plan.lines:
             line._plan = plan
         return plan
+
+    def with_form(self, form):
+        if form not in ("table", "edges"):
+            raise TimingError("文档形态应为 table 或 edges", "plan.form")
+        plan = self.copy()
+        plan.form = form
+        return plan
+
+    def relations(self):
+        return [(line, edge) for line in self.lines for edge in line.edges if edge.is_relative]
+
+    def without_relations(self):
+        """Resolve every relation into an absolute instant; the level function is unchanged."""
+        def edit(plan):
+            times = plan.resolve()
+            for line in plan.lines:
+                for edge in line.edges:
+                    if edge.is_relative:
+                        edge.at = times[edge.id]
+                        edge.ref, edge.delay = "", 0.0
+        return self._edit(edit)
 
     def __post_init__(self):
         for line in self.lines:
@@ -525,6 +564,29 @@ def _merged(self):
 
 
 Plan.merged = _merged
+
+def _level_at(plan, line, moment):
+    """The level one line holds at an instant, before any edge that lands on it."""
+    times = plan.resolve()
+    value = float(line.initial)
+    for edge in sorted(line.edges, key=lambda item: times[item.id]):
+        if times[edge.id] <= moment:
+            value = float(edge.value)
+        else:
+            break
+    return value
+
+
+def _set_boundary(line, tick, want, current, existing):
+    """One cell boundary: drop it, retarget it, or create it."""
+    if abs(float(want) - float(current)) < 1e-12:
+        line.edges = [edge for edge in line.edges if edge not in existing]
+    elif existing:
+        for edge in existing:
+            edge.value = float(want)
+    else:
+        _append_edge(line._plan, line.id, tick, want)
+
 
 def _default_level(plan, line, start_ns):
     """What "on" means for this line: 1 for digital, the last value for analog."""

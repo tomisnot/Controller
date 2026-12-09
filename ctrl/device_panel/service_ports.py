@@ -30,7 +30,6 @@ class ServiceRegistry(QtCore.QObject):
         definitions = []
         for device in candidate["devices"]:
             definition = deepcopy(self.ports.records[device["id"]]["spec"])
-            definition.pop("address", None)
             definition.update(label=device["name"], category=device["category"])
             if isinstance(device.get("settings"), dict):
                 definition["settings"] = deepcopy(device["settings"])
@@ -46,11 +45,8 @@ class ServiceRegistry(QtCore.QObject):
         definitions = []
         for key, record in self.ports.records.items():
             definition = deepcopy(record["spec"])
-            definition.pop("address", None)
             if key == uid:
-                patch = deepcopy(spec)
-                patch.pop("address", None)
-                definition.update(patch)
+                definition.update(deepcopy(spec))
             definitions.append(definition)
         document = {"version": REGISTRY_VERSION,
                     "registry_revision": self.data["registry_revision"],
@@ -58,20 +54,10 @@ class ServiceRegistry(QtCore.QObject):
         self.ports.command("registry_apply",
                            {"document": document, "reason": "从设备管理页编辑登记"})
 
-    def edit(self, uid, name, category, before=None, move=False, fields=None):
+    def edit(self, uid, name, category, before=None, move=False):
         data = deepcopy(self.data)
         device = next(device for device in data["devices"] if device["id"] == uid)
         device.update(name=name.strip(), category=category)
-        for key, value in (fields or {}).items():
-            if key == "kind" and value:
-                device["kind"] = value
-            elif key == "block":
-                settings = dict(device.get("settings") or {})
-                if value:
-                    settings["block"] = value
-                else:
-                    settings.pop("block", None)
-                device["settings"] = settings
         if move and before != uid:
             data["devices"].remove(device)
             index = next((i for i, item in enumerate(data["devices"]) if item["id"] == before),
@@ -215,15 +201,13 @@ class ServicePorts(QtCore.QObject):
         for record in self.records.values():
             card = record["card"]
             identity = card["identity"]
-            params = [{"key": key, **value} for key, value in card["description"]["parameters"].items()
-                      if value["kind"] != "samples"]
+            params = [{"key": key, **value} for key, value in card["description"]["parameters"].items()]
             spec = record["spec"]
             result.append({"id": identity["id"], "name": identity["label"], "category": identity["category"],
-                           "driver": identity["driver_path"] or identity["driver"] or "—",
+                           "driver": identity["driver"] or "—",
                            "address": identity["address_label"], "kind": identity["kind"],
                            "parameters": params, "settings": deepcopy(spec.get("settings") or {}),
-                           "channels": deepcopy(spec.get("channels") or {}),
-                           "summary": (spec.get("settings") or {}).get("summary", "")})
+                           "channels": deepcopy(spec.get("channels") or {})})
         return result
 
     def _project(self, uid, card):
@@ -233,7 +217,7 @@ class ServicePorts(QtCore.QObject):
         for key, parameter in params.items():
             slots = state["values"].get(key, {})
             _, evidence = parameter_evidence(slots)
-            values[key] = evidence["value"] if evidence else parameter["initial"]
+            values[key] = evidence["value"] if evidence else None
         self.values[uid] = values
         self.drafts[uid] = {key: value for key, value in self.drafts.get(uid, {}).items() if key in params}
         self.connections[uid] = ("failed" if state["connection"] == "disconnected" and state["error"]
@@ -352,15 +336,7 @@ class ServicePorts(QtCore.QObject):
     def _parse(self, uid, key, raw):
         metadata = dict(self.records[uid]["card"]["description"]["parameters"][key])
         metadata.pop("initial")
-        parameter = Parameter(**metadata)
-        if parameter.kind == "boolean":
-            words = {"true": True, "false": False, "1": True, "0": False}
-            if raw.strip().lower() not in words:
-                raise ValueError("布尔参数请输入 true/false 或 1/0")
-            value = words[raw.strip().lower()]
-        else:
-            value = {"number": float, "integer": int, "string": str}[parameter.kind](raw)
-        return parameter.validate(value, key)
+        return Parameter(**metadata).parse_text(raw, key)
 
     def submit(self, uid, key=None):
         if uid in self.pending or uid in self.connection_jobs:

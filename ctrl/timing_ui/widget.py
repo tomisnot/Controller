@@ -7,12 +7,14 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .compile import level_at, to_pattern
 from .blocks import build_block
-from .model import AO, DO, DaqError, Interval, Plan
+from ctrl.pick import Slot
 
-ROW_H = 26          # preferred height; lanes stretch to fill the window
+from .model import AO, DO, T0, DaqError, Interval, Plan
+
+ROW_H = 30          # preferred height; lanes stretch to fill the window
 MIN_ROW = 18
-HEADER_W = 148
-RULER_H = 30
+HEADER_W = 170
+RULER_H = 36
 BAR_H = 18
 PAD = 10
 EDGE_GRIP = 6
@@ -72,7 +74,7 @@ def _nice_step(span_ns, width):
 class BlockPopup(QtWidgets.QFrame):
     """A channel header's device block. Leave it and it is gone."""
 
-    changed = QtCore.pyqtSignal(str, str, float)
+    changed = QtCore.pyqtSignal(str, str, object)
     editRequested = QtCore.pyqtSignal(str)
 
     def __init__(self, line, parent=None, factory=None):
@@ -80,17 +82,17 @@ class BlockPopup(QtWidgets.QFrame):
         self.setObjectName("daqPopup")
         self.setStyleSheet("QFrame#daqPopup { background:#ffffff; border:1px solid #d9dee5;"
                            " border-radius:8px; }"
-                           "QLabel#daqPopupTitle { font-size:13px; font-weight:600; color:#23262b; }"
-                           "QLabel#deviceBlockLabel { color:#5b6472; font-size:12px; }"
-                           "QLabel#deviceBlockUnit { color:#8b93a1; font-size:12px; }"
-                           "QLabel#deviceBlockNote { color:#5b6472; font-size:12px; }"
+                           "QLabel#daqPopupTitle { font-size:17px; font-weight:600; color:#23262b; }"
+                           "QLabel#deviceBlockLabel { color:#5b6472; font-size:14px; }"
+                           "QLabel#deviceBlockUnit { color:#8b93a1; font-size:14px; }"
+                           "QLabel#deviceBlockNote { color:#5b6472; font-size:14px; }"
                            "QLineEdit#deviceBlockField { border:1px solid #dfe3e8; border-radius:4px;"
-                           " padding:2px 4px; font-size:12px; }"
+                           " padding:2px 4px; font-size:14px; }"
                            "QPushButton#deviceBlockLink { border:none; background:transparent;"
                            " color:#2f6fd0; text-align:left; font-weight:600; padding:0; }"
                            "QPushButton#deviceBlockLink:hover { color:#1c4f9c; }"
                            "QPushButton#deviceBlockButton { border:1px solid #d8dce2; border-radius:5px;"
-                           " padding:3px 10px; font-size:12px; background:#fbfbfc; }")
+                           " padding:3px 10px; font-size:14px; background:#fbfbfc; }")
         self._line_id = line.id
         box = QtWidgets.QVBoxLayout(self)
         box.setContentsMargins(10, 8, 10, 8)
@@ -109,10 +111,10 @@ class BlockPopup(QtWidgets.QFrame):
 
 
 class EdgePopup(QtWidgets.QFrame):
-    """One edge's relation: follow another edge plus a delay, or freeze to a time."""
+    """One edge's relation: follow another edge plus a delay, or fix it to a time."""
 
     applied = QtCore.pyqtSignal(str, str, float)
-    frozen = QtCore.pyqtSignal(str, float)
+    made_absolute = QtCore.pyqtSignal(str, float)
 
     def __init__(self, plan, edge_id, parent=None):
         super().__init__(parent)
@@ -157,15 +159,15 @@ class EdgePopup(QtWidgets.QFrame):
         layout.addLayout(time_row)
         buttons = QtWidgets.QHBoxLayout()
         apply_button = QtWidgets.QPushButton("用参考")
-        freeze_button = QtWidgets.QPushButton("改成绝对")
+        absolute_button = QtWidgets.QPushButton("改成绝对")
         apply_button.setObjectName("daqButton")
-        freeze_button.setObjectName("daqButton")
+        absolute_button.setObjectName("daqButton")
         buttons.addWidget(apply_button)
-        buttons.addWidget(freeze_button)
+        buttons.addWidget(absolute_button)
         layout.addLayout(buttons)
         self._ref.currentIndexChanged.connect(self._sync)
         apply_button.clicked.connect(self._apply)
-        freeze_button.clicked.connect(self._freeze)
+        absolute_button.clicked.connect(self._make_absolute)
         self._sync()
 
     def _sync(self):
@@ -177,11 +179,12 @@ class EdgePopup(QtWidgets.QFrame):
         self.applied.emit(self._edge_id, self._ref.currentData() or "",
                           self._delay.value() * 1000.0)
 
-    def _freeze(self):
-        self.frozen.emit(self._edge_id, self._time.value() * 1000.0)
+    def _make_absolute(self):
+        self.made_absolute.emit(self._edge_id, self._time.value() * 1000.0)
 
 
 class DaqCanvas(QtWidgets.QWidget):
+    slotPicked = QtCore.pyqtSignal(dict)
     """Narrow lanes. Hover a lane for its knobs, click a bar to edit its ends."""
 
     planEdited = QtCore.pyqtSignal(object)
@@ -207,6 +210,13 @@ class DaqCanvas(QtWidgets.QWidget):
         self._mode = "bars"
         self._grid_hover = None
         self._ends = {}
+        self._signal_selected = ""
+        self._dimension_hits = []
+        self._time_edit = None
+        self.warn = None
+        self._device = ""
+        self._picking = False
+        self._marked = set()
         self.setMouseTracking(True)
         self.setFocusPolicy(QtCore.Qt.StrongFocus)
         self.setMinimumWidth(HEADER_W + 320)
@@ -216,6 +226,64 @@ class DaqCanvas(QtWidgets.QWidget):
         self._fit_height()
 
     # -- contract ---------------------------------------------------------- #
+    def set_device(self, uid):
+        self._device = str(uid or "")
+
+    def set_pick_mode(self, on):
+        self._picking = bool(on)
+        self.setCursor(QtCore.Qt.CrossCursor if on else QtCore.Qt.ArrowCursor)
+        self.update()
+
+    def set_marked(self, paths):
+        """Sweep variables stay marked after pick mode ends."""
+        self._marked = set(paths)
+        self.update()
+
+    def _edge_time_marked(self, edge):
+        return f"{self._device}/timing/edge[{edge.id}].at" in self._marked
+
+    def _edge_delay_marked(self, edge):
+        return f"{self._device}/timing/edge[{edge.id}].delay" in self._marked
+
+    def slot_at(self, pos):
+        """One addressable timing value under the cursor, as a pick slot."""
+        if not self._device:
+            return None
+        if self._mode == "grid":
+            column = self._column_at(pos.x())
+            edges = self._boundaries()
+            if pos.y() < RULER_H and pos.x() >= HEADER_W:
+                duration = edges[column + 1] - edges[column]
+                return Slot(self._device, "timing.column.duration", {"column": column},
+                            value=duration, unit="ns", type="number").as_dict()
+            index = self._row_at(pos.y())
+            if index < 0 or pos.x() < HEADER_W:
+                return None
+            line = self._plan.lines[index]
+            level = level_at(line, self._plan, (edges[column] + edges[column + 1]) / 2)
+            return Slot(self._device, "timing.cell",
+                        {"channel": line.id, "column": column},
+                        value=float(level), unit="", type="number").as_dict()
+        if self._mode == "signal":
+            for rect, edge_id, _ref, delay in self._dimension_hits:
+                if rect.contains(QtCore.QPointF(pos)):
+                    return Slot(self._device, "timing.edge.delay", {"edge": edge_id},
+                                value=float(delay), unit="ns", type="number").as_dict()
+            index = self._row_at(pos.y())
+            if index < 0 or pos.x() < HEADER_W:
+                return None
+            edge_id = self._edge_at(index, self._x_to_time(pos.x()))
+            if not edge_id:
+                return None
+            edge = self._plan.edge(edge_id)
+            times = self._plan.resolve()
+            if edge.is_relative:
+                return Slot(self._device, "timing.edge.delay", {"edge": edge_id},
+                            value=float(edge.delay), unit="ns", type="number").as_dict()
+            return Slot(self._device, "timing.edge.at", {"edge": edge_id},
+                        value=float(times[edge_id]), unit="ns", type="number").as_dict()
+        return None
+
     def plan(self):
         return self._plan
 
@@ -228,6 +296,9 @@ class DaqCanvas(QtWidgets.QWidget):
     def set_plan(self, plan):
         self._plan = plan
         self._selected = ("", -1)
+        self._signal_selected = ""
+        self._dimension_hits = []
+        self._hide_time_edit()
         self._drag = None
         self._snap = None
         self._view_start = 0.0
@@ -399,13 +470,126 @@ class DaqCanvas(QtWidgets.QWidget):
         """The edge of this line nearest to the cursor, if it is close enough."""
         line = self._plan.lines[index]
         times = self._plan.resolve()
-        tolerance = self._view_span * EDGE_GRIP / max(1.0, self._track().width())
+        tolerance = self._view_span * max(EDGE_GRIP, 10) / max(1.0, self._track().width())
         best, gap = None, tolerance
         for edge in line.edges:
             delta = abs(times[edge.id] - time_ns)
             if delta <= gap:
                 best, gap = edge.id, delta
         return best
+
+    def _hide_time_edit(self):
+        editor = getattr(self, "_time_edit", None)
+        if editor is not None:
+            self._time_edit = None
+            try:
+                editor.editingFinished.disconnect()
+            except TypeError:
+                pass
+            editor.deleteLater()
+
+    def _edit_edge_time(self, edge_id):
+        """Inline box at the edge: its own instant, blank when the instant is derived."""
+        self._hide_time_edit()
+        edge = self._plan.edge(edge_id)
+        if edge is None:
+            return
+        index = next((i for i, line in enumerate(self._plan.lines)
+                      if any(item.id == edge_id for item in line.edges)), -1)
+        if index < 0:
+            return
+        times = self._plan.resolve()
+        x = self._time_to_x(times[edge_id])
+        y = self._row_top(index) + self._row_height() / 2 - 10
+        edit = QtWidgets.QLineEdit(self)
+        edit.setObjectName("daqEndValue")
+        edit.setAlignment(QtCore.Qt.AlignCenter)
+        edit.setText("" if edge.is_relative else fmt_us(times[edge_id]))
+        edit.setProperty("origin", edit.text())
+        edit.setGeometry(int(x) - 38, int(y), 76, 20)
+        edit.show()
+        edit.setFocus()
+        edit.selectAll()
+        edit.editingFinished.connect(lambda: self._commit_edge_time(edge_id, edit))
+        self._time_edit = edit
+
+    def _commit_edge_time(self, edge_id, edit):
+        if getattr(edit, "_settled", False):
+            return
+        edit._settled = True
+        text = edit.text().strip()
+        origin = edit.property("origin") or ""
+        if getattr(self, "_time_edit", None) is edit:
+            self._time_edit = None
+        edit.deleteLater()
+        if text == origin:
+            self.update()
+            return
+        edge = self._plan.edge(edge_id)
+        if not text:
+            if edge is not None and not edge.is_relative:
+                times = self._plan.resolve()
+                try:
+                    updated = self._plan.with_relation(edge_id, T0, times[edge_id])
+                except DaqError as exc:
+                    self.problemRaised.emit(exc.message)
+                    return
+                self._emit(updated)
+            self.update()
+            return
+        if edge is not None and edge.is_relative:
+            self._over_defined("这条边沿的时刻由引用关系决定。再给它一个时刻就是过定义，" +
+                               "要改时刻，请先改两沿之间的距离，或解除关系。")
+            self.update()
+            return
+        try:
+            value = float(text) * 1000.0
+        except ValueError:
+            self.problemRaised.emit("时刻需要数值（µs）")
+            return
+        try:
+            updated = self._plan.with_edge_time(edge_id, value)
+        except DaqError as exc:
+            self.problemRaised.emit(exc.message)
+            return
+        self._emit(updated)
+
+    def _over_defined(self, message):
+        if self.warn is not None:
+            self.warn(message)
+            return
+        QtWidgets.QMessageBox.warning(self, "过定义", message)
+
+    def _edit_relation(self, edge_id, ref, delay_ns, rect):
+        edit = QtWidgets.QLineEdit(self)
+        edit.setObjectName("daqEndValue")
+        edit.setAlignment(QtCore.Qt.AlignCenter)
+        edit.setText(fmt_us(delay_ns))
+        edit.setGeometry(int(rect.center().x()) - 38, int(rect.center().y()) - 10, 76, 20)
+        edit.show()
+        edit.setFocus()
+        edit.selectAll()
+        edit.editingFinished.connect(lambda: self._commit_relation(edge_id, ref, edit))
+
+    def _commit_relation(self, edge_id, ref, edit):
+        if getattr(edit, "_settled", False):
+            return
+        edit._settled = True
+        text = edit.text().strip()
+        edit.deleteLater()
+        if not text:
+            return
+        try:
+            delay = float(text) * 1000.0
+        except ValueError:
+            self.problemRaised.emit("距离需要数值（µs）")
+            return
+        try:
+            updated = self._plan.with_relation(edge_id, ref, delay)
+        except DaqError as exc:
+            self.problemRaised.emit(exc.message)
+            return
+        self._emit(updated)
 
     def _cell_at(self, index, time_ns):
         edges = self._boundaries()
@@ -428,8 +612,10 @@ class DaqCanvas(QtWidgets.QWidget):
         self._close_popup()
         if line.device is None:
             return
-        self._popup = BlockPopup(line, self, getattr(self, "block_factory", None))
-        self._popup.changed.connect(self._param_changed)
+        factory = getattr(self, "block_factory", None)
+        self._popup = BlockPopup(line, self, factory)
+        if factory is None:
+            self._popup.changed.connect(self._param_changed)
         self._popup.editRequested.connect(self.deviceEditRequested)
         self._popup.adjustSize()
         index = self._plan.lines.index(line)
@@ -602,6 +788,8 @@ class DaqCanvas(QtWidgets.QWidget):
                          QtGui.QColor("#fbfbfc"))
         for index, line in enumerate(self._plan.lines):
             self._paint_lane(painter, index, line)
+        self._paint_marks(painter)
+        self._paint_relations(painter)
         self._paint_ends(painter)
         self._paint_overlay(painter)
         self._paint_ruler(painter)
@@ -625,12 +813,12 @@ class DaqCanvas(QtWidgets.QWidget):
     def _paint_ruler(self, painter):
         track = self._track()
         font = QtGui.QFont(self.font())
-        font.setPixelSize(11)
+        font.setPixelSize(13)
         painter.setFont(font)
         if self._mode == "grid":
             edges = self._boundaries()
             width = self._column_width()
-            font.setPixelSize(9)
+            font.setPixelSize(11)
             painter.setFont(font)
             for index, (left, right) in enumerate(zip(edges, edges[1:])):
                 x = self._column_x(index)
@@ -673,7 +861,7 @@ class DaqCanvas(QtWidgets.QWidget):
         painter.setBrush(colour)
         painter.drawRoundedRect(QtCore.QRectF(10, top + self._row_height() / 2 - 3, 6, 6), 3, 3)
         font = QtGui.QFont(self.font())
-        font.setPixelSize(12)
+        font.setPixelSize(14)
         painter.setFont(font)
         painter.setPen(QtGui.QColor(TEXT))
         name = line.device.label if line.device else line.label
@@ -699,7 +887,7 @@ class DaqCanvas(QtWidgets.QWidget):
             painter.drawRoundedRect(rect, 4, 4)
             if rect.width() > 70:
                 small = QtGui.QFont(self.font())
-                small.setPixelSize(10)
+                small.setPixelSize(12)
                 painter.setFont(small)
                 painter.setPen(QtGui.QColor(colour.darker(125)))
                 painter.drawText(rect.adjusted(6, 0, -4, 0),
@@ -740,6 +928,154 @@ class DaqCanvas(QtWidgets.QWidget):
             if x2 - x1 < 1:
                 continue
             painter.drawRect(QtCore.QRectF(x1, high, x2 - x1, low - high))
+        # transitions are the objects you grab; the selection paints the whole instant
+        times = self._plan.resolve()
+        selected = next((edge for edge in line.edges if edge.id == self._signal_selected), None)
+        if selected is not None:
+            x = self._time_to_x(times[selected.id])
+            if HEADER_W - 4 <= x <= self.width() + 4:
+                painter.setPen(QtGui.QPen(QtGui.QColor(ACCENT), 2.4))
+                painter.drawLine(QtCore.QPointF(x, top),
+                                 QtCore.QPointF(x, top + self._row_height()))
+        for edge in line.edges:
+            moment = times[edge.id]
+            x = self._time_to_x(moment)
+            if x < HEADER_W - 2 or x > self.width() + 2:
+                continue
+            y = self._signal_y(index, float(edge.value))
+            is_selected = edge.id == self._signal_selected
+            painter.setPen(QtGui.QPen(QtGui.QColor(ACCENT if is_selected else "#ffffff"), 1.4))
+            painter.setBrush(QtGui.QColor(ACCENT if is_selected else colour))
+            radius = 4.4 if is_selected else 3.6
+            painter.drawEllipse(QtCore.QPointF(x, y), radius, radius)
+            if edge.is_relative:
+                painter.setPen(QtGui.QPen(QtGui.QColor(colour).darker(115), 1))
+                painter.drawLine(QtCore.QPointF(x, y - 8), QtCore.QPointF(x, y - 2))
+            else:
+                self._paint_edge_time(painter, x, index, moment)
+            if self._edge_time_marked(edge):
+                painter.setPen(QtGui.QPen(QtGui.QColor(245, 197, 24, 100), 3))
+                painter.drawLine(QtCore.QPointF(x, top),
+                                 QtCore.QPointF(x, top + self._row_height()))
+                painter.setPen(QtGui.QPen(QtGui.QColor(245, 197, 24), 2.4))
+                painter.setBrush(QtCore.Qt.NoBrush)
+                painter.drawEllipse(QtCore.QPointF(x, y), 7.6, 7.6)
+
+    def _paint_edge_time(self, painter, x, index, moment):
+        """An absolute edge writes its own instant at the centre of its vertical line."""
+        text = fmt_ns(moment)
+        font = QtGui.QFont(self.font())
+        font.setPixelSize(12)
+        painter.save()
+        painter.setFont(font)
+        metrics = painter.fontMetrics()
+        left = x - metrics.horizontalAdvance(text) / 2
+        baseline = self._row_top(index) + self._row_height() / 2 + metrics.ascent() / 2 - 1
+        path = QtGui.QPainterPath()
+        path.addText(left, baseline, font, text)
+        painter.setPen(QtGui.QPen(QtGui.QColor("#ffffff"), 3.2))
+        painter.setBrush(QtCore.Qt.NoBrush)
+        painter.drawPath(path)
+        painter.setPen(QtCore.Qt.NoPen)
+        painter.setBrush(QtGui.QColor("#33414f"))
+        painter.drawPath(path)
+        painter.restore()
+
+    def _signal_y(self, index, value):
+        top = self._row_top(index)
+        height = self._row_height()
+        return top + 5 if float(value) else top + height - 7
+
+    def _edge_value(self, edge_id):
+        for line in self._plan.lines:
+            for edge in line.edges:
+                if edge.id == edge_id:
+                    return float(edge.value)
+        return 0.0
+
+    def _paint_relations(self, painter):
+        """Dimension lines in the drawing-office style, floating over the lanes."""
+        self._dimension_hits = []
+        if self._mode != "signal":
+            return
+        times = self._plan.resolve()
+        where = {edge.id: index for index, line in enumerate(self._plan.lines)
+                 for edge in line.edges}
+        placed = []
+        for index, line in enumerate(self._plan.lines):
+            for edge in line.edges:
+                if not edge.is_relative:
+                    continue
+                x2 = self._time_to_x(times[edge.id])
+                if x2 < HEADER_W - 40 or x2 > self.width() + 40:
+                    continue
+                y2 = self._signal_y(index, float(edge.value))
+                if not edge.ref or edge.ref == T0:
+                    x1, y1 = self._time_to_x(0.0), y2
+                    base = self._row_top(index)
+                else:
+                    source = where.get(edge.ref)
+                    if source is None:
+                        continue
+                    x1 = self._time_to_x(times[edge.ref])
+                    y1 = self._signal_y(source, self._edge_value(edge.ref))
+                    base = min(self._row_top(source), self._row_top(index))
+                level = base - 12.0
+                while any(abs(level - row) < 15 and not (max(x1, x2) < left - 8
+                                                         or min(x1, x2) > right + 8)
+                          for row, left, right in placed):
+                    level -= 16.0
+                level = max(level, RULER_H + 9.0)
+                placed.append((level, min(x1, x2), max(x1, x2)))
+                self._draw_dimension(painter, edge, x1, y1, x2, y2, level)
+
+    def _draw_dimension(self, painter, edge, x1, y1, x2, y2, level):
+        colour = QtGui.QColor(ACCENT)
+        painter.save()
+        painter.setOpacity(0.82)
+        painter.setBrush(QtCore.Qt.NoBrush)
+        painter.setPen(QtGui.QPen(colour, 1.0, QtCore.Qt.DashLine))
+        painter.drawLine(QtCore.QPointF(x1, y1), QtCore.QPointF(x1, level))
+        painter.drawLine(QtCore.QPointF(x2, y2), QtCore.QPointF(x2, level))
+        painter.setPen(QtGui.QPen(colour, 1.2))
+        painter.drawLine(QtCore.QPointF(x1, level), QtCore.QPointF(x2, level))
+        for x, direction in ((x1, 1), (x2, -1)):
+            painter.drawLine(QtCore.QPointF(x, level), QtCore.QPointF(x + 6 * direction, level - 3))
+            painter.drawLine(QtCore.QPointF(x, level), QtCore.QPointF(x + 6 * direction, level + 3))
+        text = f"{fmt_us(edge.delay)} µs"
+        font = QtGui.QFont(self.font())
+        font.setPixelSize(12)
+        painter.setFont(font)
+        metrics = painter.fontMetrics()
+        width = metrics.horizontalAdvance(text) + 14
+        centre = (x1 + x2) / 2
+        rect = QtCore.QRectF(centre - width / 2, level - 9, width, 18)
+        painter.setPen(QtGui.QPen(colour, 1))
+        painter.setBrush(QtGui.QColor(255, 255, 255, 215))
+        painter.drawRoundedRect(rect, 4, 4)
+        painter.setPen(QtGui.QPen(QtGui.QColor("#33414f")))
+        painter.drawText(rect, QtCore.Qt.AlignCenter, text)
+        if self._edge_delay_marked(edge):
+            painter.setOpacity(1.0)
+            painter.setPen(QtGui.QPen(QtGui.QColor(245, 197, 24), 2.4))
+            painter.setBrush(QtGui.QColor(245, 197, 24, 30))
+            painter.drawRoundedRect(rect.adjusted(-2, -2, 2, 2), 6, 6)
+        painter.restore()
+        self._dimension_hits.append((rect, edge.id, edge.ref, edge.delay))
+
+    def _paint_marks(self, painter):
+        """Yellow bands for chosen column durations (grid mode only)."""
+        if self._mode != "grid" or not self._marked:
+            return
+        edges = self._boundaries()
+        for index in range(len(edges) - 1):
+            if f"{self._device}/timing/column[{index}].duration" not in self._marked:
+                continue
+            rect = QtCore.QRectF(self._column_x(index), RULER_H,
+                                 self._column_width(), self.height() - RULER_H)
+            painter.setPen(QtGui.QPen(QtGui.QColor(245, 197, 24), 2.2))
+            painter.setBrush(QtGui.QColor(245, 197, 24, 26))
+            painter.drawRect(rect.adjusted(1, 1, -1, -1))
 
     def _paint_cells(self, painter, index, line):
         """One cell per column: filled means on. This is the table, on the same rows."""
@@ -766,6 +1102,10 @@ class DaqCanvas(QtWidgets.QWidget):
                 painter.setPen(QtGui.QPen(QtGui.QColor(ACCENT), 1.4))
                 painter.setBrush(QtCore.Qt.NoBrush)
                 painter.drawRect(rect.adjusted(0.5, 2, -0.5, -2))
+            if f"{self._device}/timing/cell[{line.id}][{index}]" in self._marked:
+                painter.setPen(QtGui.QPen(QtGui.QColor(245, 197, 24), 2.4))
+                painter.setBrush(QtCore.Qt.NoBrush)
+                painter.drawRect(rect.adjusted(1.5, 2.5, -1.5, -2.5))
 
     def _paint_ends(self, painter):
         if not self._ends or not hasattr(self, "_ends_anchor"):
@@ -828,6 +1168,12 @@ class DaqCanvas(QtWidgets.QWidget):
             traceback.print_exc()
 
     def _press(self, event):
+        if self._picking:
+            if event.button() == QtCore.Qt.LeftButton:
+                slot = self.slot_at(event.pos())
+                if slot:
+                    self.slotPicked.emit(slot)
+            return
         if event.button() != QtCore.Qt.LeftButton:
             return super().mousePressEvent(event)
         if event.y() < RULER_H:
@@ -843,8 +1189,17 @@ class DaqCanvas(QtWidgets.QWidget):
         if self._mode == "signal":
             edge_id = self._edge_at(index, time_ns)
             if edge_id:
-                self.edgeRequested.emit(edge_id)
+                if (event.modifiers() & QtCore.Qt.ControlModifier
+                        and self._signal_selected and self._signal_selected != edge_id):
+                    self._link(self._signal_selected, edge_id)
+                    return
+                self._signal_selected = edge_id
+                self._drag = {"mode": "edge", "line": index, "edge": edge_id, "ghost": None}
+                self.update()
                 return
+            self._signal_selected = ""
+            self.update()
+            return
         if self._mode == "grid":
             column = self._column_at(event.x())
             edges = self._boundaries()
@@ -868,6 +1223,17 @@ class DaqCanvas(QtWidgets.QWidget):
         self._select(line.id, -1)
         self._drag = {"mode": "create", "line": index, "anchor": time_ns,
                       "ghost": None}
+
+    def _link(self, upper, lower):
+        """The lower edge now follows the upper one at its current instant."""
+        times = self._plan.resolve()
+        try:
+            updated = self._plan.with_relation(lower, upper, times[lower] - times[upper])
+        except DaqError as exc:
+            self.problemRaised.emit(exc.message)
+            return
+        self._signal_selected = lower
+        self._emit(updated)
 
     def _begin(self, mode, index, position):
         line = self._plan.lines[index]
@@ -897,6 +1263,13 @@ class DaqCanvas(QtWidgets.QWidget):
             traceback.print_exc()
 
     def _move(self, event):
+        if self._picking:
+            self.setCursor(QtCore.Qt.CrossCursor)
+            return
+        if self._drag is not None and self._drag.get("mode") == "edge":
+            self._drag["ghost"] = max(0.0, min(self._x_to_time(event.x()), self._plan.span_ns))
+            self.update()
+            return
         if self._drag is None:
             index = self._row_at(event.y())
             self._hover = None
@@ -905,6 +1278,13 @@ class DaqCanvas(QtWidgets.QWidget):
             if index >= 0:
                 line = self._plan.lines[index]
                 time_ns = self._x_to_time(event.x())
+                if self._mode == "signal":
+                    if event.x() >= HEADER_W:
+                        hit = self._edge_at(index, time_ns)
+                        self.setCursor(QtCore.Qt.PointingHandCursor if hit
+                                       else QtCore.Qt.ArrowCursor)
+                        self.update()
+                        return
                 if self._mode == "grid" and event.x() >= HEADER_W:
                     self._grid_hover = (line.id, self._column_at(event.x()))
                     self.setCursor(QtCore.Qt.PointingHandCursor)
@@ -981,7 +1361,18 @@ class DaqCanvas(QtWidgets.QWidget):
         self._snap = None
         ghost = drag.get("ghost")
         if ghost is None:
+            if drag.get("mode") == "edge":
+                self._edit_edge_time(drag["edge"])
             self.update()
+            return
+        if drag["mode"] == "edge":
+            try:
+                updated = self._plan.with_edge_time(drag["edge"], ghost)
+            except DaqError as exc:
+                self.problemRaised.emit(exc.message)
+                self.update()
+                return
+            self._emit(updated)
             return
         line = self._plan.lines[drag["line"]]
         try:
@@ -1004,6 +1395,19 @@ class DaqCanvas(QtWidgets.QWidget):
     def mouseDoubleClickEvent(self, event):
         if self._mode == "grid" and event.y() < RULER_H and event.x() >= HEADER_W:
             self._edit_column(self._column_at(event.x()))
+            return
+        if self._mode == "signal":
+            for rect, edge_id, ref, delay in self._dimension_hits:
+                if rect.contains(event.pos()):
+                    self._edit_relation(edge_id, ref, delay, rect)
+                    return
+            if event.x() < HEADER_W or event.y() < RULER_H:
+                return
+            index = self._row_at(event.y())
+            edge_id = self._edge_at(index, self._x_to_time(event.x())) if index >= 0 else None
+            if edge_id:
+                self._signal_selected = edge_id
+                self.edgeRequested.emit(edge_id)
             return
         if event.x() < HEADER_W or event.y() < RULER_H:
             return
@@ -1126,9 +1530,11 @@ class DaqEditor(QtWidgets.QWidget):
 
     planEdited = QtCore.pyqtSignal(object)
 
-    def __init__(self, plan=None, parent=None):
+    def __init__(self, plan=None, parent=None, *, device=""):
         super().__init__(parent)
         self._plan = plan or Plan()
+        self._device = str(device or "")
+        self.confirm = None   # replaced by tests; otherwise a modal warning is shown
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -1179,6 +1585,7 @@ class DaqEditor(QtWidgets.QWidget):
         row.addWidget(self._status)
         layout.addWidget(bar)
         self.canvas = DaqCanvas(self._plan)
+        self.canvas.set_device(self._device)
         self.canvas.planEdited.connect(self._edited)
         self.canvas.problemRaised.connect(self._problem)
         self.canvas.selectionChanged.connect(self._selected)
@@ -1212,6 +1619,8 @@ class DaqEditor(QtWidgets.QWidget):
         self._plan = plan
         self._title.setText(plan.name)
         self.canvas.set_plan(plan)
+        self.canvas.set_mode("signal" if plan.form == "edges" else "grid")
+        self._sync_mode_buttons()
         self._refresh()
         self._view_changed(*self.canvas.view())
 
@@ -1232,11 +1641,11 @@ class DaqEditor(QtWidgets.QWidget):
             self._apply_device(line_id, None)
             return
         if not self._devices:
-            self._problem("没有设备表：启动器加 --registry <注册表.json>")
+            self._problem("注册表中没有可绑定的触发输入")
             return
         from .picker import pick_device
         done, device = pick_device(self, self._devices,
-                                   line.device.id if line.device else None)
+                                   line.device.binding if line.device else None)
         if not done:
             return
         self._apply_device(line_id, device)
@@ -1244,7 +1653,7 @@ class DaqEditor(QtWidgets.QWidget):
     def _edit_edge(self, edge_id):
         popup = EdgePopup(self._plan, edge_id, self)
         popup.applied.connect(self._apply_relation)
-        popup.frozen.connect(self._apply_absolute)
+        popup.made_absolute.connect(self._apply_absolute)
         popup.adjustSize()
         pos = self.mapFromGlobal(QtGui.QCursor.pos())
         popup.move(pos + QtCore.QPoint(12, 8))
@@ -1293,9 +1702,43 @@ class DaqEditor(QtWidgets.QWidget):
         self._refresh()
         self.planEdited.emit(updated)
 
-    def _set_mode(self, name):
+    def _sync_mode_buttons(self, name=None):
+        current = name or ("signal" if self._plan.form == "edges" else self.canvas.mode())
+        if current not in ("bars", "grid", "signal"):
+            current = "grid"
         for key, button in self._mode_buttons.items():
-            button.setChecked(key == name)
+            button.setChecked(key == current)
+
+    def _confirm_drop(self, relations, edges):
+        if self.confirm is not None:
+            return bool(self.confirm(relations, edges))
+        detail = (f"{relations} 条边沿带引用关系，{edges} 条边沿会被重新编号。"
+                  if relations else f"{edges} 条边沿会被重新编号。")
+        answer = QtWidgets.QMessageBox.warning(
+            self, "切换到表格会改变文档",
+            detail + "\n表格按列记录电平，边沿编号与引用关系都无法恢复。",
+            QtWidgets.QMessageBox.Ok | QtWidgets.QMessageBox.Cancel)
+        return answer == QtWidgets.QMessageBox.Ok
+
+    def _set_mode(self, name):
+        """bars/grid store a table document; signal stores an edge document."""
+        form = "edges" if name == "signal" else "table"
+        plan = self._plan
+        if plan.form != form:
+            if form == "table":
+                relations = plan.relations()
+                edges = sum(len(line.edges) for line in plan.lines)
+                if edges and not self._confirm_drop(len(relations), edges):
+                    self._sync_mode_buttons()
+                    return
+                plan = (plan.without_relations() if relations else plan).with_form("table")
+            else:
+                plan = plan.with_form("edges")
+            self._plan = plan
+            self.canvas.set_plan(plan)
+            self._refresh()
+            self.planEdited.emit(plan)
+        self._sync_mode_buttons(name)
         self.canvas.set_mode(name)
 
     def _view_changed(self, start, span):

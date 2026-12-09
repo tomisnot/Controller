@@ -10,7 +10,7 @@ from .waveform import Waveform
 
 __all__ = ["DeviceProfile", "Waveform", "WaveformResult", "default_definition", "generate",
            "WaveformEditor", "SpecializedWaveformEditor", "TaskSession", "TaskDefinition",
-           "RegistryTaskBindings", "preset", "block", "group"]
+           "preset", "block", "group"]
 
 
 def __getattr__(name):
@@ -23,9 +23,6 @@ def __getattr__(name):
     if name == "TaskDefinition":
         from .tasks import TaskDefinition
         return TaskDefinition
-    if name == "RegistryTaskBindings":
-        from .task_bindings import RegistryTaskBindings
-        return RegistryTaskBindings
     if name == "WaveformEditor":
         from .workbench import WaveformWorkbench
         return WaveformWorkbench

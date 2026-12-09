@@ -1,35 +1,7 @@
 """A small reusable device picker: search a list, pick one, hand it back."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
-from PyQt5 import QtCore, QtGui, QtWidgets
-
-from .model import Device, Param
-
-
-def devices_from_registry(path):
-    """Read a device registry file into binding-ready Devices (no I/O on import)."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    devices = []
-    for row in data.get("devices", []):
-        params = []
-        declarations = row.get("parameters", {})
-        if isinstance(declarations, dict):
-            for key, item in declarations.items():
-                params.append(Param(key, item.get("label", key),
-                                    item.get("unit", ""),
-                                    item.get("initial", 0.0),
-                                    item.get("minimum"), item.get("maximum")))
-        else:
-            for item in declarations:
-                params.append(Param(item.get("key", ""), item.get("label", ""),
-                                    item.get("unit", ""), item.get("initial", 0.0),
-                                    item.get("minimum"), item.get("maximum")))
-        devices.append(Device(row["id"], row.get("label", row.get("name", row["id"])),
-                              row.get("kind", "simple"), params))
-    return devices
+from PyQt5 import QtCore, QtWidgets
 
 
 class DevicePicker(QtWidgets.QDialog):
@@ -82,7 +54,7 @@ class DevicePicker(QtWidgets.QDialog):
             if needle and needle not in haystack:
                 continue
             item = QtWidgets.QListWidgetItem(f"{device.label}    {device.id}    {device.kind}")
-            item.setData(QtCore.Qt.UserRole, device.id)
+            item.setData(QtCore.Qt.UserRole, device.binding)
             item.setToolTip("、".join(parameter.label for parameter in device.params)
                             or "没有参数")
             self._list.addItem(item)
@@ -97,7 +69,7 @@ class DevicePicker(QtWidgets.QDialog):
             return
         device_id = item.data(QtCore.Qt.UserRole)
         self._picked = next((device for device in self._devices
-                             if device.id == device_id), None)
+                             if device.binding == device_id), None)
         if self._picked is not None:
             self.accept()
 

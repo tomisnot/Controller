@@ -6,13 +6,13 @@ from PyQt5 import QtCore, QtGui, QtWidgets as W
 from .contracts import RegistryPort, StatePort
 from .widgets import DeviceEntry, ConnectionIndicator
 
-MIME = "application/x-controller-demo-device"
+MIME = "application/x-controller-device"
 CARD_WIDTH = 250
 STYLE = """
 QWidget#DevicePanel, QDialog {background:#edf1f5;}
-QWidget {color:#263b50; font-size:12px;}
-QLabel#heading {font-size:15px; font-weight:600;}
-QLabel#muted {color:#748396; font-size:11px;}
+QWidget {color:#263b50; font-size:14px;}
+QLabel#heading {font-size:17px; font-weight:600;}
+QLabel#muted {color:#748396; font-size:12px;}
 QFrame#card {background:white; border:1px solid #cbd5df; border-radius:4px;}
 QFrame#card[selected="true"] {border:2px solid #168575;}
 QPushButton#deviceBlockLink {border:none; background:transparent; color:#2f6fd0;
@@ -199,7 +199,7 @@ class DeviceCard(W.QFrame):
         content = layout(self.content)
         content.setContentsMargins(6, 3, 6, 3)
         content.setSpacing(2)
-        self.inputs, self.rows = {}, {}
+        self.inputs, self.rows, self.summary = {}, {}, {}
         custom = window.body_factory(device, window.state, self.content) if window.body_factory else None
         if custom is not None:
             if not isinstance(custom, W.QWidget):
@@ -224,15 +224,10 @@ class DeviceCard(W.QFrame):
                 content.addWidget(row)
                 self.inputs[key], self.rows[key] = edit, row
         elif device["kind"] in ("complex", "timing"):
-            from ctrl.device_blocks import block_for
-            records = getattr(window.state, "records", None)
-            spec = (records or {}).get(self.uid, {}).get("spec", device)
-            block = block_for(spec, window.state, self.content)
-            block.changed.connect(
-                lambda dev, key, value: window.state.stage(dev, key, str(value)))
-            block.editRequested.connect(window.special)
-            self.body = block
-            content.addWidget(block)
+            for spec in device["parameters"]:
+                value = ElideLabel()
+                content.addWidget(value)
+                self.summary[spec["key"]] = (value, spec["label"], spec["unit"])
         else:
             self.body = DeviceEntry(self.uid, external=True)
             self.body.set_status_text("未配置状态源")
@@ -265,6 +260,8 @@ class DeviceCard(W.QFrame):
         menu = W.QMenu(self)
         action = menu.addAction("注册信息…")
         action.triggered.connect(lambda: self.window.inspect(self.uid))
+        action = menu.addAction("设备配置")
+        action.triggered.connect(lambda: self.window.special(self.uid))
         menu.exec_(self.mapToGlobal(point))
 
     def refresh(self):
@@ -302,6 +299,9 @@ class DeviceCard(W.QFrame):
         display = getattr(state, "display_value", None)
         field_status = getattr(state, "field_status", None)
         writable = getattr(state, "field_writable", None)
+        for key, (widget, name, unit) in self.summary.items():
+            current = display(uid, key) if display else str(state.values[uid][key])
+            widget.setText(f"{name}  {current} {unit}".rstrip())
         for key, edit in self.inputs.items():
             current = display(uid, key) if display else f"{state.values[uid][key]:g}"
             value = state.drafts[uid].get(key, current)
@@ -432,6 +432,7 @@ class DevicePanel(W.QWidget):
     def rebuild(self):
         if self._closed:
             return
+        self.is_simulation = self.state.is_simulation
         self.tree.clear()
         all_item = W.QTreeWidgetItem([f"全部设备  {len(self.registry.data['devices'])}"])
         all_item.setData(0, QtCore.Qt.UserRole, ("all", ""))

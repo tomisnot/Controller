@@ -22,7 +22,8 @@ class DeviceClient:
         return client
 
     def call(self, op, **args):
-        body = json.dumps({"op": op, "args": args}, allow_nan=False).encode()
+        body = json.dumps({"op": op, "args": args}, ensure_ascii=False,
+                          allow_nan=False, separators=(",", ":")).encode("utf-8")
         try:
             url, token = self.url, self.token
             if self._endpoint is not None:

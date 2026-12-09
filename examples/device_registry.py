@@ -19,7 +19,7 @@ def example_devices():
                     "minimum": -10, "maximum": 10} for i in range(8)
     })
     return [
-        DeviceSpec("timing_demo", "时序卡 · 虚拟", "virtual", category="时序设备",
+        DeviceSpec("timing_demo", "时序卡 · 虚拟", "ctrl/device_manager/sim.py", category="时序设备",
                    kind="timing",
                    endpoint={"transport": "sim", "name": "timing-demo"},
                    channels=channels, settings={"timing": {"role": "virtual_grid",

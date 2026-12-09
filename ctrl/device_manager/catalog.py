@@ -8,7 +8,7 @@ from .model import DeviceSpec, clone, identifier, require
 REGISTRY_VERSION = 2
 CARD_VERSION = 1
 TIMING_SIGNALS = frozenset({"digital_output", "edge_output", "analog_output"})
-PORT_KINDS = TIMING_SIGNALS | {"analog_input", "digital_input", "trigger_input",
+PORT_KINDS = TIMING_SIGNALS | {"analog_input", "digital_input", "trigger_input", "trigger_output",
                                "waveform_output", "rf_output"}
 
 
@@ -113,6 +113,15 @@ def validate_specs(specs, *, strict=False):
                     "共享传输必须属于同一物理资源组", device=spec.id)
         channels = channel_table(spec)
         timing = timing_table(spec, strict=strict)
+        require(spec.settings.keys() <= {"timing", "waveform_profile", "waveform_parameters"},
+                "invalid_schema", "设置只允许 timing、waveform_profile、waveform_parameters", device=spec.id)
+        targets = spec.settings.get("waveform_parameters", {})
+        require(isinstance(targets, dict), "invalid_schema", "波形参数映射须为对象", device=spec.id)
+        for parameter, field in targets.items():
+            profile = spec.parameters.get(parameter)
+            require(profile is not None and profile.writable and profile.kind in {"number", "integer"}
+                    and field in ("sample_rate_hz", "carrier_hz", "power_dbm"),
+                    "invalid_schema", "波形字段需映射到已登记的可写数值参数", device=spec.id, parameter=parameter)
         if strict:
             if spec.kind == "simple":
                 require(spec.parameters, "invalid_schema",
@@ -128,8 +137,7 @@ def validate_specs(specs, *, strict=False):
         if strict:
             require(spec.endpoint["transport"] != "unconfigured", "invalid_endpoint",
                     "请声明命令端点或明确选择无命令通道", device=spec.id)
-    # Sequential legacy registrations can arrive before their parent; a submitted
-    # registry document is a whole active configuration and must close references.
+    # A submitted registry document is a whole active configuration and must close references.
     if strict or roles:
         for role, parent in roles.items():
             visited = {role}
@@ -140,11 +148,6 @@ def validate_specs(specs, *, strict=False):
                     break
                 visited.add(parent)
                 parent = roles[parent]
-    if strict:
-        for spec in specs.values():
-            target = spec.settings.get("timed_by", "")
-            require(not target or isinstance(target, str) and target in roles,
-                    "invalid_timing", "设备引用了不存在的时序角色", device=spec.id)
 
 
 def parse_registry(document):
@@ -160,7 +163,7 @@ def parse_registry(document):
     require(len(set(categories)) == len(categories), "invalid_registry", "类别名称重复")
     specs = {}
     for record in records:
-        require(isinstance(record, dict) and ("endpoint" in record or record.get("address")), "invalid_registry",
+        require(isinstance(record, dict) and "endpoint" in record, "invalid_registry",
                 "注册表设备需要声明命令端点")
         spec = DeviceSpec.from_dict(record)
         require(spec.id not in specs, "already_exists", "设备 ID 重复", device=spec.id)
@@ -171,21 +174,17 @@ def parse_registry(document):
 
 
 def editable_spec(spec):
-    out = spec.to_dict()
-    del out["address"]  # derived for legacy drivers and clients
-    return out
+    return spec.to_dict()
 
 
 def describe(spec):
-    initial = spec.settings.get("initial") or {}
-    parameters = {name: {**asdict(parameter), "initial": clone(initial.get(name))}
-                  for name, parameter in spec.parameters.items()}
+    parameters = {name: asdict(parameter) for name, parameter in spec.parameters.items()}
     endpoint = clone(spec.endpoint)
     identity = {"id": spec.id, "label": spec.label, "category": spec.category, "kind": spec.kind,
-                "driver": spec.driver, "driver_path": spec.settings.get("driver_path"),
+                "driver": spec.driver,
                 "address_label": endpoint_label(endpoint), "endpoint": endpoint,
                 "evidence": clone(spec.identity), "simulated": spec.simulated}
     description = {"capability_version": spec.capability_version, "parameters": parameters,
                    "channels": channel_table(spec), "timing": timing_table(spec),
-                   "timed_by": spec.settings.get("timed_by", ""), "status_source": spec.status_source}
+                   "status_source": spec.status_source}
     return identity, description

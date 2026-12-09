@@ -16,9 +16,9 @@ from .calibration_dialog import CalibrationDialog
 STYLE = """
 QWidget#WaveformEditor { background: #edf1f5; color: #26394c; }
 QLabel { color: #405368; }
-QLabel#hint { color: #6b7c8e; font-size: 11px; }
+QLabel#hint { color: #6b7c8e; font-size: 12px; }
 QLabel#sectionTitle { color: #17364b; font-weight: 600; }
-QLabel#metric { color: #14786e; font-size: 11px; }
+QLabel#metric { color: #14786e; font-size: 12px; }
 QLineEdit, QComboBox, QPlainTextEdit, QTableWidget {
  background: white; color: #233b50; border: 1px solid #ccd6df;
  border-radius: 2px; padding: 0px 2px; selection-background-color: #c4e9e2;
@@ -52,8 +52,7 @@ class WaveformWorkbench(WorkerEditor):
                ("frequency", "频率 · Hz", 110), ("phase", "相位 · °", 70),
                ("repeat", "重复", 65)]
 
-    def __init__(self, profile=None, parent=None, *, task_bindings=None, device_id=None, task_slot="default"):
-        self._special_options = dict(bindings=task_bindings, device_id=device_id, slot=task_slot)
+    def __init__(self, profile=None, parent=None):
         self._history = []
         self._future = []
         self._inspector_row = 0
@@ -122,7 +121,7 @@ class WaveformWorkbench(WorkerEditor):
         self.tabs.addTab(self._composition_page(), "02 组合")
         self.tabs.addTab(self._custom_page(), "03 自定义")
         from .specialized import SpecializedWaveformEditor
-        self.specialized = SpecializedWaveformEditor(self.profile, **self._special_options)
+        self.specialized = SpecializedWaveformEditor(self.profile)
         self.specialized.definition_changed.connect(self._special_changed)
         self.specialized.waveform_ready.connect(self._special_ready)
         self.specialized.adopted.connect(self.adopted)
@@ -587,6 +586,8 @@ class WaveformWorkbench(WorkerEditor):
         return super().get_definition()
 
     def generate_preview(self):
+        if getattr(self, "_closed", False):
+            return
         if hasattr(self, "tabs") and self.tabs.currentIndex() == 3:
             return self.specialized.generate_preview()
         return super().generate_preview()

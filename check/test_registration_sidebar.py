@@ -18,22 +18,22 @@ def spec():
         "simulated": True,
         "identity": {"kind": "manual"},
         "endpoint": {"transport": "sim", "name": "timing-1"},
-        "driver": {"entry": "virtual", "version": "1"},
+        "driver": "ctrl/device_manager/sim.py",
         "parameters": {"level": {"label": "电平", "kind": "number", "unit": "V",
-                                  "minimum": 0, "maximum": 1, "initial": 0.5, "writable": True}},
+                                  "minimum": 0, "maximum": 1, "writable": True}},
         "channels": {"do0": {"kind": "digital_output", "direction": "out", "number": 0,
                                "unit": "", "initial": 0},
                       "ao0": {"kind": "analog_output", "direction": "out", "number": 0,
                                "unit": "V", "minimum": -10, "maximum": 10, "initial": 0.0}},
         "actions": {"identify": {"label": "识别", "parameters": {}, "mutates": False}},
         "settings": {"timing": {"role": "experiment", "span_ns": 10000,
-                                  "resolution_ns": 1000}, "block": "ctrl.app.waveform_blocks:build_block"},
+                                  "resolution_ns": 1000}},
     }
 
 
 def row():
     return {"id": "timing_1", "name": "时序卡", "category": "时序设备",
-            "driver": "virtual", "address": "sim:timing-1", "kind": "timing",
+            "driver": "ctrl/device_manager/sim.py", "address": "sim:timing-1", "kind": "timing",
             "parameters": [{"key": "level", "label": "电平", "unit": "V", "initial": 0.5}]}
 
 
@@ -67,12 +67,12 @@ class EditorWidgetTest(unittest.TestCase):
     def test_a_parameter_row_survives_a_round_trip(self):
         from ctrl.device_panel.registration_editor import ParametersTable
         table = ParametersTable({"level": {"label": "电平", "kind": "number", "unit": "V",
-                                            "minimum": 0, "maximum": 1, "initial": 0.5}})
-        table.add_row("phase", {"label": "相位", "kind": "number", "unit": "rad", "initial": 1.0})
+                                            "minimum": 0, "maximum": 1}})
+        table.add_row("phase", {"label": "相位", "kind": "number", "unit": "rad"})
         values = table.value()
         self.assertEqual(set(values), {"level", "phase"})
         self.assertEqual(values["phase"]["unit"], "rad")
-        self.assertEqual(values["phase"]["initial"], 1.0)
+        self.assertTrue(values["phase"]["writable"])
 
     def test_a_channel_row_survives_a_round_trip(self):
         from ctrl.device_panel.registration_editor import ChannelsTable
@@ -105,28 +105,22 @@ class PanelSaveTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
-    def test_kind_and_block_persist(self):
-        import json
+    def test_label_persists(self):
         import tempfile
-        from examples.device_demo import create_demo_backend
+        from check.demo_backend import create_demo_backend
         from ctrl.device_panel.panel import DevicePanel
 
-        root = Path(__file__).resolve().parents[1]
-        demo = json.loads((root / "data/device_panel_demo/registry.json").read_text(encoding="utf-8"))
         path = Path(tempfile.mkdtemp()) / "registry.json"
-        path.write_text(json.dumps(demo, ensure_ascii=False), encoding="utf-8")
         registry, state = create_demo_backend(path)
         panel = DevicePanel(registry, state)
         panel.resize(1200, 700)
         panel.show()
         self.app.processEvents()
         panel.inspect("awg")
-        panel.editor.settings_edit.fields["block"].widget.setText("ctrl.app.waveform_blocks:build_block")
+        panel.editor.label_edit.setText("AWG renamed")
         panel.editor._save()
         self.app.processEvents()
-        device = registry.device("awg")
-        self.assertEqual(device["settings"]["block"], "ctrl.app.waveform_blocks:build_block")
-        self.assertEqual(device["kind"], "complex")
+        self.assertEqual(registry.device("awg")["name"], "AWG renamed")
         panel.close()
         state.shutdown()
 

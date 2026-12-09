@@ -1,7 +1,6 @@
 """Task protocol, real worker, small widget, workbench and registry integration."""
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from copy import deepcopy
 import json
 from pathlib import Path
 import tempfile
@@ -13,7 +12,6 @@ from PyQt5 import QtCore, QtTest, QtWidgets as W
 from ctrl.waveform_editor.model import DeviceProfile, generate
 from ctrl.waveform_editor.tasks import TaskDefinition, generate_task, validate_instance
 from ctrl.waveform_editor.task_session import TaskSession
-from ctrl.waveform_editor.task_bindings import RegistryTaskBindings
 from ctrl.waveform_editor.specialized import SpecializedWaveformEditor
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -188,36 +186,6 @@ def build(parameters, profile):
         with self.assertRaises(ValueError):
             session.set_source("invalid code !")
         self.assertEqual(session.definition(), before)
-
-    def test_registry_pin_reload_conflict_and_other_devices_unchanged(self):
-        from ctrl.device_panel.registry import RegistryDocument
-        from examples.device_demo import seed_registry
-        path = Path(self.temp.name)/"registry.json"
-        registry = RegistryDocument(path, initial=seed_registry())
-        bindings = RegistryTaskBindings(registry)
-        session = self.session()
-        widget = SpecializedWaveformEditor(session=session, bindings=bindings, device_id="awg", slot="CH1")
-        self.widgets.append(widget)
-        with self.assertRaises(ValueError):
-            widget.bind_current()
-        self.generate(session)
-        ref = widget.bind_current()
-        self.assertNotIn("waveform_tasks", registry.device("vsg"))
-        reopened = RegistryTaskBindings(RegistryDocument(path))
-        self.assertEqual(reopened.load("awg", "CH1").sha256, session.task.sha256)
-        original = deepcopy(registry.data)
-        changed = TaskDefinition(task().source.replace('"version": "1"', '"version": "2"'))
-        bindings.bind("awg", "CH2", changed)
-        self.assertEqual(bindings.load("awg", "CH1").sha256, ref["sha256"])
-        self.assertNotEqual(bindings.load("awg", "CH2").sha256, ref["sha256"])
-        path.write_text(json.dumps(original), encoding="utf-8")
-        with self.assertRaises(ValueError):
-            bindings.bind("awg", "CH1", changed)
-        registry.reload()
-        source_path = path.parent/ref["source_file"]
-        source_path.write_text("# altered", encoding="utf-8")
-        with self.assertRaises(ValueError):
-            bindings.load("awg", "CH1")
 
     def test_workbench_fourth_mode_and_roundtrip_to_free(self):
         from ctrl.waveform_editor.workbench import WaveformWorkbench

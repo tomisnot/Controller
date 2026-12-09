@@ -9,15 +9,16 @@ import unittest
 
 from ctrl.device_manager.kernel import DeviceManager
 from ctrl.device_manager.model import DeviceError, Observation
-from ctrl.device_manager.sim import demo_specs, seed_demo, virtual_drivers
+from ctrl.device_manager.sim import virtual_driver_loader
+from check.sim_fixtures import instrument_specs, register_instruments
 
 
 class KernelTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "devices.sqlite3"
-        self.m = DeviceManager(self.path, virtual_drivers())
-        seed_demo(self.m)
+        self.m = DeviceManager(self.path, virtual_driver_loader())
+        register_instruments(self.m)
 
     def tearDown(self):
         if not self.m._closed:
@@ -136,7 +137,7 @@ class KernelTests(unittest.TestCase):
         self.configure({"ch1.voltage": 5, "output_enabled": True}, token)
         self.ok("read", device="dc")
         self.m.close()
-        self.m = DeviceManager(self.path, virtual_drivers())
+        self.m = DeviceManager(self.path, virtual_driver_loader())
         state = self.m.snapshot("dc")
         self.assertEqual(state["connection"], "disconnected")
         self.assertTrue(state["values"]["ch1.voltage"]["observed"]["stale"])
@@ -147,7 +148,7 @@ class KernelTests(unittest.TestCase):
 
     def test_database_single_owner(self):
         with self.assertRaises(DeviceError) as caught:
-            DeviceManager(self.path, virtual_drivers())
+            DeviceManager(self.path, virtual_driver_loader())
         self.assertEqual(caught.exception.code, "manager_already_running")
 
     def test_state_and_event_rollback_together(self):
@@ -165,15 +166,15 @@ class KernelTests(unittest.TestCase):
         code = '''
 import os, sys
 from ctrl.device_manager import DeviceManager
-from ctrl.device_manager.sim import virtual_drivers
-m = DeviceManager(sys.argv[1], virtual_drivers())
+from ctrl.device_manager.sim import virtual_driver_loader
+m = DeviceManager(sys.argv[1], virtual_driver_loader())
 m.execute('connect', {'device':'dc'})
 token = m.execute('acquire', {'devices':['dc'], 'owner':'crash'})['result']['token']
 m._entries['dc'].backend.write = lambda *args: os._exit(0)
 m.execute('configure', {'device':'dc', 'values':{'ch1.voltage':3}, 'token':token, 'expected_revision':m.snapshot('dc')['revision']}, request_id='crash-write')
 '''
         subprocess.run([sys.executable, "-c", code, str(self.path)], check=True, timeout=10)
-        self.m = DeviceManager(self.path, virtual_drivers())
+        self.m = DeviceManager(self.path, virtual_driver_loader())
         self.assertEqual(self.m.operation("crash-write")["status"], "unknown")
         self.assertTrue(self.m.snapshot("dc")["quarantined"])
         self.assertEqual(self.m.snapshot("dc")["activity"], "unknown")
@@ -250,13 +251,12 @@ m.execute('configure', {'device':'dc', 'values':{'ch1.voltage':3}, 'token':token
         next_page = self.m.changes(changes["cursor"])
         self.assertGreater(next_page["events"][0]["seq"], changes["cursor"])
         self.m.close()
-        self.m = DeviceManager(self.path, virtual_drivers())
+        self.m = DeviceManager(self.path, virtual_driver_loader())
         self.assertTrue(self.m.changes(stream_id=start["stream_id"])["reset_required"])
 
     def test_bad_driver_capability_claim_rejected_at_registration(self):
-        spec = demo_specs()[2].to_dict()
-        spec.update(id="invalid-awg", address="sim://invalid")
-        spec.pop("endpoint", None)
+        spec = instrument_specs()[2].to_dict()
+        spec.update(id="invalid-awg", endpoint={"transport": "sim", "name": "invalid"})
         spec["actions"]["upload"]["mutates"] = False
         result = self.m.execute("register", {"spec": spec})
         self.assertEqual(result["error"]["code"], "invalid_schema")
@@ -283,7 +283,7 @@ m.execute('configure', {'device':'dc', 'values':{'ch1.voltage':3}, 'token':token
         closer.join(5)
         self.assertFalse(worker.is_alive())
         self.assertFalse(closer.is_alive())
-        self.m = DeviceManager(self.path, virtual_drivers())
+        self.m = DeviceManager(self.path, virtual_driver_loader())
         self.assertEqual(self.m.operation("closing-write")["status"], "completed")
         self.assertEqual(self.m.snapshot("dc")["connection"], "disconnected")
 

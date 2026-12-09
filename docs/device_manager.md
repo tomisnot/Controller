@@ -1,34 +1,26 @@
 # 独立设备管理内核
 
-设备卡、注册绑定、连接、占用和参数证据由本服务统一维护。卡片页通过 ServicePorts 接入，主前端可读取同一份设备快照。本包的表格窗口用于诊断。[设备管理交接说明](../archive/2026-12-07/docs/planning/device_management_handoff.md)
+设备注册、连接、占用、操作回执和参数证据由设备服务维护。GUI 通过 `ServicePorts` 投影服务数据。当前装配使用虚拟驱动，既可从 GUI 启动，也可作为本机后台服务运行。
 
-2026-11-12 首版。内核、存储、传输和虚拟驱动只使用 Python 3.10+ 标准库，不依赖 Qt、旧 Controller 主窗、旧 bridge 或 mecha。GUI 是独立客户端，波形窗口复用已有组件。
-
-默认部署装配虚拟驱动、虚拟枚举器及本地 HTTP 服务。实验时序执行器、真实驱动与 mecha 工具装配还有各自的接入工作。
-
-## 启动
-
-作为后台服务启动（无界面）；默认数据在 `Controller/data/device_manager/`，已加入 Git 忽略。
+## 启动和退出
 
 ```powershell
-D:/python310/python.exe ControllerService.py --demo
 D:/python310/python.exe ControllerService.py --service-only
-# 请求服务停止输出、收尾并退出
 D:/python310/python.exe ControllerService.py --stop-service
 ```
 
-GUI 需要 PyQt5；波形窗口另外需要 NumPy、pyqtgraph。内核及 HTTP 服务没有这些依赖。
+配置文件为 `data/registry.json`。服务运行数据位于 `data/runtime/service/`，包括 `endpoint.json`、`service.log` 和 SQLite 数据库。关闭 GUI 后服务继续运行。停止服务时，内核会尝试停止已连接设备的输出，并保留收尾回执。
 
-独立控制台服务入口：
+可用 `--registry` 与 `--data` 提供隔离的配置和数据目录。测试用例使用自己的目录。
 
-```powershell
-python ControllerService.py --demo --data ./data/device_manager
-```
+## 注册表发布
 
-首次空库会登记四个虚拟设备：双通道直流源、微波源、AWG、采集卡。后续启动不会覆盖定义、自动连接或恢复输出。删除全部设备后，带 `--demo` 再启动会重新填充示例；不需要此行为时不用该参数。
+`data/registry.json` 的设备条目使用 `DeviceSpec` 字段。端点、驱动、参数、通道与扩展入口在文件中声明。SQLite 记录已生效的修订和设备状态，服务可以从中恢复连接证据和处理未完成的请求。
 
-关闭 GUI 窗口时服务继续运行。需要退出服务时用窗口右上角“关闭服务”或上面的命令；这会尝试停止输出并保存收尾状态。服务日志为数据目录的 `service.log`。不要通过删除运行中的数据库重置服务。
+- 设备管理页把改动发给 `registry_apply`，服务核对基准修订并提交，再写入同一份 JSON。
+- 手改文件后，通过 `registry_preview` 校验差异。用返回的 `file_digest` 调用 `registry_apply_file`，或通过管理页的「载入文件修改」完成这两步。
+- 服务运行期间，文件改动等显式提交才生效。发现文件有未提交改动时，管理页保存会提示先处理文件修改。
+- 停机期间可直接编辑当前修订的文件。服务启动时读取、校验并生效。已在数据库提交但尚未写回文件的版本，会在重启时尝试完成写回。
+- 设备名称和类别可在线编辑。驱动、端点等能力变更会检查连接、租约和物理资源的占用情况。
 
-## 注册表与主前端
-
-从 Controller 仓库根目录运行下面的命令，可以用单独的数据目录检查 24 路 DO、8 路 AO 和一个没有命令通道的观察设备。
+设备块由注册的 `kind` 和 `settings.waveform_profile` 映射：时序设备用时序编辑器，波形设备用波形块，其余用参数块或占位块。注册不再保存块入口、摘要参数或任务绑定。维护指令走设备操作接口，实验参数在设备配置页编辑并随实验提交。

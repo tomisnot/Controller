@@ -18,10 +18,10 @@
 
 ## 组件手册
 
-- [设备块](gui/device_blocks.md)：`settings.block` 入口、`build_block`、宿主只放不渲染。
+- [设备块](gui/device_blocks.md)：块由 `kind` 与波形能力映射，宿主只放不渲染。
 - [设备配置页](gui/device_config_page.md)：8×6 网格、翻页、拖动避让、布局本地保存。
 - [波形专用模式](gui/waveform_specialized_mode.md)：任务协议与专用编辑器。
-- [波形任务协议](waveform_tasks.md)：任务源码、参数声明、生成会话与注册表关联。
+- [波形任务协议](waveform_tasks.md)：任务源码、参数声明、生成会话；任务选择属于运行参数。
 
 ## 归档
 

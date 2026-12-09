@@ -9,8 +9,8 @@ from copy import deepcopy
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5 import QtCore, QtGui, QtTest, QtWidgets
-from examples.device_demo import DemoDeviceState as DemoState, seed_registry, create_demo_backend
-from ctrl.device_panel.registry import RegistryDocument
+from check.demo_backend import DemoDeviceState as DemoState, seed_registry, create_demo_backend
+from check.registry_fixture import RegistryDocument
 from ctrl.device_panel.panel import DevicePanel, DragTitle, MIME, CARD_WIDTH
 
 
@@ -107,14 +107,13 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(state.drafts["blue"], {"power": "-10"})
 
     def test_entry_bodies_and_enter_submission(self):
-        from ctrl.device_blocks import DeviceBlock
         from ctrl.device_panel.widgets import DeviceEntry
         window = make_panel(self.path)
         try:
             window.show()
             self.app.processEvents()
             for uid in ("awg", "vsg"):
-                self.assertIsInstance(window.cards[uid].body, DeviceBlock)
+                self.assertTrue(window.cards[uid].summary)
             for uid in ("camera", "slm"):
                 self.assertIsInstance(window.cards[uid].body, DeviceEntry)
             self.assertFalse(window.cards["camera"].body.status_label.isHidden())

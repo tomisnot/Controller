@@ -16,5 +16,6 @@ fake_timeline_dump.csv
 # Independent device service: database, local bearer tokens and logs.
 data/device_manager/
 data/device_panel_demo/
+data/runtime/
 
 archive/

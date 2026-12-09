@@ -1,4 +1,4 @@
-"""The console: all pages in one window."""
-from .shell import ConsoleWindow, OtherTimingPage, RunPage, TimingPage
+"""The registered-device configuration, run history and management console."""
+from .shell import ConsoleWindow
 
-__all__ = ["ConsoleWindow", "OtherTimingPage", "RunPage", "TimingPage"]
+__all__ = ["ConsoleWindow"]

@@ -22,9 +22,10 @@
 
 ```json
 {"parameters": [{"path": "rb1/frequency", "target": ..., "unit": "MHz"}],
- "timing": [{"device": "daq", "clock": "internal", "resolution_ns": 1,
+ "timing": [{"device": "daq", "form": "edges", "clock": "internal", "resolution_ns": 1,
              "channels": [{"id": "do_mot", "initial": 0,
-                           "intervals": [{"start_ns": 200000, "end_ns": 52400000, "value": 1}]}],
+                           "edges": [{"id": "do_mot:1", "at_ns": 200000, "value": 1},
+                                     {"id": "do_mot:2", "at_ns": 52400000, "value": 0}]}],
              "triggers": [{"source": "camera.exposure", "target": "daq.start"}]}]}
 ```
 
