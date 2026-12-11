@@ -27,7 +27,7 @@ class IsolationTests(unittest.TestCase):
     def test_new_tree_without_legacy_packages(self):
         # QSaveFile atomic replacement needs normal workspace ACLs on Windows;
         # the sandbox's system temp directory may deny that operation.
-        base = ROOT / "data/device_panel_demo"
+        base = ROOT / "data/runtime"
         base.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="isolated-new-", dir=base) as directory:
             isolated = Path(directory)

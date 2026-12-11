@@ -6,7 +6,6 @@ trusted local Python and must run in a worker when called by an interactive UI.
 """
 import ast
 from copy import deepcopy
-from dataclasses import asdict
 import hashlib
 import math
 from pathlib import Path
@@ -96,7 +95,7 @@ class TaskDefinition:
                     parameters=self.validate_parameters(self.defaults() if parameters is None else parameters))
 
 
-def validate_instance(instance, profile):
+def validate_instance(instance, kind="AWG"):
     if not isinstance(instance, dict) or instance.get("schema_version") != 3 or instance.get("mode") != "specialized":
         raise ValueError("专用方案需要 schema_version=3、mode=specialized")
     snapshot = instance.get("task")
@@ -105,23 +104,23 @@ def validate_instance(instance, profile):
     task = TaskDefinition(snapshot.get("source"))
     if any(snapshot.get(k) != v for k, v in (("id", task.meta["id"]), ("version", task.meta["version"]), ("sha256", task.sha256))):
         raise ValueError("任务快照标识、版本或内容摘要不匹配")
-    if task.meta["kind"] != profile.kind or instance.get("kind") != profile.kind:
-        raise ValueError("任务与设备输出类型不匹配")
+    if task.meta["kind"] != kind or instance.get("kind") != kind:
+        raise ValueError("任务与输出类型不匹配")
     return task.instance(task.validate_parameters(instance.get("parameters")))
 
 
-def compile_task(instance, profile):
-    from .model import validate_definition
-    instance = validate_instance(instance, profile)
+def compile_task(instance, kind="AWG"):
+    from .model import task_profile, validate_definition
+    instance = validate_instance(instance, kind)
     namespace = {"__name__": "waveform_task"}
     exec(compile(instance["task"]["source"], f"<task:{instance['task']['id']}>", "exec"), namespace)
-    definition = namespace["build"](deepcopy(instance["parameters"]), asdict(profile))
+    definition = namespace["build"](deepcopy(instance["parameters"]), task_profile(kind))
     if not isinstance(definition, dict) or definition.get("schema_version") != 2:
         raise ValueError("build 必须返回 schema_version=2 的波形定义")
-    return validate_definition(definition, profile)
+    return validate_definition(definition, kind)
 
 
-def generate_task(instance, profile):
+def generate_task(instance, kind="AWG"):
     from .model import generate
-    definition = compile_task(instance, profile)
-    return definition, generate(definition, profile)
+    definition = compile_task(instance, kind)
+    return definition, generate(definition, kind)

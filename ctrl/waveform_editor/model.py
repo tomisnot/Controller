@@ -9,6 +9,8 @@ from typing import Any
 
 import numpy as np
 
+from . import limits
+
 
 SHAPES = {
     "sine": "正弦 / 单音",
@@ -20,29 +22,18 @@ SHAPES = {
 }
 
 
-@dataclass(frozen=True)
-class DeviceProfile:
-    """Host-provided limits. Defaults describe an offline example, not an instrument."""
+KINDS = ("AWG", "VSG")
 
-    kind: str = "AWG"
-    name: str = "AWG · 电压输出"
-    amplitude_limit: float = 1.0
-    max_sample_rate: float = 1e9
-    max_samples: int = 200_000
 
-    def __post_init__(self):
-        if self.kind not in ("AWG", "VSG"):
-            raise ValueError("设备类型应为 AWG 或 VSG")
-        if not math.isfinite(self.amplitude_limit) or self.amplitude_limit <= 0:
-            raise ValueError("幅度上限必须为有限正数")
-        if not math.isfinite(self.max_sample_rate) or self.max_sample_rate <= 0:
-            raise ValueError("采样率上限必须为有限正数")
-        if not isinstance(self.max_samples, int) or not 2 <= self.max_samples <= 2_000_000:
-            raise ValueError("样本数上限应在 2 到 2000000 之间")
+def unit_of(kind):
+    """AWG drives a voltage output; VSG drives a normalized baseband pair."""
+    return "V" if kind == "AWG" else "FS"
 
-    @property
-    def unit(self):
-        return "V" if self.kind == "AWG" else "FS"
+
+def task_profile(kind):
+    """What a task's build(parameters, profile) receives."""
+    return {"kind": kind, "unit": unit_of(kind), "amplitude_limit": limits.AMPLITUDE_LIMIT,
+            "max_sample_rate": limits.MAX_SAMPLE_RATE, "max_samples": limits.MAX_SAMPLES}
 
 
 @dataclass(frozen=True)
@@ -120,30 +111,32 @@ def number(value, label):
     return result
 
 
-def validate_definition(definition, profile):
+def validate_definition(definition, kind="AWG"):
     """Validate the complete editable document, including inactive tier data."""
+    if kind not in KINDS:
+        raise ValueError("输出类型应为 AWG 或 VSG")
     if isinstance(definition, dict) and definition.get("schema_version") == 3:
         from .tasks import validate_instance
-        return validate_instance(definition, profile)
+        return validate_instance(definition, kind)
     if isinstance(definition, dict) and definition.get("schema_version") == 2:
         from .recipe import validate_recipe
-        return validate_recipe(definition, profile)
+        return validate_recipe(definition, kind)
     if not isinstance(definition, dict) or definition.get("schema_version") != 1:
         raise ValueError("波形方案格式应为 schema_version=1")
     result = deepcopy(definition)
-    if result.get("kind") != profile.kind:
-        raise ValueError(f"当前组件为 {profile.kind}，方案为 {result.get('kind')}")
+    if result.get("kind") != kind:
+        raise ValueError(f"当前组件为 {kind}，方案为 {result.get('kind')}")
     if result.get("mode") not in ("basic", "segments", "script"):
         raise ValueError("未知编辑档位")
     if not isinstance(result.get("name"), str) or not result["name"].strip():
         raise ValueError("请填写波形名称")
     fs = number(result.get("sample_rate_hz"), "采样率")
     duration = number(result.get("duration_s"), "持续时间")
-    if not 0 < fs <= profile.max_sample_rate or duration <= 0:
+    if not 0 < fs <= limits.MAX_SAMPLE_RATE or duration <= 0:
         raise ValueError("采样率或持续时间超出范围")
     sample_count = duration * fs
-    if not math.isfinite(sample_count) or not 2 <= round(sample_count) <= profile.max_samples:
-        raise ValueError(f"样本数应在 2 到 {profile.max_samples:,} 之间")
+    if not math.isfinite(sample_count) or not 2 <= round(sample_count) <= limits.MAX_SAMPLES:
+        raise ValueError(f"样本数应在 2 到 {limits.MAX_SAMPLES:,} 之间")
     for key in ("carrier_hz", "power_dbm"):
         result[key] = number(result.get(key), key)
     if result["carrier_hz"] <= 0:
@@ -254,7 +247,7 @@ def _channels(samples, count, kind):
     return arrays
 
 
-def generate(definition: dict[str, Any], profile: DeviceProfile) -> WaveformResult:
+def generate(definition: dict[str, Any], kind="AWG") -> WaveformResult:
     """Generate exact preview/export samples. Script documents execute trusted Python.
 
     GUI callers run this function in a disposable worker process with a timeout.
@@ -262,8 +255,8 @@ def generate(definition: dict[str, Any], profile: DeviceProfile) -> WaveformResu
     """
     if isinstance(definition, dict) and definition.get("schema_version") == 3:
         from .tasks import generate_task
-        return generate_task(definition, profile)[1]
-    definition = validate_definition(definition, profile)
+        return generate_task(definition, kind)[1]
+    definition = validate_definition(definition, kind)
     fs = definition["sample_rate_hz"]
     count = round(definition["duration_s"] * fs)
     t = np.arange(count, dtype=float) / fs
@@ -273,7 +266,7 @@ def generate(definition: dict[str, Any], profile: DeviceProfile) -> WaveformResu
             if recipe.get("mode") == "script":
                 raise ValueError("synthesize 只接受基础或分段方案")
             recipe.update(sample_rate_hz=fs, duration_s=count / fs)
-            return generate(recipe, profile).channels
+            return generate(recipe, kind).channels
 
         env = {"np": np, "t": t.copy(), "fs": fs, "duration": count / fs,
                "params": deepcopy(definition["script_params"]), "synthesize": synthesize}
@@ -282,19 +275,19 @@ def generate(definition: dict[str, Any], profile: DeviceProfile) -> WaveformResu
             raise ValueError("脚本必须设置 samples")
         samples = env["samples"]
     else:
-        samples = _built_in(definition, t, fs, profile.kind)
-    channels = _channels(samples, count, profile.kind)
-    magnitude = np.abs(channels["Y"]) if profile.kind == "AWG" else np.hypot(channels["I"], channels["Q"])
+        samples = _built_in(definition, t, fs, kind)
+    channels = _channels(samples, count, kind)
+    magnitude = np.abs(channels["Y"]) if kind == "AWG" else np.hypot(channels["I"], channels["Q"])
     peak = float(np.max(magnitude))
-    if peak > profile.amplitude_limit + 1e-10:
-        raise ValueError(f"峰值 {peak:.6g} {profile.unit} 超过配置上限 {profile.amplitude_limit:g} {profile.unit}")
+    if peak > limits.AMPLITUDE_LIMIT + 1e-10:
+        raise ValueError(f"峰值 {peak:.6g} {unit_of(kind)} 超过上限 {limits.AMPLITUDE_LIMIT:g} {unit_of(kind)}")
     warnings = []
     if not math.isclose(count / fs, definition["duration_s"], abs_tol=1e-15, rel_tol=1e-12):
         warnings.append(f"时长已量化为 {count / fs * 1e6:.9g} µs")
     items = definition.get("blocks", []) if definition.get("schema_version") == 2 else ([definition["basic"]] if definition["mode"] == "basic" else definition["segments"])
     if definition["mode"] != "script" and any(item.get("shape") in ("square", "triangle") for item in items):
         warnings.append("方波和三角波包含高次谐波，请结合设备带宽检查输出")
-    if any(abs(values[-1] - values[0]) > profile.amplitude_limit * 0.05 for values in channels.values()):
+    if any(abs(values[-1] - values[0]) > limits.AMPLITUDE_LIMIT * 0.05 for values in channels.values()):
         warnings.append("首尾样本不连续，循环播放时请检查边界")
     t.setflags(write=False)
     return WaveformResult(fs, t, channels, tuple(warnings))

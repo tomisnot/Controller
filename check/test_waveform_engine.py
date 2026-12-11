@@ -11,7 +11,7 @@ import numpy as np
 from PyQt5 import QtWidgets as W
 
 from ctrl.waveform_editor.engine import compile_plan, transform, parameter_values
-from ctrl.waveform_editor.model import DeviceProfile, generate, script_from_definition, default_definition
+from ctrl.waveform_editor.model import generate, script_from_definition, default_definition
 from ctrl.waveform_editor.recipe import preset, block, group, resolve
 from ctrl.waveform_editor.workbench import WaveformWorkbench
 from ctrl.waveform_editor.calibration_dialog import CalibrationDialog
@@ -34,7 +34,7 @@ class EngineTests(unittest.TestCase):
         outer = group(children=[inner, pulse(output="direct")], arrangement="sequence",
                       gap="0.5e-6", repeat="2", period="auto")
         definition = recipe([outer])
-        result = generate(definition, DeviceProfile())
+        result = generate(definition, "AWG")
         np.testing.assert_allclose(result.channels["Y"][:10], .4)
         np.testing.assert_array_equal(result.channels["Y"][10:15], 0)
         np.testing.assert_allclose(result.channels["Y"][15:25], .2)
@@ -44,11 +44,11 @@ class EngineTests(unittest.TestCase):
 
     def test_transform_order_and_scope(self):
         summed = group(children=[pulse(output="direct"), pulse(output="direct")], transforms=[transform("square")])
-        first = generate(recipe([summed]), DeviceProfile()).channels["Y"]
+        first = generate(recipe([summed]), "AWG").channels["Y"]
         summed["transforms"] = []
         for child in summed["children"]:
             child["transforms"] = [transform("square")]
-        second = generate(recipe([summed]), DeviceProfile()).channels["Y"]
+        second = generate(recipe([summed]), "AWG").channels["Y"]
         np.testing.assert_allclose(first, .16)
         np.testing.assert_allclose(second, .08)
 
@@ -56,7 +56,7 @@ class EngineTests(unittest.TestCase):
         first = pulse(output="direct", transforms=[dict(transform("fir"), taps=[1, .5, .25])])
         definition = recipe([group(children=[first, pulse(output="direct")], arrangement="sequence")])
         plan = compile_plan(definition)
-        result = generate(definition, DeviceProfile())
+        result = generate(definition, "AWG")
         self.assertEqual(plan["end"], 22)
         self.assertAlmostEqual(result.channels["Y"][10], .15)
         self.assertAlmostEqual(result.channels["Y"][11], .05)
@@ -67,13 +67,13 @@ class EngineTests(unittest.TestCase):
         first.update(frequency="0", end_frequency="500000")
         second = pulse(start="2e-6", phase_reference="hold", frame="osc")
         definition = recipe([first, second], "VSG")
-        result = generate(definition, DeviceProfile(kind="VSG"))
+        result = generate(definition, "VSG")
         self.assertAlmostEqual(result.channels["Q"][20], .2)
         second["phase_reference"] = "continuous"
-        result = generate(recipe([first, second], "VSG"), DeviceProfile(kind="VSG"))
+        result = generate(recipe([first, second], "VSG"), "VSG")
         self.assertAlmostEqual(result.channels["Q"][20], -.2)
         second["frame"] = "independent"
-        result = generate(recipe([first, second], "VSG"), DeviceProfile(kind="VSG"))
+        result = generate(recipe([first, second], "VSG"), "VSG")
         self.assertAlmostEqual(result.channels["I"][20], .2)
 
     def test_group_repeat_reset_and_overlap_diagnostic(self):
@@ -81,39 +81,39 @@ class EngineTests(unittest.TestCase):
         row.update(frequency="250000", end_frequency="250000")
         repeated = group(children=[row], repeat="2", period="auto")
         definition = recipe([repeated], "VSG")
-        result = generate(definition, DeviceProfile(kind="VSG"))
+        result = generate(definition, "VSG")
         self.assertAlmostEqual(result.channels["Q"][10], .2)
         repeated["reset_phase"] = True
-        result = generate(recipe([repeated], "VSG"), DeviceProfile(kind="VSG"))
+        result = generate(recipe([repeated], "VSG"), "VSG")
         self.assertAlmostEqual(result.channels["I"][10], .2)
         with self.assertRaisesRegex(ValueError, "重叠"):
-            generate(recipe([row, deepcopy(row)], "VSG"), DeviceProfile(kind="VSG"))
+            generate(recipe([row, deepcopy(row)], "VSG"), "VSG")
 
     def test_light_shift_and_frequency_points(self):
         row = pulse(light_shift="2500000", phase_reference="hold")
         definition = recipe([row], "VSG")
-        result = generate(definition, DeviceProfile(kind="VSG"))
+        result = generate(definition, "VSG")
         phase = 2 * np.pi * 100000 * result.time_s
         np.testing.assert_allclose(result.channels["I"], .2 * np.cos(phase), atol=1e-14)
         row["light_shift"] = 0
         row["frequency_points"] = [[0, 0], [1, 500000]]
         row["phase_points"] = [[0, 90], [1, 90]]
-        result = generate(recipe([row], "VSG"), DeviceProfile(kind="VSG"))
+        result = generate(recipe([row], "VSG"), "VSG")
         expected = .2 * np.exp(1j * (np.pi / 2 + np.pi * 500000 * result.time_s ** 2 / 1e-6))
         np.testing.assert_allclose(result.channels["I"] + 1j * result.channels["Q"], expected, atol=1e-14)
 
     def test_aom_lookup_iq_and_domains(self):
         row = pulse(envelope_transforms=[transform("aom")])
-        result = generate(recipe([row]), DeviceProfile())
+        result = generate(recipe([row]), "AWG")
         np.testing.assert_allclose(result.channels["Y"], 2 / np.pi * np.arcsin(np.sqrt(.2)))
         row["amplitude"] = 2
         with self.assertRaisesRegex(ValueError, "AOM"):
-            generate(recipe([row]), DeviceProfile())
+            generate(recipe([row]), "AWG")
         row = pulse(transforms=[dict(transform("iq"), matrix=[[0, -1], [1, 0]])])
-        result = generate(recipe([row], "VSG"), DeviceProfile(kind="VSG"))
+        result = generate(recipe([row], "VSG"), "VSG")
         np.testing.assert_allclose(result.channels["Q"], .2)
         row = pulse(envelope_transforms=[dict(transform("lookup"), points=[[0, 0], [1, .5]])])
-        np.testing.assert_allclose(generate(recipe([row]), DeviceProfile()).channels["Y"], .1)
+        np.testing.assert_allclose(generate(recipe([row]), "AWG").channels["Y"], .1)
 
     def test_parameter_dependencies_and_resource_bounds(self):
         definition = preset()
@@ -129,12 +129,12 @@ class EngineTests(unittest.TestCase):
     def test_json_and_script_preserve_calibration(self):
         definition = recipe([group(children=[pulse()], repeat="2", transforms=[dict(transform("gain"), gain=.5)])])
         definition["transforms"] = [dict(transform("fir"), taps=[1, .2])]
-        expected = generate(definition, DeviceProfile())
+        expected = generate(definition, "AWG")
         definition = json.loads(json.dumps(definition))
         definition["duration_s"] = expected.duration_s
         definition["script"] = script_from_definition(definition)
         definition["mode"] = "script"
-        np.testing.assert_array_equal(generate(definition, DeviceProfile()).channels["Y"], expected.channels["Y"])
+        np.testing.assert_array_equal(generate(definition, "AWG").channels["Y"], expected.channels["Y"])
 
 
 class AdvancedGuiTests(unittest.TestCase):
@@ -211,15 +211,15 @@ class AdvancedGuiTests(unittest.TestCase):
             editor.add_segment()
             self.assertEqual(len(editor._rows()), 3)
             old = default_definition()
-            expected = generate(old, DeviceProfile())
+            expected = generate(old, "AWG")
             editor.set_definition(old)
-            actual = generate(editor.get_definition(), DeviceProfile())
+            actual = generate(editor.get_definition(), "AWG")
             np.testing.assert_array_equal(actual.channels["Y"], expected.channels["Y"])
             with tempfile.TemporaryDirectory() as folder:
                 path = Path(folder) / "recipe.json"
                 editor.save_definition(path)
                 editor.load_definition(path)
-                np.testing.assert_array_equal(generate(editor.get_definition(), DeviceProfile()).channels["Y"], expected.channels["Y"])
+                np.testing.assert_array_equal(generate(editor.get_definition(), "AWG").channels["Y"], expected.channels["Y"])
         finally:
             editor.shutdown()
             editor.close()

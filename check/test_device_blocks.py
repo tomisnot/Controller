@@ -12,12 +12,12 @@ from pathlib import Path
 
 from PyQt5 import QtCore, QtWidgets
 
-from ctrl.device_blocks import ComplexBlock, ParamBlock, block_for
+from ctrl.device_blocks import ComplexBlock, ParamBlock, UnavailableBlock, block_for
 
 
-def complex_spec():
+def complex_spec(kind="awg"):
     return {"id": "awg_1", "label": "Raman AWG", "kind": "complex",
-            "settings": {"waveform_profile": "AWG"}}
+            "frontend": f"ctrl/frontends/waveform_{kind}.py"}
 
 
 class EntryTest(unittest.TestCase):
@@ -26,14 +26,40 @@ class EntryTest(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
     def test_the_device_block_wins(self):
+        from ctrl.frontends.waveform import WaveformBlock
         block = block_for(complex_spec(), None, None)
-        self.assertEqual(type(block).__name__, "WaveformBlock")
+        self.assertIsInstance(block, WaveformBlock)
+        self.assertEqual(block.kind, "AWG")
         block.shutdown()
         block.deleteLater()
 
-    def test_a_complex_device_without_a_component_is_a_placeholder(self):
+    def test_a_complex_device_without_a_declared_block_is_a_placeholder(self):
         block = block_for({"id": "box", "label": "Box", "kind": "complex", "settings": {}}, None, None)
         self.assertIsInstance(block, ComplexBlock)
+        block.deleteLater()
+
+    def test_a_complex_device_with_parameters_is_not_silently_a_parameter_block(self):
+        spec = {"id": "box", "label": "Box", "kind": "complex", "settings": {},
+                "parameters": {"gain": {"label": "增益"}}}
+        block = block_for(spec, None, None)
+        self.assertIsInstance(block, ComplexBlock)
+        self.assertNotIsInstance(block, ParamBlock)
+
+    def test_a_broken_frontend_module_is_reported_by_the_placeholder(self):
+        spec = {"id": "box", "label": "Box", "kind": "complex",
+                "frontend": "ctrl/nope.py", "settings": {}}
+        block = block_for(spec, None, None)
+        self.assertIsInstance(block, UnavailableBlock)
+        self.assertIn("不存在", block.findChild(QtWidgets.QLabel).text())
+        block.deleteLater()
+
+    def test_a_declared_module_wins_over_the_kind_default(self):
+        spec = {"id": "custom", "label": "Custom", "kind": "simple",
+                "parameters": {"x": {"label": "x"}},
+                "frontend": "ctrl/frontends/waveform_awg.py"}
+        block = block_for(spec, None, None)
+        self.assertEqual(type(block).__name__, "WaveformBlock")
+        block.shutdown()
         block.deleteLater()
 
     def test_a_simple_device_is_a_parameter_block(self):
@@ -58,8 +84,9 @@ class EntryTest(unittest.TestCase):
         QtTest.QTest.mouseClick(block.fields["voltage"], QtCore.Qt.LeftButton)
         self.assertEqual(len(seen), 1)
         self.assertEqual(seen[0]["path"], "dc/voltage")
-        self.assertEqual(seen[0]["value"], "2.75")
+        self.assertAlmostEqual(float(seen[0]["value"]), 2.75)   # stored unit, not the typed text
         self.assertEqual(seen[0]["unit"], "V")
+        self.assertEqual(seen[0]["display_unit"], "V")
         self.assertEqual(seen[0]["type"], "number")
         QtTest.QTest.mouseClick(block.fields["note"], QtCore.Qt.LeftButton)
         self.assertEqual(len(seen), 2)          # 字符串参数同样可选
@@ -77,12 +104,32 @@ class EntryTest(unittest.TestCase):
         field = block.fields["enabled"]
         self.assertIsInstance(field, QtWidgets.QCheckBox)
         self.assertTrue(field.isChecked())
-        seen = []
-        block.changed.connect(lambda *item: seen.append(item))
+        commits = []
+        block.commitRequested.connect(commits.append)
         field.setChecked(False)
-        self.assertEqual(seen[-1][2], False)
+        self.assertEqual(commits, ["sw"])
+        fragment = block.snapshot_fragment({"parameters": {"enabled": {"target": True}}})
+        self.assertIs(fragment["parameters"]["enabled"]["target"], False)
 
-    def test_choices_become_a_combo_and_numbers_read_scientific(self):
+    def test_a_picked_number_carries_the_stored_value_and_the_display_unit(self):
+        from PyQt5 import QtTest
+        spec = {"id": "gen", "label": "源", "kind": "simple",
+                "parameters": {"frequency": {"label": "频率", "unit": "Hz"}}}
+        block = block_for(spec, None, None, {"frequency": 6.8e9})
+        block.show()
+        self.app.processEvents()
+        self.assertEqual(block.fields["frequency"].text(), "6.8")
+        seen = []
+        block.slotPicked.connect(seen.append)
+        block.set_pick_mode(True)
+        QtTest.QTest.mouseClick(block.fields["frequency"], QtCore.Qt.LeftButton)
+        self.assertAlmostEqual(float(seen[0]["value"]), 6.8e9)
+        self.assertEqual(seen[0]["unit"], "Hz")
+        self.assertEqual(seen[0]["display_unit"], "GHz")
+        block.set_pick_mode(False)
+        block.deleteLater()
+
+    def test_choices_become_a_combo_and_numbers_use_adaptive_units(self):
         spec = {"id": "gen", "label": "源", "kind": "simple",
                 "parameters": {"mode": {"label": "模式", "kind": "string",
                                         "choices": ["cw", "pulse"]},
@@ -90,16 +137,21 @@ class EntryTest(unittest.TestCase):
         block = block_for(spec, None, None, {"mode": "cw", "frequency": 6.8e9})
         self.assertIsInstance(block.fields["mode"], QtWidgets.QComboBox)
         self.assertIsInstance(block.fields["frequency"], QtWidgets.QLineEdit)
-        self.assertEqual(block.fields["frequency"].text(), "6.8e+09")
-        seen = []
-        block.changed.connect(lambda *item: seen.append(item))
-        block.fields["frequency"].setText("2.75e3")
+        self.assertEqual(block.fields["frequency"].text(), "6.8")
+        self.assertEqual(block.unit_labels["frequency"].text(), "GHz")
+        config = {"parameters": {"mode": {"target": "cw"}, "frequency": {"target": 6.8e9}}}
+        commits = []
+        block.commitRequested.connect(commits.append)
+        block.fields["frequency"].setText("2.75")
         block.fields["frequency"].returnPressed.emit()
-        self.assertEqual(seen[-1][2], 2750.0)
-        block.changed.disconnect()
+        self.assertEqual(commits, ["gen"])
+        fragment = block.snapshot_fragment(config)
+        self.assertEqual(fragment["parameters"]["frequency"]["target"], 2.75e9)
+        config = fragment
         block.fields["mode"].setCurrentText("pulse")
         block.fields["mode"].activated.emit(1)
-        self.assertEqual(block.values["mode"], "pulse")
+        fragment = block.snapshot_fragment(config)
+        self.assertEqual(fragment["parameters"]["mode"]["target"], "pulse")
 
     def test_widget_hints_pick_the_editor(self):
         spec = {"id": "plot", "label": "图", "kind": "simple",
@@ -136,7 +188,7 @@ class EntryTest(unittest.TestCase):
         block = block_for(complex_spec(), None, None)
         changed = []
         block.waveformModeChanged.connect(lambda uid, mode: changed.append((uid, mode)))
-        block.mode_button.click()
+        block.header_action().click()
         self.assertEqual(block.mode, "full")
         self.assertEqual(changed, [("awg_1", "full")])
         self.assertEqual(block.default_size, (4, 4))
@@ -158,12 +210,10 @@ class EntryTest(unittest.TestCase):
         block.shutdown()
         block.deleteLater()
 
-    def test_vsg_block_uses_vsg_profile_without_awg_task(self):
+    def test_a_vsg_front_end_states_its_own_kind(self):
         from ctrl.device_blocks import block_for
-        spec = complex_spec()
-        spec["settings"]["waveform_profile"] = "VSG"
-        block = block_for(spec, None, None)
-        self.assertEqual(block.session.profile.kind, "VSG")
+        block = block_for(complex_spec("vsg"), None, None)
+        self.assertEqual(block.session.kind, "VSG")
         self.assertIsNone(block.session.task)
         block.shutdown()
         block.deleteLater()

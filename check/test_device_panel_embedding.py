@@ -16,7 +16,7 @@ class EmbeddingTests(unittest.TestCase):
         cls.app = W.QApplication.instance() or W.QApplication([])
 
     def setUp(self):
-        base = Path(__file__).resolve().parents[1] / "data/device_panel_demo"
+        base = Path(__file__).resolve().parents[1] / "data/runtime"
         base.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(dir=base)
         self.registry, self.state = create_demo_backend(Path(self.temp.name) / "registry.json")

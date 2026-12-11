@@ -7,7 +7,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets as W
 import pyqtgraph as pg
 
 from .widget import WaveformEditor as WorkerEditor, label
-from .model import validate_definition, script_from_definition
+from .model import unit_of, validate_definition, script_from_definition
 from .recipe import ENVELOPES, TEMPLATES, PARAMETERS, preset, block, group, resolve, evaluate
 from .engine import parameter_values
 from .calibration_dialog import CalibrationDialog
@@ -52,13 +52,13 @@ class WaveformWorkbench(WorkerEditor):
                ("frequency", "频率 · Hz", 110), ("phase", "相位 · °", 70),
                ("repeat", "重复", 65)]
 
-    def __init__(self, profile=None, parent=None):
+    def __init__(self, kind="AWG", parent=None):
         self._history = []
         self._future = []
         self._inspector_row = 0
         self._scope = ()
         self._initializing = True
-        super().__init__(profile, parent)
+        super().__init__(kind, parent)
         self.setStyleSheet(STYLE)
         for layout in self.findChildren(W.QLayout):
             layout.setSpacing(min(2, max(0, layout.spacing())))
@@ -85,7 +85,7 @@ class WaveformWorkbench(WorkerEditor):
         self.name_edit = self._field()
         self.name_edit.setMaximumWidth(190)
         header.addWidget(self.name_edit)
-        header.addWidget(label(self.profile.kind, "hint"))
+        header.addWidget(label(self.kind, "hint"))
         header.addStretch()
         self.undo_button = self._button("撤销", self.undo, header)
         self.redo_button = self._button("重做", self.redo, header)
@@ -121,7 +121,7 @@ class WaveformWorkbench(WorkerEditor):
         self.tabs.addTab(self._composition_page(), "02 组合")
         self.tabs.addTab(self._custom_page(), "03 自定义")
         from .specialized import SpecializedWaveformEditor
-        self.specialized = SpecializedWaveformEditor(self.profile)
+        self.specialized = SpecializedWaveformEditor(self.kind)
         self.specialized.definition_changed.connect(self._special_changed)
         self.specialized.waveform_ready.connect(self._special_ready)
         self.specialized.adopted.connect(self.adopted)
@@ -185,7 +185,7 @@ class WaveformWorkbench(WorkerEditor):
         for key, (title, unit, scale) in PARAMETERS.items():
             column = W.QVBoxLayout()
             column.setSpacing(0)
-            title = title + (f" · {unit}" if unit else f" · {self.profile.unit}" if key == "amplitude" else "")
+            title = title + (f" · {unit}" if unit else f" · {unit_of(self.kind)}" if key == "amplitude" else "")
             column.addWidget(label(title, "hint"))
             field = self._field()
             field.setToolTip(f"共享参数 {key}，组合表可直接引用；内部采用 SI 单位")
@@ -331,7 +331,7 @@ class WaveformWorkbench(WorkerEditor):
                 plot.getAxis(axis).setPen("#d6e0e7")
             plots.addWidget(plot, 1)
         self.time_plot.setLabel("bottom", "时间", units="s")
-        self.time_plot.setLabel("left", self.profile.unit)
+        self.time_plot.setLabel("left", unit_of(self.kind))
         self.time_plot.addLegend(offset=(5, 0), labelTextColor="#53657b")
         self.spectrum_plot.setLabel("bottom", "频率 / 频偏", units="Hz")
         self.spectrum_plot.setLabel("left", "相对幅度", units="dB")
@@ -349,14 +349,14 @@ class WaveformWorkbench(WorkerEditor):
         if hasattr(self, "tabs") and self.tabs.currentIndex() == 3:
             self.tabs.setCurrentIndex(2 if definition.get("mode") == "script" else 1)
         if definition.get("schema_version") == 1:
-            old = validate_definition(definition, self.profile)
-            definition = preset(self.profile.kind)
+            old = validate_definition(definition, self.kind)
+            definition = preset(self.kind)
             if not self._initializing:
                 definition.update(mode="script", name=old["name"], sample_rate_hz=old["sample_rate_hz"],
                                   duration_s=old["duration_s"], carrier_hz=old["carrier_hz"],
                                   power_dbm=old["power_dbm"], script=script_from_definition(old),
                                   script_params=old["script_params"])
-        definition = validate_definition(definition, self.profile)
+        definition = validate_definition(definition, self.kind)
         changed = definition != self._definition or bool(self._draft_error)
         self._loading = True
         try:
@@ -454,7 +454,7 @@ class WaveformWorkbench(WorkerEditor):
                     item[key] = self.table.item(r, c).text()
         definition["script"] = self.code.toPlainText()
         definition["script_params"] = json.loads(self.parameters.toPlainText())
-        return validate_definition(definition, self.profile)
+        return validate_definition(definition, self.kind)
 
     def _edited(self, *_):
         if self._loading:
@@ -502,7 +502,7 @@ class WaveformWorkbench(WorkerEditor):
 
     def _replace(self, definition):
         try:
-            definition = validate_definition(definition, self.profile)
+            definition = validate_definition(definition, self.kind)
             self._remember()
             self.set_definition(definition)
         except (ValueError, TypeError, KeyError) as exc:
@@ -521,7 +521,7 @@ class WaveformWorkbench(WorkerEditor):
     def _choose_template(self):
         if self._loading or self.template.currentData() is None:
             return
-        definition = preset(self.profile.kind, self.template.currentData())
+        definition = preset(self.kind, self.template.currentData())
         self._scope = ()
         for key in ("sample_rate_hz", "carrier_hz", "power_dbm"):
             definition[key] = self._definition[key]
@@ -738,7 +738,7 @@ class WaveformWorkbench(WorkerEditor):
                 selected[target] = points
                 if target == "points":
                     selected["shape"] = "points"
-                validate_definition(definition, self.profile)
+                validate_definition(definition, self.kind)
                 self._replace(definition)
                 dialog.accept()
             except (ValueError, TypeError) as exc:
@@ -819,7 +819,7 @@ class WaveformWorkbench(WorkerEditor):
             try:
                 definition = self.get_definition()
                 definition["parameters"] = json.loads(editor.toPlainText())
-                validate_definition(definition, self.profile)
+                validate_definition(definition, self.kind)
                 self._replace(definition)
                 dialog.accept()
             except (ValueError, TypeError, KeyError) as exc:

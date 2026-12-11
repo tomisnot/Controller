@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import asdict
 import json
 from pathlib import Path
 import sys
@@ -11,7 +10,7 @@ import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
-from .model import (DeviceProfile, SHAPES, WaveformResult, default_definition,
+from .model import (SHAPES, WaveformResult, default_definition, unit_of,
                     example_script, number, script_from_definition, validate_definition)
 
 
@@ -72,12 +71,12 @@ class WaveformEditor(QtWidgets.QWidget):
     adopted = QtCore.pyqtSignal(dict)
     generation_failed = QtCore.pyqtSignal(str)
 
-    def __init__(self, profile=None, parent=None):
+    def __init__(self, kind="AWG", parent=None):
         super().__init__(parent)
-        self.profile = profile or DeviceProfile()
+        self.kind = kind
         self.setObjectName("WaveformEditor")
         self.setStyleSheet(STYLE)
-        self._definition = default_definition(self.profile.kind)
+        self._definition = default_definition(self.kind)
         self._revision = 0
         self._result_revision = -1
         self._result = None
@@ -109,7 +108,7 @@ class WaveformEditor(QtWidgets.QWidget):
         head = QtWidgets.QHBoxLayout()
         titles = QtWidgets.QVBoxLayout()
         titles.addWidget(label("WAVEFORM STUDIO  /  波形工作台", "eyebrow"))
-        titles.addWidget(label(self.profile.name, "sectionTitle"))
+        titles.addWidget(label(f"{self.kind} · {'电压输出' if self.kind == 'AWG' else 'I/Q 输出'}", "sectionTitle"))
         head.addLayout(titles)
         head.addStretch()
         for text, callback in (("打开方案", self._open), ("保存方案", self._save),
@@ -138,7 +137,7 @@ class WaveformEditor(QtWidgets.QWidget):
         grid.setColumnStretch(2, 1)
         self.carrier_edit = self._number_edit()
         self.power_edit = self._number_edit()
-        if self.profile.kind == "VSG":
+        if self.kind == "VSG":
             for col, (title, field) in enumerate((("RF 载波 · GHz", self.carrier_edit),
                                                  ("参考功率 · dBm", self.power_edit)), 3):
                 grid.addWidget(label(title, "hint"), 0, col)
@@ -206,8 +205,8 @@ class WaveformEditor(QtWidgets.QWidget):
         form.addRow("形状", self.shape)
         self.basic_fields = {}
         self.basic_labels = {}
-        fields = [("amplitude", f"峰值幅度 · {self.profile.unit}"),
-                  ("frequency_hz", "频率 · MHz" if self.profile.kind == "AWG" else "基带频偏 · MHz"),
+        fields = [("amplitude", f"峰值幅度 · {unit_of(self.kind)}"),
+                  ("frequency_hz", "频率 · MHz" if self.kind == "AWG" else "基带频偏 · MHz"),
                   ("end_frequency_hz", "终止频率 · MHz"),
                   ("phase_deg", "初始相位 · °"),
                   ("offset_v", "直流偏置 · V"), ("duty", "占空比 · %"),
@@ -220,7 +219,7 @@ class WaveformEditor(QtWidgets.QWidget):
             form.addRow(field_label, field)
         layout.addLayout(form)
         explanation = ("幅度为峰值；正弦峰峰值为 2 × 幅度。\n高斯脉冲使用高斯包络乘以余弦。"
-                       if self.profile.kind == "AWG" else
+                       if self.kind == "AWG" else
                        "I = A cos φ，Q = A sin φ\nRF(t) = I cos(2πf₀t) − Q sin(2πf₀t)\n"
                        "单音为旋转矢量；方波、三角波调制其包络。\nFS 为归一化满量程，功率由设备端标定。")
         text = label(explanation, "hint")
@@ -243,7 +242,7 @@ class WaveformEditor(QtWidgets.QWidget):
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self.table = QtWidgets.QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["形状", "时长 µs", f"幅度 {self.profile.unit}",
+        self.table.setHorizontalHeaderLabels(["形状", "时长 µs", f"幅度 {unit_of(self.kind)}",
                                              "频率 MHz", "终频 MHz", "相位 °"])
         self.table.verticalHeader().setDefaultSectionSize(36)
         self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Interactive)
@@ -328,10 +327,10 @@ class WaveformEditor(QtWidgets.QWidget):
                 plot.getAxis(axis).setPen("#d6dfe9")
                 plot.getAxis(axis).setTextPen("#6b7b90")
         self.time_plot.setLabel("bottom", "时间", units="s")
-        self.time_plot.setLabel("left", "电压" if self.profile.kind == "AWG" else "I / Q / 包络",
-                                units="V" if self.profile.kind == "AWG" else None)
+        self.time_plot.setLabel("left", "电压" if self.kind == "AWG" else "I / Q / 包络",
+                                units="V" if self.kind == "AWG" else None)
         self.time_plot.addLegend(offset=(10, 10), labelTextColor="#53657b")
-        self.spectrum_plot.setLabel("bottom", "频率" if self.profile.kind == "AWG" else "基带频偏", units="Hz")
+        self.spectrum_plot.setLabel("bottom", "频率" if self.kind == "AWG" else "基带频偏", units="Hz")
         self.spectrum_plot.setLabel("left", "相对幅度", units="dB")
         self.spectrum_plot.setMaximumHeight(210)
         self.spectrum_plot.setMinimumHeight(110)
@@ -350,7 +349,7 @@ class WaveformEditor(QtWidgets.QWidget):
 
     def set_definition(self, definition):
         """Replace a document through the same state path used by human edits."""
-        definition = validate_definition(definition, self.profile)
+        definition = validate_definition(definition, self.kind)
         self._loading = True
         try:
             self.name_edit.setText(definition["name"])
@@ -434,7 +433,7 @@ class WaveformEditor(QtWidgets.QWidget):
                 blocker = QtCore.QSignalBlocker(self.duration_edit)
                 self.duration_edit.setText(f"{definition['duration_s'] * 1e6:.12g}")
                 del blocker
-            self._definition = validate_definition(definition, self.profile)
+            self._definition = validate_definition(definition, self.kind)
             self._draft_error = ""
         except (ValueError, TypeError, KeyError, OverflowError) as exc:
             self._draft_error = str(exc)
@@ -452,9 +451,9 @@ class WaveformEditor(QtWidgets.QWidget):
     def _update_fields(self):
         shape = self.shape.currentData()
         visibility = {"frequency_hz": shape != "dc", "end_frequency_hz": shape == "chirp",
-                      "offset_v": self.profile.kind == "AWG", "duty": shape == "square",
+                      "offset_v": self.kind == "AWG", "duty": shape == "square",
                       "sigma_fraction": shape == "gaussian",
-                      "phase_deg": self.profile.kind == "VSG" or shape != "dc"}
+                      "phase_deg": self.kind == "VSG" or shape != "dc"}
         for key, visible in visibility.items():
             self.basic_fields[key].setVisible(visible)
             self.basic_labels[key].setVisible(visible)
@@ -536,7 +535,7 @@ class WaveformEditor(QtWidgets.QWidget):
     def _template(self):
         definition = deepcopy(self._definition)
         definition["mode"] = "script"
-        definition.update(script=example_script(self.profile.kind),
+        definition.update(script=example_script(self.kind),
                           script_params={"amplitude": 0.7, "frequency_mhz": 1.0, "width": 0.16})
         self.set_definition(definition)
 
@@ -568,7 +567,7 @@ class WaveformEditor(QtWidgets.QWidget):
             executable = executable.with_name("python.exe")
         process.setProgram(str(executable))
         process.setArguments(["-m", "ctrl.waveform_editor.worker"])
-        payload = json.dumps({"definition": self.get_definition(), "profile": asdict(self.profile)},
+        payload = json.dumps({"definition": self.get_definition(), "kind": self.kind},
                              ensure_ascii=False, allow_nan=False).encode("utf-8")
         process.started.connect(lambda: (process.write(payload), process.closeWriteChannel()))
         process.readyReadStandardOutput.connect(self._read_worker)
@@ -664,14 +663,14 @@ class WaveformEditor(QtWidgets.QWidget):
         for key, values in result.channels.items():
             self.time_plot.plot(result.time_s, values, pen=pg.mkPen(colors[key], width=1.6),
                                 name=key, autoDownsample=True)
-        if self.profile.kind == "VSG":
+        if self.kind == "VSG":
             signal = result.channels["I"] + 1j * result.channels["Q"]
             self.time_plot.plot(result.time_s, abs(signal), pen=pg.mkPen("#d4a23b", width=1.4),
                                 name="|I+jQ|", autoDownsample=True)
         else:
             signal = result.channels["Y"]
         window = np.hanning(len(signal)) if len(signal) > 2 else np.ones(len(signal))
-        if self.profile.kind == "AWG":
+        if self.kind == "AWG":
             spectrum = np.abs(np.fft.rfft(signal * window))
             frequency = np.fft.rfftfreq(len(signal), 1 / result.sample_rate_hz)
         else:
@@ -684,7 +683,8 @@ class WaveformEditor(QtWidgets.QWidget):
         self.spectrum_plot.setYRange(-100, 3)
         peak = float(np.max(np.abs(signal)))
         rms = float(np.sqrt(np.mean(np.abs(signal) ** 2)))
-        self.metrics.setText(f"{len(signal):,} 样本    /    峰值 {peak:.4g} {self.profile.unit}    /    RMS {rms:.4g} {self.profile.unit}")
+        unit = unit_of(self.kind)
+        self.metrics.setText(f"{len(signal):,} 样本    /    峰值 {peak:.4g} {unit}    /    RMS {rms:.4g} {unit}")
         self.preview_note.setText(f"当前方案 r{self._revision} · {result.duration_s * 1e6:.6g} µs · {result.sample_rate_hz / 1e6:g} MSa/s")
         self._reset_view()
 

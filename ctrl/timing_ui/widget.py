@@ -74,7 +74,6 @@ def _nice_step(span_ns, width):
 class BlockPopup(QtWidgets.QFrame):
     """A channel header's device block. Leave it and it is gone."""
 
-    changed = QtCore.pyqtSignal(str, str, object)
     editRequested = QtCore.pyqtSignal(str)
 
     def __init__(self, line, parent=None, factory=None):
@@ -102,7 +101,6 @@ class BlockPopup(QtWidgets.QFrame):
         box.addWidget(title)
         values = {item.key: item.value for item in line.device.params}
         self.block = build_block(line.device, values, self, factory)
-        self.block.changed.connect(self.changed)
         self.block.editRequested.connect(self.editRequested)
         box.addWidget(self.block)
         self.adjustSize()
@@ -254,20 +252,25 @@ class DaqCanvas(QtWidgets.QWidget):
             edges = self._boundaries()
             if pos.y() < RULER_H and pos.x() >= HEADER_W:
                 duration = edges[column + 1] - edges[column]
-                return Slot(self._device, "timing.column.duration", {"column": column},
+                return Slot(self._device,
+                            f"{self._device}/timing/column[{column}].duration",
+                            "timing.column.duration", {"column": column},
                             value=duration, unit="ns", type="number").as_dict()
             index = self._row_at(pos.y())
             if index < 0 or pos.x() < HEADER_W:
                 return None
             line = self._plan.lines[index]
             level = level_at(line, self._plan, (edges[column] + edges[column + 1]) / 2)
-            return Slot(self._device, "timing.cell",
-                        {"channel": line.id, "column": column},
+            return Slot(self._device,
+                        f"{self._device}/timing/cell[{line.id}][{column}]",
+                        "timing.cell", {"channel": line.id, "column": column},
                         value=float(level), unit="", type="number").as_dict()
         if self._mode == "signal":
             for rect, edge_id, _ref, delay in self._dimension_hits:
                 if rect.contains(QtCore.QPointF(pos)):
-                    return Slot(self._device, "timing.edge.delay", {"edge": edge_id},
+                    return Slot(self._device,
+                                f"{self._device}/timing/edge[{edge_id}].delay",
+                                "timing.edge.delay", {"edge": edge_id},
                                 value=float(delay), unit="ns", type="number").as_dict()
             index = self._row_at(pos.y())
             if index < 0 or pos.x() < HEADER_W:
@@ -278,9 +281,13 @@ class DaqCanvas(QtWidgets.QWidget):
             edge = self._plan.edge(edge_id)
             times = self._plan.resolve()
             if edge.is_relative:
-                return Slot(self._device, "timing.edge.delay", {"edge": edge_id},
+                return Slot(self._device,
+                            f"{self._device}/timing/edge[{edge_id}].delay",
+                            "timing.edge.delay", {"edge": edge_id},
                             value=float(edge.delay), unit="ns", type="number").as_dict()
-            return Slot(self._device, "timing.edge.at", {"edge": edge_id},
+            return Slot(self._device,
+                        f"{self._device}/timing/edge[{edge_id}].at",
+                        "timing.edge.at", {"edge": edge_id},
                         value=float(times[edge_id]), unit="ns", type="number").as_dict()
         return None
 
@@ -614,8 +621,6 @@ class DaqCanvas(QtWidgets.QWidget):
             return
         factory = getattr(self, "block_factory", None)
         self._popup = BlockPopup(line, self, factory)
-        if factory is None:
-            self._popup.changed.connect(self._param_changed)
         self._popup.editRequested.connect(self.deviceEditRequested)
         self._popup.adjustSize()
         index = self._plan.lines.index(line)
@@ -1784,7 +1789,7 @@ class DaqEditor(QtWidgets.QWidget):
                 f"{len(self._plan.lines)} 路 · {fmt_ns(self._plan.span_ns)}"
                 f" · 1 格 {fmt_ns(self._plan.resolution_ns)}")
             if self._status.styleSheet().find("c1483f") < 0:
-                self._status.setText(f"{edges} 条边沿 · 编译通过")
+                self._status.setText(f"{edges} 条边沿 · 已就绪")
                 self._status.setStyleSheet("color:#4a9d5f;")
         except DaqError as exc:
             self._meta.setText(f"{len(self._plan.lines)} 路")

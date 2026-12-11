@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "registry_revision": 7,
+  "registry_revision": 9,
   "categories": [
     "射频源",
     "AWG",
@@ -21,9 +21,9 @@
         "frequency": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 0,
-          "maximum": 6000,
+          "unit": "Hz",
+          "minimum": 0.0,
+          "maximum": 6000000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -80,9 +80,9 @@
         "frequency": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 0,
-          "maximum": 6000,
+          "unit": "Hz",
+          "minimum": 0.0,
+          "maximum": 6000000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -125,9 +125,9 @@
         "frequency": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 0,
-          "maximum": 6000,
+          "unit": "Hz",
+          "minimum": 0.0,
+          "maximum": 6000000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -170,9 +170,9 @@
         "frequency": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 0,
-          "maximum": 6000,
+          "unit": "Hz",
+          "minimum": 0.0,
+          "maximum": 6000000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -211,50 +211,10 @@
       "id": "awg",
       "label": "Raman AWG",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
-      "channels": {
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
-        }
-      },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "channels": {},
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -267,63 +227,18 @@
       "resource_id": "",
       "category": "AWG",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "vsg",
       "label": "Rydberg VSG",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "frequency": {
-          "label": "载频",
-          "kind": "number",
-          "unit": "GHz",
-          "minimum": 0.001,
-          "maximum": 40,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "power": {
-          "label": "功率",
-          "kind": "number",
-          "unit": "dBm",
-          "minimum": -120,
-          "maximum": 20,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
-      "channels": {
-        "I": {
-          "kind": "waveform_output",
-          "unit": "FS",
-          "minimum": -1,
-          "maximum": 1
-        },
-        "Q": {
-          "kind": "waveform_output",
-          "unit": "FS",
-          "minimum": -1,
-          "maximum": 1
-        }
-      },
-      "settings": {
-        "waveform_profile": {
-          "kind": "VSG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "frequency": "carrier_hz",
-          "power": "power_dbm"
-        }
-      },
+      "channels": {},
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -336,7 +251,9 @@
       "resource_id": "",
       "category": "VSG",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_vsg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "camera",
@@ -346,9 +263,9 @@
         "exposure": {
           "label": "曝光",
           "kind": "number",
-          "unit": "ms",
-          "minimum": 0.01,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": 1e-05,
+          "maximum": 10.0,
           "choices": [],
           "readable": true,
           "writable": false,
@@ -431,17 +348,6 @@
       "label": "偏置电源",
       "driver": "ctrl/device_manager/sim.py",
       "parameters": {
-        "voltage": {
-          "label": "电压",
-          "kind": "number",
-          "unit": "V",
-          "minimum": -10,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
         "limit": {
           "label": "限流",
           "kind": "number",
@@ -489,6 +395,17 @@
           "readable": true,
           "writable": true,
           "max_items": 8
+        },
+        "voltage": {
+          "label": "电压",
+          "kind": "number",
+          "unit": "V",
+          "minimum": -10,
+          "maximum": 10,
+          "choices": [],
+          "readable": true,
+          "writable": true,
+          "max_items": 4096
         }
       },
       "actions": {},
@@ -516,60 +433,60 @@
       "actions": {},
       "channels": {
         "dg_a": {
-          "kind": "digital_output",
-          "number": 0,
           "initial": 0.0,
-          "name": "trig_VSG_IQ"
+          "kind": "digital_output",
+          "name": "trig_VSG_IQ",
+          "number": 0
         },
         "dg_b": {
-          "kind": "digital_output",
-          "number": 1,
           "initial": 0.0,
-          "name": "red_blue_AWG"
+          "kind": "digital_output",
+          "name": "red_blue_AWG",
+          "number": 1
         },
         "dg_c": {
-          "kind": "digital_output",
-          "number": 2,
           "initial": 0.0,
-          "name": "trig_schlag_box"
+          "kind": "digital_output",
+          "name": "trig_schlag_box",
+          "number": 2
         },
         "dg_d": {
-          "kind": "digital_output",
-          "number": 3,
           "initial": 0.0,
-          "name": "Switch_rf_AOM_420"
+          "kind": "digital_output",
+          "name": "Switch_rf_AOM_420",
+          "number": 3
         },
         "dg_e": {
-          "kind": "digital_output",
-          "number": 4,
           "initial": 0.0,
-          "name": "ADD_and_PD_MW_AWG"
+          "kind": "digital_output",
+          "name": "ADD_and_PD_MW_AWG",
+          "number": 4
         },
         "dg_f": {
-          "kind": "digital_output",
-          "number": 5,
           "initial": 0.0,
-          "name": "SP_AWG_trigger"
+          "kind": "digital_output",
+          "name": "SP_AWG_trigger",
+          "number": 5
         },
         "dg_g": {
-          "kind": "digital_output",
-          "number": 6,
           "initial": 0.0,
-          "name": "gate_Rohde"
+          "kind": "digital_output",
+          "name": "gate_Rohde",
+          "number": 6
         },
         "dg_h": {
-          "kind": "digital_output",
-          "number": 7,
           "initial": 0.0,
-          "name": "spare"
+          "kind": "digital_output",
+          "name": "spare",
+          "number": 7
         }
       },
       "settings": {
         "timing": {
-          "role": "dg",
           "kind": "edges",
-          "span_ns": 10000.0,
-          "resolution_ns": 1.0
+          "resolution_ns": 1.0,
+          "role": "dg",
+          "span_ns": 10000.0
         }
       },
       "simulated": true,
@@ -584,7 +501,8 @@
       "resource_id": "",
       "category": "时序",
       "kind": "timing",
-      "status_source": null
+      "status_source": null,
+      "values": "ctrl/timing/document.py"
     },
     {
       "id": "ps",
@@ -594,60 +512,60 @@
       "actions": {},
       "channels": {
         "ps_a": {
-          "kind": "digital_output",
-          "number": 0,
           "initial": 0.0,
-          "name": "EOM 420"
+          "kind": "digital_output",
+          "name": "EOM 420",
+          "number": 0
         },
         "ps_b": {
-          "kind": "digital_output",
-          "number": 1,
           "initial": 0.0,
-          "name": "VSG"
+          "kind": "digital_output",
+          "name": "VSG",
+          "number": 1
         },
         "ps_c": {
-          "kind": "digital_output",
-          "number": 2,
           "initial": 0.0,
-          "name": "SP_AWG_trigger"
+          "kind": "digital_output",
+          "name": "SP_AWG_trigger",
+          "number": 2
         },
         "ps_d": {
-          "kind": "digital_output",
-          "number": 3,
           "initial": 0.0,
-          "name": "AOM 1013"
+          "kind": "digital_output",
+          "name": "AOM 1013",
+          "number": 3
         },
         "ps_e": {
-          "kind": "digital_output",
-          "number": 4,
           "initial": 0.0,
-          "name": "AOM traps"
+          "kind": "digital_output",
+          "name": "AOM traps",
+          "number": 4
         },
         "ps_f": {
-          "kind": "digital_output",
-          "number": 5,
           "initial": 0.0,
-          "name": "gate Rohde Schwarz"
+          "kind": "digital_output",
+          "name": "gate Rohde Schwarz",
+          "number": 5
         },
         "ps_g": {
-          "kind": "digital_output",
-          "number": 6,
           "initial": 0.0,
-          "name": "single addressing"
+          "kind": "digital_output",
+          "name": "single addressing",
+          "number": 6
         },
         "ps_h": {
-          "kind": "digital_output",
-          "number": 7,
           "initial": 0.0,
-          "name": "EOM addressing"
+          "kind": "digital_output",
+          "name": "EOM addressing",
+          "number": 7
         }
       },
       "settings": {
         "timing": {
-          "role": "ps",
           "kind": "grid",
-          "span_ns": 9000.0,
-          "resolution_ns": 1.0
+          "resolution_ns": 1.0,
+          "role": "ps",
+          "span_ns": 9000.0
         }
       },
       "simulated": true,
@@ -662,7 +580,8 @@
       "resource_id": "",
       "category": "时序",
       "kind": "timing",
-      "status_source": null
+      "status_source": null,
+      "values": "ctrl/timing/document.py"
     },
     {
       "id": "daq",
@@ -671,237 +590,237 @@
       "parameters": {},
       "actions": {},
       "channels": {
-        "do_mot": {
-          "kind": "digital_output",
-          "number": 0,
-          "initial": 0.0,
-          "name": "MOT 光"
-        },
-        "do_mot_aom": {
-          "kind": "digital_output",
-          "number": 1,
-          "initial": 0.0,
-          "name": "MOT AOM"
-        },
-        "do_pump": {
-          "kind": "digital_output",
-          "number": 2,
-          "initial": 0.0,
-          "name": "泵浦光"
-        },
-        "do_repump": {
-          "kind": "digital_output",
-          "number": 3,
-          "initial": 0.0,
-          "name": "回泵"
-        },
-        "do_push": {
-          "kind": "digital_output",
-          "number": 4,
-          "initial": 0.0,
-          "name": "推离光"
-        },
-        "do_op": {
-          "kind": "digital_output",
-          "number": 5,
-          "initial": 0.0,
-          "name": "光泵浦"
-        },
-        "do_image": {
-          "kind": "digital_output",
-          "number": 6,
-          "initial": 0.0,
-          "name": "成像光"
-        },
-        "do_camera": {
-          "kind": "digital_output",
-          "number": 7,
-          "initial": 0.0,
-          "name": "相机触发"
-        },
-        "do_raman_repump": {
-          "kind": "digital_output",
-          "number": 8,
-          "initial": 0.0,
-          "name": "拉曼泵浦"
-        },
-        "do_rb1": {
-          "kind": "digital_output",
-          "number": 9,
-          "initial": 0.0,
-          "name": "RB1"
-        },
-        "do_rb2": {
-          "kind": "digital_output",
-          "number": 10,
-          "initial": 0.0,
-          "name": "RB2"
-        },
-        "do_rb3": {
-          "kind": "digital_output",
-          "number": 11,
-          "initial": 0.0,
-          "name": "RB3"
-        },
-        "do_electrode_en": {
-          "kind": "digital_output",
-          "number": 12,
-          "initial": 0.0,
-          "name": "电极使能"
-        },
-        "do_tweezer": {
-          "kind": "digital_output",
-          "number": 13,
-          "initial": 0.0,
-          "name": "镊子"
-        },
-        "do_shutter": {
-          "kind": "digital_output",
-          "number": 14,
-          "initial": 0.0,
-          "name": "主快门"
-        },
-        "do_raman_push": {
-          "kind": "digital_output",
-          "number": 15,
-          "initial": 0.0,
-          "name": "拉曼推离"
-        },
-        "do_raman_rb": {
-          "kind": "digital_output",
-          "number": 16,
-          "initial": 0.0,
-          "name": "拉曼 RB"
-        },
-        "do_ryd_red": {
-          "kind": "digital_output",
-          "number": 17,
-          "initial": 0.0,
-          "name": "里德堡红"
-        },
-        "do_ryd_blue": {
-          "kind": "digital_output",
-          "number": 18,
-          "initial": 0.0,
-          "name": "里德堡蓝"
-        },
-        "do_1013": {
-          "kind": "digital_output",
-          "number": 19,
-          "initial": 0.0,
-          "name": "1013 AOM"
-        },
-        "do_420": {
-          "kind": "digital_output",
-          "number": 20,
-          "initial": 0.0,
-          "name": "420 EOM"
-        },
-        "do_mw": {
-          "kind": "digital_output",
-          "number": 21,
-          "initial": 0.0,
-          "name": "微波"
-        },
-        "do_spare": {
-          "kind": "digital_output",
-          "number": 22,
-          "initial": 0.0,
-          "name": "备用 23"
-        },
-        "do_sync": {
-          "kind": "digital_output",
-          "number": 23,
-          "initial": 0.0,
-          "name": "同步输出"
-        },
         "ao_coil_x": {
-          "kind": "analog_output",
-          "number": 24,
           "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
+          "kind": "analog_output",
           "maximum": 10,
+          "minimum": -10,
+          "name": "线圈 X",
+          "number": 24,
           "resolution": 0.01,
-          "name": "线圈 X"
+          "unit": "V"
         },
         "ao_coil_y": {
-          "kind": "analog_output",
-          "number": 25,
           "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
+          "kind": "analog_output",
           "maximum": 10,
+          "minimum": -10,
+          "name": "线圈 Y",
+          "number": 25,
           "resolution": 0.01,
-          "name": "线圈 Y"
+          "unit": "V"
         },
         "ao_coil_z": {
-          "kind": "analog_output",
-          "number": 26,
           "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
+          "kind": "analog_output",
           "maximum": 10,
+          "minimum": -10,
+          "name": "线圈 Z",
+          "number": 26,
           "resolution": 0.01,
-          "name": "线圈 Z"
+          "unit": "V"
         },
         "ao_elec_x": {
-          "kind": "analog_output",
-          "number": 27,
           "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
+          "kind": "analog_output",
           "maximum": 10,
+          "minimum": -10,
+          "name": "电极 X",
+          "number": 27,
           "resolution": 0.01,
-          "name": "电极 X"
+          "unit": "V"
         },
         "ao_elec_y": {
-          "kind": "analog_output",
-          "number": 28,
           "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
+          "kind": "analog_output",
           "maximum": 10,
+          "minimum": -10,
+          "name": "电极 Y",
+          "number": 28,
           "resolution": 0.01,
-          "name": "电极 Y"
+          "unit": "V"
         },
         "ao_elec_z": {
+          "initial": 0.0,
           "kind": "analog_output",
+          "maximum": 10,
+          "minimum": -10,
+          "name": "电极 Z",
           "number": 29,
-          "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
-          "maximum": 10,
           "resolution": 0.01,
-          "name": "电极 Z"
-        },
-        "ao_tweezer": {
-          "kind": "analog_output",
-          "number": 30,
-          "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
-          "maximum": 10,
-          "resolution": 0.01,
-          "name": "镊子驱动"
+          "unit": "V"
         },
         "ao_raman": {
-          "kind": "analog_output",
-          "number": 31,
           "initial": 0.0,
-          "unit": "V",
-          "minimum": -10,
+          "kind": "analog_output",
           "maximum": 10,
+          "minimum": -10,
+          "name": "拉曼失谐",
+          "number": 31,
           "resolution": 0.01,
-          "name": "拉曼失谐"
+          "unit": "V"
+        },
+        "ao_tweezer": {
+          "initial": 0.0,
+          "kind": "analog_output",
+          "maximum": 10,
+          "minimum": -10,
+          "name": "镊子驱动",
+          "number": 30,
+          "resolution": 0.01,
+          "unit": "V"
+        },
+        "do_1013": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "1013 AOM",
+          "number": 19
+        },
+        "do_420": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "420 EOM",
+          "number": 20
+        },
+        "do_camera": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "相机触发",
+          "number": 7
+        },
+        "do_electrode_en": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "电极使能",
+          "number": 12
+        },
+        "do_image": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "成像光",
+          "number": 6
+        },
+        "do_mot": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "MOT 光",
+          "number": 0
+        },
+        "do_mot_aom": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "MOT AOM",
+          "number": 1
+        },
+        "do_mw": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "微波",
+          "number": 21
+        },
+        "do_op": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "光泵浦",
+          "number": 5
+        },
+        "do_pump": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "泵浦光",
+          "number": 2
+        },
+        "do_push": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "推离光",
+          "number": 4
+        },
+        "do_raman_push": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "拉曼推离",
+          "number": 15
+        },
+        "do_raman_rb": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "拉曼 RB",
+          "number": 16
+        },
+        "do_raman_repump": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "拉曼泵浦",
+          "number": 8
+        },
+        "do_rb1": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "RB1",
+          "number": 9
+        },
+        "do_rb2": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "RB2",
+          "number": 10
+        },
+        "do_rb3": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "RB3",
+          "number": 11
+        },
+        "do_repump": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "回泵",
+          "number": 3
+        },
+        "do_ryd_blue": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "里德堡蓝",
+          "number": 18
+        },
+        "do_ryd_red": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "里德堡红",
+          "number": 17
+        },
+        "do_shutter": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "主快门",
+          "number": 14
+        },
+        "do_spare": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "备用 23",
+          "number": 22
+        },
+        "do_sync": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "同步输出",
+          "number": 23
+        },
+        "do_tweezer": {
+          "initial": 0.0,
+          "kind": "digital_output",
+          "name": "镊子",
+          "number": 13
         }
       },
       "settings": {
         "timing": {
-          "role": "daq",
           "kind": "grid",
-          "span_ns": 424400000.0,
-          "resolution_ns": 1000.0
+          "resolution_ns": 1000.0,
+          "role": "daq",
+          "span_ns": 424400000.0
         }
       },
       "simulated": true,
@@ -916,7 +835,8 @@
       "resource_id": "",
       "category": "时序",
       "kind": "timing",
-      "status_source": null
+      "status_source": null,
+      "values": "ctrl/timing/document.py"
     },
     {
       "id": "do_mot",
@@ -926,9 +846,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 1000000.0,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 0.001,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -961,54 +881,15 @@
       "id": "do_mot_aom",
       "label": "MOT AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1021,60 +902,23 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_pump",
       "label": "泵浦 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1087,60 +931,23 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_repump",
       "label": "回泵 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1153,60 +960,23 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_push",
       "label": "推离 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1219,60 +989,23 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_op",
       "label": "光泵浦 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1285,60 +1018,23 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_image",
       "label": "成像 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1351,7 +1047,9 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_camera",
@@ -1361,9 +1059,9 @@
         "exposure": {
           "label": "曝光",
           "kind": "number",
-          "unit": "ms",
-          "minimum": 0,
-          "maximum": 100,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 0.1,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -1396,54 +1094,15 @@
       "id": "do_raman_repump",
       "label": "拉曼 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1456,7 +1115,9 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_rb1",
@@ -1466,9 +1127,9 @@
         "freq": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 1,
-          "maximum": 100,
+          "unit": "Hz",
+          "minimum": 1000000.0,
+          "maximum": 100000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -1505,9 +1166,9 @@
         "freq": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 1,
-          "maximum": 100,
+          "unit": "Hz",
+          "minimum": 1000000.0,
+          "maximum": 100000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -1544,9 +1205,9 @@
         "freq": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 1,
-          "maximum": 100,
+          "unit": "Hz",
+          "minimum": 1000000.0,
+          "maximum": 100000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -1629,54 +1290,15 @@
       "id": "do_tweezer",
       "label": "镊子 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1689,7 +1311,9 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_shutter",
@@ -1699,9 +1323,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 1000000.0,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 0.001,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -1734,54 +1358,15 @@
       "id": "do_raman_push",
       "label": "拉曼推离 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1794,7 +1379,9 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_raman_rb",
@@ -1804,9 +1391,9 @@
         "freq": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 1,
-          "maximum": 100,
+          "unit": "Hz",
+          "minimum": 1000000.0,
+          "maximum": 100000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -1839,54 +1426,15 @@
       "id": "do_ryd_red",
       "label": "里德堡红 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1899,60 +1447,23 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_ryd_blue",
       "label": "里德堡蓝 AOM",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -1965,7 +1476,9 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_1013",
@@ -1975,9 +1488,9 @@
         "freq": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 1,
-          "maximum": 200,
+          "unit": "Hz",
+          "minimum": 1000000.0,
+          "maximum": 200000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2014,9 +1527,9 @@
         "freq": {
           "label": "频率",
           "kind": "number",
-          "unit": "MHz",
-          "minimum": 1,
-          "maximum": 800,
+          "unit": "Hz",
+          "minimum": 1000000.0,
+          "maximum": 800000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2053,9 +1566,9 @@
         "freq": {
           "label": "频率",
           "kind": "number",
-          "unit": "GHz",
-          "minimum": 1,
-          "maximum": 40,
+          "unit": "Hz",
+          "minimum": 1000000000.0,
+          "maximum": 40000000000.0,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2139,6 +1652,18 @@
           "writable": true,
           "max_items": 4096
         },
+        "indicator": {
+          "label": "指示色",
+          "kind": "string",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "choices": [],
+          "readable": true,
+          "writable": true,
+          "max_items": 4096,
+          "widget": "color"
+        },
         "polarity": {
           "label": "极性",
           "kind": "string",
@@ -2152,18 +1677,6 @@
           "readable": true,
           "writable": true,
           "max_items": 4096
-        },
-        "indicator": {
-          "label": "指示色",
-          "kind": "string",
-          "unit": "",
-          "minimum": null,
-          "maximum": null,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096,
-          "widget": "color"
         }
       },
       "actions": {},
@@ -2508,9 +2021,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": -5000,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": -5e-06,
+          "maximum": 1e-05,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2547,9 +2060,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": -5000,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": -5e-06,
+          "maximum": 1e-05,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2586,9 +2099,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": -5000,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": -5e-06,
+          "maximum": 1e-05,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2621,54 +2134,15 @@
       "id": "dg_d",
       "label": "Switch_rf_AOM_420",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -2681,7 +2155,9 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "dg_e",
@@ -2691,9 +2167,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": -5000,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": -5e-06,
+          "maximum": 1e-05,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2730,9 +2206,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": -5000,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": -5e-06,
+          "maximum": 1e-05,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2769,9 +2245,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": -5000,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": -5e-06,
+          "maximum": 1e-05,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2808,9 +2284,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": -5000,
-          "maximum": 10000,
+          "unit": "s",
+          "minimum": -5e-06,
+          "maximum": 1e-05,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2847,9 +2323,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 9000,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 9e-06,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2886,9 +2362,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 9000,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 9e-06,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2925,9 +2401,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 9000,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 9e-06,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -2960,54 +2436,15 @@
       "id": "ps_d",
       "label": "AOM 1013",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -3020,60 +2457,23 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "ps_e",
       "label": "AOM traps",
       "driver": "ctrl/device_manager/sim.py",
-      "parameters": {
-        "rate": {
-          "label": "采样率",
-          "kind": "number",
-          "unit": "MSa/s",
-          "minimum": 1,
-          "maximum": 1000,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        },
-        "amplitude": {
-          "label": "幅度",
-          "kind": "number",
-          "unit": "Vpp",
-          "minimum": 0,
-          "maximum": 10,
-          "choices": [],
-          "readable": true,
-          "writable": true,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {
         "gate": {
           "kind": "trigger_input",
           "number": 0
-        },
-        "Y": {
-          "kind": "waveform_output",
-          "unit": "V",
-          "minimum": -1,
-          "maximum": 1
         }
       },
-      "settings": {
-        "waveform_profile": {
-          "kind": "AWG",
-          "amplitude_limit": 1.0,
-          "max_sample_rate": 1000000000.0,
-          "max_samples": 200000
-        },
-        "waveform_parameters": {
-          "rate": "sample_rate_hz"
-        }
-      },
+      "settings": {},
       "simulated": true,
       "capability_version": "1",
       "endpoint": {
@@ -3086,7 +2486,9 @@
       "resource_id": "",
       "category": "AOM",
       "kind": "complex",
-      "status_source": null
+      "status_source": null,
+      "frontend": "ctrl/frontends/waveform_awg.py",
+      "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "ps_f",
@@ -3096,9 +2498,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 9000,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 9e-06,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -3135,9 +2537,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 9000,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 9e-06,
           "choices": [],
           "readable": true,
           "writable": true,
@@ -3174,9 +2576,9 @@
         "delay": {
           "label": "延时",
           "kind": "number",
-          "unit": "ns",
-          "minimum": 0,
-          "maximum": 9000,
+          "unit": "s",
+          "minimum": 0.0,
+          "maximum": 9e-06,
           "choices": [],
           "readable": true,
           "writable": true,

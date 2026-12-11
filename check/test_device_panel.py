@@ -31,7 +31,7 @@ class DemoTests(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
     def setUp(self):
-        base = Path(__file__).resolve().parents[1] / "data/device_panel_demo"
+        base = Path(__file__).resolve().parents[1] / "data/runtime"
         base.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(dir=base)
         self.path = Path(self.temp.name) / "registry.json"
@@ -113,7 +113,7 @@ class DemoTests(unittest.TestCase):
             window.show()
             self.app.processEvents()
             for uid in ("awg", "vsg"):
-                self.assertTrue(window.cards[uid].summary)
+                self.assertFalse(window.cards[uid].inputs)
             for uid in ("camera", "slm"):
                 self.assertIsInstance(window.cards[uid].body, DeviceEntry)
             self.assertFalse(window.cards["camera"].body.status_label.isHidden())
@@ -246,7 +246,6 @@ class DemoTests(unittest.TestCase):
             self.app.processEvents()
             self.assertEqual(Registry(self.path).device("red")["category"], "VSG")
             self.assertEqual(Registry(self.path).device("blue")["category"], "射频源")
-            self.assertEqual(window.state.values["awg"]["rate"], 250.01)
         finally:
             window.close()
             window.state.shutdown()

@@ -4,11 +4,11 @@ Import ``WaveformEditor`` from this package when a GUI is needed. The model has 
 or hardware dependencies.
 """
 
-from .model import DeviceProfile, WaveformResult, default_definition, generate
+from .model import WaveformResult, default_definition, generate, unit_of
 from .recipe import preset, block, group
 from .waveform import Waveform
 
-__all__ = ["DeviceProfile", "Waveform", "WaveformResult", "default_definition", "generate",
+__all__ = ["Waveform", "WaveformResult", "default_definition", "generate", "unit_of",
            "WaveformEditor", "SpecializedWaveformEditor", "TaskSession", "TaskDefinition",
            "preset", "block", "group"]
 

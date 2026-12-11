@@ -15,11 +15,10 @@ class SpecializedWaveformEditor(W.QWidget):
     generation_failed = QtCore.pyqtSignal(str)
     freeRequested = QtCore.pyqtSignal(dict)
 
-    def __init__(self, profile=None, parent=None, *, session=None):
+    def __init__(self, kind="AWG", parent=None, *, session=None):
         super().__init__(parent)
         self._owns_session = session is None
-        self.session = session or TaskSession(profile, self)
-        self.profile = self.session.profile
+        self.session = session or TaskSession(kind, self)
         self._editing, self._closed, self._rendered_hash = False, False, None
         self.fields = {}
         root = W.QVBoxLayout(self)
@@ -194,7 +193,7 @@ class SpecializedWaveformEditor(W.QWidget):
         return self.session.definition()
 
     def set_definition(self, definition):
-        definition = validate_instance(definition, self.profile)
+        definition = validate_instance(definition, self.session.kind)
         self.set_task_source(definition["task"]["source"], definition["parameters"])
 
     def generate_preview(self):

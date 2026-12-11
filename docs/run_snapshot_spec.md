@@ -1,6 +1,6 @@
 # 快照与运行记录
 
-当前快照是唯一可编辑计划，保存在 `data/runtime/current_snapshot.json`：设备参数、时序、波形、环境、期望和扫描计划（`plan`）。
+当前快照是唯一设备配置，保存在 `data/runtime/current_snapshot.json`：设备参数、时序、波形、环境、期望和编译状态。扫描计划独立保存在 `data/runtime/plan.json`。
 
 ## 提交
 
@@ -32,4 +32,4 @@ receipt = client.call("experiment.submit", spec=spec, request_id="dc-run-001", r
 
 ## 扫描计划
 
-`plan.axes` 在 `current_snapshot.json` 里可以带界面字段（`mode/start/step/count/direction/expression`）用于重开编辑器；提交时只发送 `path`、`values`。多个轴按笛卡尔积展开成点。
+`plan.axes` 在 `data/runtime/plan.json` 里可以带界面字段（`mode/start/step/count/direction/expression`）用于重开编辑器；提交时只发送 `path`、`values`。多个轴按笛卡尔积展开成点。

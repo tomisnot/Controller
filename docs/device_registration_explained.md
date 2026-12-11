@@ -14,13 +14,12 @@
 
 | 字段 | 用途 |
 |---|---|
-| `id`、`label`、`category`、`kind` | 身份、显示名、归类与设备块类型。 |
+| `id`、`label`、`category`、`kind` | 身份、显示名、归类与设备类别。 |
+| `frontend` | 该设备的前端块模块（项目内 .py，导出 `build_block`）；复杂设备必需。 |
 | `driver`、`endpoint`、`identity`、`resource_id` | 驱动模块路径、设备端点、物理身份与共享资源。 |
 | `parameters`、`actions`、`channels` | 参数和动作的类型、单位及范围，以及通道方向和类型。参数可带 `widget` 提示用哪种编辑控件，见下。 |
 | `settings.timing` | 时序设备的窗口、分辨率与角色等硬件能力。 |
-| `settings.waveform_profile` | 波形输出能力。 |
-| `settings.waveform_parameters` | 从所采用的波形获得参数目标，例如将采样率映射到 AWG 的 `rate`。 |
 
-简单设备的参数按类型与 `widget` 提示选控件：`scientific`/`line`（数值/单行）、`combo`（有 `choices` 或用 `widget` 指定）、`multiline` 与 `richtext`（弹出多行/富文本编辑器）、`color`（颜色选择）。`widget` 只是呈现提示，不改变值，也不进快照哈希；留空表示自动选择。字符串值仍按 4096 字限制校验。复杂设备使用内置占位块或按 `waveform_profile` 使用波形块。独立设备可使用 `endpoint.transport: "none"` 和可选状态源，以观察角色参与实验。任务脚本不属于注册：脚本选择是运行参数，保存在当前快照的波形参数里。
+简单设备的参数按类型与 `widget` 提示选控件：`scientific`/`line`（数值/单行）、`combo`（有 `choices` 或用 `widget` 指定）、`multiline` 与 `richtext`（弹出多行/富文本编辑器）、`color`（颜色选择）。`widget` 只是呈现提示，不改变值，也不进快照哈希；留空表示自动选择。字符串值仍按 4096 字限制校验。复杂设备按 `frontend` 载入自己声明的前端模块。独立设备可使用 `endpoint.transport: "none"` 和可选状态源，以观察角色参与实验。任务脚本不属于注册：脚本选择是运行参数，保存在当前快照的波形参数里。
 
 发布与运行细节见 [设备管理内核](device_manager.md)。设备在实验中的参数和能力版本由 [运行快照](run_snapshot_spec.md) 保存。

@@ -145,6 +145,12 @@ class DeviceSpec:
     # 设备类别（人填）：简单 / 复杂 / 独立 / 时序。它决定注册时要填哪些字段。
     kind: str = "simple"
     status_source: str | None = None
+    # 前端块模块：项目内的 .py，需提供 build_block(device, ports, parent, values)。
+    # 空表示按 kind 取默认块；复杂设备必须声明（发布时校验）。
+    frontend: str = ""
+    # 地址解析模块：项目内的纯 .py，需提供 apply(devices, path, value)。
+    # 空表示该设备只接受主干的三条通用地址。
+    values: str = ""
 
     def __post_init__(self):
         from .addressing import normalize_endpoint, normalize_identity, text
@@ -155,8 +161,8 @@ class DeviceSpec:
         require(all(isinstance(value, dict) for value in
                     (self.parameters, self.actions, self.channels, self.settings)),
                 "invalid_schema", "参数、动作、通道与设置必须是对象")
-        require(self.settings.keys() <= {"timing", "waveform_profile", "waveform_parameters"},
-                "invalid_schema", "设置只允许 timing、waveform_profile、waveform_parameters")
+        require(self.settings.keys() <= {"timing"},
+                "invalid_schema", "设置只允许 timing")
         text(self.capability_version, "capability_version")
         for name in (*self.parameters, *self.actions, *self.channels):
             identifier(name)
@@ -166,6 +172,10 @@ class DeviceSpec:
                     "invalid_schema", "无命令通道的设备不能声明可写参数或设备操作")
         if self.driver or endpoint["transport"] != "none":
             object.__setattr__(self, "driver", validate_driver_path(self.driver))
+        if self.frontend:
+            object.__setattr__(self, "frontend", validate_driver_path(self.frontend))
+        if self.values:
+            object.__setattr__(self, "values", validate_driver_path(self.values))
         require(isinstance(self.resource_id, str), "invalid_schema", "物理资源 ID 必须为文本")
         if self.resource_id:
             identifier(self.resource_id)
@@ -184,6 +194,9 @@ class DeviceSpec:
 
     def to_dict(self):
         data = clone(asdict(self))
+        for key in ("frontend", "values"):
+            if not data.get(key):
+                data.pop(key, None)
         for row in data.get("parameters", {}).values():
             if not row.get("widget"):
                 row.pop("widget", None)

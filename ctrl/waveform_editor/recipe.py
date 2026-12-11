@@ -107,24 +107,25 @@ def resolve(definition):
     return result
 
 
-def validate_recipe(definition, profile):
+def validate_recipe(definition, kind="AWG"):
     import json
+    from . import limits
     from .engine import compile_plan
     result = deepcopy(definition)
-    if result.get("kind") != profile.kind or result.get("mode") not in ("segments", "script"):
+    if result.get("kind") != kind or result.get("mode") not in ("segments", "script"):
         raise ValueError("配方的设备类型或生成来源无效")
     if not isinstance(result.get("name"), str) or not result["name"].strip():
         raise ValueError("请填写配方名称")
     fs = evaluate(result.get("sample_rate_hz"), {})
-    if not 0 < fs <= profile.max_sample_rate:
+    if not 0 < fs <= limits.MAX_SAMPLE_RATE:
         raise ValueError("采样率超出范围")
     result["sample_rate_hz"] = fs
     plan = compile_plan(result)
     duration = plan["end"] / fs
     if result["mode"] == "script":
         duration = evaluate(result.get("duration_s"), {})
-    if not 2 <= round(duration * fs) <= profile.max_samples:
-        raise ValueError(f"输出需要 {round(duration * fs):,} 点，上限 {profile.max_samples:,}")
+    if not 2 <= round(duration * fs) <= limits.MAX_SAMPLES:
+        raise ValueError(f"输出需要 {round(duration * fs):,} 点，上限 {limits.MAX_SAMPLES:,}")
     result.update(duration_s=duration, tail_s=evaluate(result.get("tail_s", 0), {}))
     for key in ("carrier_hz", "power_dbm"):
         result[key] = evaluate(result.get(key), {})

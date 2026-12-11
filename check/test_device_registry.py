@@ -25,7 +25,7 @@ def virtual_spec(uid, address=None, **kwargs):
 
 class RegistryTests(unittest.TestCase):
     def setUp(self):
-        root = Path(__file__).resolve().parents[1] / "data/device_manager"
+        root = Path(__file__).resolve().parents[1] / "data/runtime"
         root.mkdir(parents=True, exist_ok=True)
         self.directory = tempfile.TemporaryDirectory(dir=root)
         self.addCleanup(self.directory.cleanup)
@@ -274,6 +274,29 @@ class DeviceClassTest(unittest.TestCase):
         from ctrl.device_manager.catalog import describe
         identity, _ = describe(virtual_spec("complex_one", kind="complex"))
         self.assertEqual(identity["kind"], "complex")
+
+    def test_a_complex_device_must_declare_a_frontend_module_when_published(self):
+        from ctrl.device_manager.catalog import validate_specs
+        spec = virtual_spec("complex_one", kind="complex", parameters={})
+        with self.assertRaises(DeviceError) as raised:
+            validate_specs({"complex_one": spec}, strict=True)
+        self.assertIn("frontend", str(raised.exception))
+        declared = virtual_spec("complex_one", kind="complex", parameters={},
+                                frontend="ctrl/frontends/waveform_awg.py")
+        validate_specs({"complex_one": declared}, strict=True)
+        self.assertEqual(declared.to_dict()["frontend"], "ctrl/frontends/waveform_awg.py")
+
+    def test_a_complex_device_declares_no_plain_parameters(self):
+        from ctrl.device_manager.catalog import validate_specs
+        hardware = virtual_spec("complex_one", kind="complex",
+                                frontend="ctrl/frontends/waveform_awg.py")
+        with self.assertRaises(DeviceError) as raised:
+            validate_specs({"complex_one": hardware}, strict=True)
+        self.assertIn("普通参数", str(raised.exception))
+
+    def test_settings_carry_only_timing(self):
+        with self.assertRaises(DeviceError):
+            virtual_spec("odd", settings={"gain": {"kind": "AWG"}})
 
 
 if __name__ == "__main__":

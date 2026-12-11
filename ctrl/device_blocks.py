@@ -7,7 +7,9 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from ctrl.device_manager.model import DeviceError, Parameter
 from ctrl.param_state import field_style
-from ctrl.parameter_editors import make_editor
+from ctrl.parameter_editors import format_value, make_editor
+from ctrl.protocol import builder as frontend_builder
+from ctrl.units import format_value as format_unit, is_base, to_base
 from ctrl.pick import Slot
 
 
@@ -61,21 +63,40 @@ def parameter_rows(device):
 
 
 class DeviceBlock(QtWidgets.QFrame):
-    """The body of one device. Hosts only care that it is a widget."""
+    """The body of one device.
 
-    changed = QtCore.pyqtSignal(str, str, object)    # device id, parameter, typed value
+    The block is only an editor: widgets hold the uncommitted value. The host
+    compares the block's current fragment with the snapshot to paint the light,
+    and writes that fragment when Enter commits the device.
+
+    The contract — which methods are required, which are optional, and how
+    addresses resolve — lives in ctrl/protocol.py. Methods here return empty
+    defaults so a device only implements what it actually needs.
+    """
+
     editingChanged = QtCore.pyqtSignal(str, str, str)  # while typing, before submit
-    commitFinished = QtCore.pyqtSignal(str, str)     # device id, parameter
     validationChanged = QtCore.pyqtSignal(str, str, str)
+    draftChanged = QtCore.pyqtSignal(str)            # device id: the editor moved
+    commitRequested = QtCore.pyqtSignal(str)         # device id: write it into the snapshot
     editRequested = QtCore.pyqtSignal(str)           # the device wants its own panel
     slotPicked = QtCore.pyqtSignal(dict)             # one sweepable value was chosen
 
     def __init__(self, device, values=None, parent=None):
         super().__init__(parent)
         self.device = device
-        self.values = dict(values or {})
         self._picking = False
         self.setObjectName("deviceBlock")
+
+    def load(self, config):
+        """Render the committed device config once, when the block is built."""
+
+    def snapshot_fragment(self, config):
+        """The device parameters this block would write right now."""
+        return {}
+
+    def dirty_keys(self, config):
+        """Keys whose editor value differs from the committed snapshot value."""
+        return ()
 
     def set_pick_mode(self, on):
         """Host toggles this block into "click a value" mode."""
@@ -96,15 +117,12 @@ class DeviceBlock(QtWidgets.QFrame):
     def device_id(self):
         return device_id(self.device)
 
-    def refresh(self, values):
-        self.values = dict(values or {})
-
     def set_status(self, uid, key, state, text):
         """Contract for simple and complex device blocks. Default: no visual."""
         return None
 
     def status_keys(self):
-        """Which current-snapshot parameter keys this block projects. Complex blocks may override."""
+        """Which current-snapshot parameter keys this block projects."""
         return ()
 
 
@@ -118,6 +136,9 @@ class ParamBlock(DeviceBlock):
         self.profiles = {}
         self.errors = {}
         self.statuses = {}
+        self.unit_labels = {}
+        self.display_units = {}
+        initial_values = dict(values or {})
         if isinstance(device, dict):
             for key, item in device.get("parameters", {}).items():
                 self.profiles[key] = Parameter(**{k: v for k, v in item.items() if k != "key"})
@@ -127,77 +148,134 @@ class ParamBlock(DeviceBlock):
         box = QtWidgets.QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(5)
-        for key, label, unit, initial in parameter_rows(device):
-            self.values.setdefault(key, initial)
+        rows = list(parameter_rows(device))
+        label_width = max((QtWidgets.QLabel(label).sizeHint().width()
+                           for _key, label, _unit, _initial in rows), default=0)
+        for key, label, unit, initial in rows:
             row = QtWidgets.QHBoxLayout()
             row.setSpacing(6)
             name = QtWidgets.QLabel(label)
             name.setObjectName("deviceBlockLabel")
-            name.setMinimumWidth(name.sizeHint().width())
-            name.setSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+            name.setFixedWidth(label_width)
+            name.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+            name.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
             profile = self.profiles[key]
+            value = initial_values.get(key, initial)
             editor = make_editor(
-                profile, self.values.get(key, initial),
-                on_change=lambda text, name=key: self.editingChanged.emit(
-                    device_id(self.device), name, text),
-                on_commit=lambda name=key: self._commit(name),
+                profile, value,
+                on_change=lambda text, name=key: self._draft(name, text),
+                on_commit=lambda name=key: self.commitRequested.emit(self.device_id()),
                 parent=self)
             field = editor.widget
             editor.set_read_only(not profile.writable)
             if isinstance(field, QtWidgets.QLineEdit):
-                field.setFixedWidth(70)
                 field.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-            elif not isinstance(field, QtWidgets.QCheckBox):
-                field.setFixedWidth(96)
+            if not isinstance(field, QtWidgets.QCheckBox):
+                field.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
+                                    QtWidgets.QSizePolicy.Fixed)
             field.installEventFilter(self)
-            unit_label = QtWidgets.QLabel(unit)
+            unit_label = QtWidgets.QLabel(unit, self)
             unit_label.setObjectName("deviceBlockUnit")
-            unit_label.setFixedWidth(30)
+            unit_label.setFixedWidth(44)
+            self.unit_labels[key] = unit_label
             row.addWidget(name)
-            row.addWidget(field)
+            row.addWidget(field, 1)
             row.addWidget(unit_label)
-            row.addStretch(1)
+            unit_label.setVisible(bool(unit))
             box.addLayout(row)
             self.fields[key] = field
             self.editors[key] = editor
+            self._render(key, value)
         box.addStretch(1)
 
-    def _commit(self, key):
-        editor = self.editors.get(key)
-        if editor is None:
-            return
+    def _draft(self, key, text):
+        self.editingChanged.emit(self.device_id(), key, str(text))
+        self.draftChanged.emit(self.device_id())
+
+    def _render(self, key, value):
         profile = self.profiles[key]
-        raw = editor.value()
-        if isinstance(raw, str):
-            if raw == "" and self.values.get(key) is None and profile.kind != "string":
-                self.commitFinished.emit(self.device_id(), key)
-                return
-            try:
-                value = profile.parse_text(raw, key)
-            except (ValueError, DeviceError) as exc:
-                self.errors[key] = str(exc)
-                self.set_status(self.device_id(), key, "failed", str(exc))
-                self.validationChanged.emit(self.device_id(), key, str(exc))
-                self.commitFinished.emit(self.device_id(), key)
-                return
+        if is_base(profile.unit) and profile.kind == "number":
+            text, display = format_unit(value, profile.unit)
+            field = self.fields[key]
+            if isinstance(field, QtWidgets.QLineEdit):
+                blocked = field.blockSignals(True)
+                field.setText(text)
+                field.blockSignals(blocked)
+            self.display_units[key] = display
+            self.unit_labels[key].setText(display)
         else:
+            self.editors[key].set_value(value)
+
+    def _target(self, config, key):
+        entry = ((config or {}).get("parameters") or {}).get(key) or {}
+        return entry.get("target")
+
+    def _parse(self, key, raw, current=None):
+        if key in self.display_units:
+            raw = to_base(float(str(raw).strip()), self.display_units[key])
+        profile = self.profiles[key]
+        if isinstance(raw, str):
+            if raw == "" and current is None and profile.kind != "string":
+                return None
+            return profile.parse_text(raw, key)
+        return profile.validate(raw, key)
+
+    @staticmethod
+    def _same(left, right):
+        try:
+            return abs(float(left) - float(right)) <= 1e-12 * max(1.0, abs(float(right)))
+        except (TypeError, ValueError):
+            return left == right
+
+    def _differs(self, config, key):
+        """True when the widget differs from what the snapshot holds."""
+        raw = self.editors[key].value()
+        current = self._target(config, key)
+        if isinstance(raw, bool) or isinstance(current, bool):
+            return bool(raw) != bool(current)
+        return str(raw) != format_value(current)
+
+    def load(self, config):
+        self.errors.clear()
+        for key in self.fields:
+            value = self._target(config, key)
+            if value is not None:
+                self._render(key, value)
+
+    def dirty_keys(self, config):
+        keys = []
+        for key in self.fields:
+            if not self._differs(config, key):
+                continue
             try:
-                value = profile.validate(raw, key)
-            except (ValueError, DeviceError) as exc:
-                self.errors[key] = str(exc)
-                self.set_status(self.device_id(), key, "failed", str(exc))
-                self.validationChanged.emit(self.device_id(), key, str(exc))
-                self.commitFinished.emit(self.device_id(), key)
-                return
-        self.errors.pop(key, None)
-        self.set_status(self.device_id(), key, "dirty", "已修改，待提交")
-        self.validationChanged.emit(self.device_id(), key, "")
-        if self.values.get(key) == value:
-            self.commitFinished.emit(self.device_id(), key)
-            return
-        self.values[key] = value
-        self.changed.emit(device_id(self.device), key, value)
-        self.commitFinished.emit(self.device_id(), key)
+                value = self._parse(key, self.editors[key].value(), self._target(config, key))
+            except (ValueError, DeviceError, TypeError):
+                keys.append(key)
+                continue
+            if not self._same(value, self._target(config, key)):
+                keys.append(key)
+        return tuple(keys)
+
+    def snapshot_fragment(self, config):
+        parameters = {}
+        for key in self.fields:
+            current = self._target(config, key)
+            if not self._differs(config, key):
+                value = current
+            else:
+                try:
+                    value = self._parse(key, self.editors[key].value(), current)
+                except (ValueError, DeviceError, TypeError) as exc:
+                    message = "需要数值" if isinstance(exc, TypeError) else str(exc)
+                    self.errors[key] = message
+                    self.set_status(self.device_id(), key, "failed", message)
+                    self.validationChanged.emit(self.device_id(), key, message)
+                    raise DeviceError(message) from exc
+                self.errors.pop(key, None)
+                self.validationChanged.emit(self.device_id(), key, "")
+            if value is not None:
+                parameters[key] = {"target": value}
+        return {"parameters": parameters}
 
     def eventFilter(self, obj, event):
         if self._picking and event.type() == QtCore.QEvent.MouseButtonPress:
@@ -205,11 +283,6 @@ class ParamBlock(DeviceBlock):
             if key:
                 self.slotPicked.emit(self.pick_slot(key))
             return True
-        if (event.type() == QtCore.QEvent.FocusIn
-                and isinstance(obj, QtWidgets.QLineEdit) and obj in self.fields.values()):
-            key = next((name for name, field in self.fields.items() if field is obj), "")
-            if key:
-                self.editingChanged.emit(self.device_id(), key, obj.text())
         return super().eventFilter(obj, event)
 
     def pick_fields(self):
@@ -221,14 +294,35 @@ class ParamBlock(DeviceBlock):
         for key, field in self.fields.items():
             set_glow(field, f"{self.device_id()}/{key}" in paths)
 
+    def _committed_value(self, key):
+        """The editor's value expressed in the parameter's storage unit.
+
+        The widget shows an adaptive unit (GHz, µs); a sweep slot must carry the
+        value the snapshot stores, or the axis would be written back in a unit
+        nobody declared.
+        """
+        profile = self.profiles[key]
+        raw = self.editors[key].value()
+        if key in self.display_units:
+            try:
+                return to_base(float(str(raw).strip()), self.display_units[key])
+            except (TypeError, ValueError):
+                return raw
+        if profile.kind in ("number", "integer"):
+            try:
+                number = float(str(raw).strip())
+            except (TypeError, ValueError):
+                return raw
+            return int(number) if profile.kind == "integer" and number.is_integer() else number
+        return raw
+
     def pick_slot(self, key):
         profile = self.profiles[key]
-        value = self.values.get(key)
-        if value is None:
-            value = self.editors[key].value()
-        return Slot(device=self.device_id(), kind="param", key={"name": key},
-                    value=value, unit=profile.unit, label=profile.label,
-                    type=profile.kind).as_dict()
+        uid = self.device_id()
+        return Slot(uid, f"{uid}/{key}", "param", {"name": key},
+                    value=self._committed_value(key), unit=profile.unit,
+                    display_unit=self.display_units.get(key, profile.unit),
+                    label=profile.label, type=profile.kind).as_dict()
 
     def status_keys(self):
         return tuple(self.fields)
@@ -240,14 +334,6 @@ class ParamBlock(DeviceBlock):
         self.statuses[key] = (state, text)
         field.setStyleSheet(field_style(state))
         field.setToolTip(text or key)
-
-    def refresh(self, values):
-        super().refresh(values)
-        for key, editor in self.editors.items():
-            if key in self.values and key not in self.errors:
-                editor.set_value(self.values[key])
-            state, text = self.statuses.get(key, ("neutral", ""))
-            self.set_status(self.device_id(), key, state, text)
 
 
 class ComplexBlock(DeviceBlock):
@@ -278,15 +364,38 @@ def build_block(device, values=None, parent=None, factory=None):
     return block_for(device, None, parent, values)
 
 
+class UnavailableBlock(DeviceBlock):
+    """Explicit placeholder: the registry declared a block that could not be built."""
+
+    def __init__(self, device, reason):
+        super().__init__(device)
+        box = QtWidgets.QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        note = QtWidgets.QLabel(f"前端块不可用\n{reason}")
+        note.setObjectName("deviceBlockNote")
+        note.setWordWrap(True)
+        box.addWidget(note)
+        box.addStretch(1)
+
+
 def block_for(device, ports=None, parent=None, values=None):
+    """Resolve a block: the registry names the module; kind only covers defaults."""
+    path = device.get("frontend") if isinstance(device, dict) else getattr(device, "frontend", "")
+    if path:
+        try:
+            build = frontend_builder(path)
+            block = build(device, ports, parent, values)
+        except Exception as exc:
+            return UnavailableBlock(device, str(exc))
+        if block is None:
+            return UnavailableBlock(device, f"前端块 {path} 没有返回设备块")
+        return block
     kind = device_kind(device)
-    settings = device.get("settings") if isinstance(device, dict) else getattr(device, "settings", None)
     if kind == "timing":
         from ctrl.timing_ui.blocks import TimingBlock
         return TimingBlock(device, values, parent)
-    if isinstance(settings, dict) and "waveform_profile" in settings:
-        from ctrl.app.waveform_blocks import WaveformBlock
-        return WaveformBlock(device, ports, parent)
+    if kind == "complex":
+        return ComplexBlock(device, values, parent)
     if kind == "simple" or parameter_rows(device):
         return ParamBlock(device, values, parent)
     return ComplexBlock(device, values, parent)

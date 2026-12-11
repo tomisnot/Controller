@@ -16,11 +16,10 @@
 
 | 对象 | 负责什么 | 例子 |
 |---|---|---|
-| DeviceProfile / 设备能力 | 硬件范围、采样能力、输出类型与通道约束 | AWG 实数输出，电压上限，最大采样率 |
 | TaskDefinition | 公开自由度、内部公式、固定结构、校准引用、生成器及版本 | aom_tone / corrected_gaussian |
 | TaskInstance | 当前任务定义版本、参数值与设备/通道绑定 | 蓝光 AOM，80 MHz，指定强度 |
 
-现有 DeviceProfile 只包含 AWG/VSG 类型、幅度上限、最大采样率和点数。通道、阻抗、触发等能力今后由宿主完整声明，不能声称目前已具备。
+编辑器只接受一个输出类型（AWG 单电压通道 / VSG 的 I/Q 对），由设备声明的输出通道推导；采样率、点数与幅度上限是编辑器自己的守卫常量，真实上限归驱动。通道阻抗、触发等能力由注册表声明，编辑器不猜。
 
 “由设备决定暴露什么”落实为：设备应用配置或设备专用扩展包提供任务定义，宿主解析后传给波形组件。低层驱动不导入 Qt，也不负责拼控件。任务定义不依据设备名称或驱动文件名猜测。
 
@@ -129,7 +128,7 @@ result = generate_task(task, parameters, profile)
 
 ## 7. 与现有代码的接续
 
-复用：`recipe.py` 的配方、`engine.py` 的参数依赖与编排/相位/校准、`model.py` 的 DeviceProfile/WaveformResult、`worker.py` 的后台生成，以及 `workbench.py` 的三档视图。
+复用：`recipe.py` 的配方、`engine.py` 的参数依赖与编排/相位/校准、`model.py` 的 WaveformResult 与守卫常量、`worker.py` 的后台生成，以及 `workbench.py` 的三档视图。
 
 需要新增：任务定义与实例、任务生成适配、共享且不依赖控件的生成会话、轻量专用视图。当前生成任务与修订管理主要在 `widget.py` 的 QWidget 内，不能让新小块依赖一个隐藏的完整编辑器；应抽出会话对象再让两个视图使用。
 

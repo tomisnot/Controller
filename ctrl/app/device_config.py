@@ -52,7 +52,16 @@ class CellFrame(QtWidgets.QFrame):
         self.title.setFixedHeight(GRIP_H)
         header = QtWidgets.QHBoxLayout()
         header.addWidget(self.title, 1)
+        self.header_actions = QtWidgets.QHBoxLayout()
+        self.header_actions.setContentsMargins(0, 0, 0, 0)
+        self.header_actions.setSpacing(4)
+        header.addLayout(self.header_actions)
         box.addLayout(header)
+        action = getattr(body, "header_action", None)
+        if callable(action):
+            button = action()
+            if button is not None:
+                self.header_actions.addWidget(button)
         body.setParent(self)
         box.addWidget(body, 1)
         for widget in (self, self.title):

@@ -1,24 +1,11 @@
-"""The parameter-selection protocol: one slot is one sweepable value.
+"""The sweep-variable hand-off: one slot is one value a block offers.
 
-A block decides what can be clicked; this module decides how a selection is named,
-and which names the service can still resolve later. Qt-free.
+The block owns the address. The trunk carries the string, never parses it,
+and hands it back to the device module that produced it. Qt-free.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-# kind -> can the backend turn it into a sweep address today?
-KINDS = {
-    "param": True,
-    "timing.edge.at": True,
-    "timing.edge.delay": True,
-    "timing.cell": True,
-    "timing.column.duration": True,
-    "timing.span": True,
-    "waveform.task_param": True,
-}
-
-SWEEPABLE = frozenset(kind for kind, ok in KINDS.items() if ok)
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -26,43 +13,27 @@ class Slot:
     """One value a block offered for sweeping."""
 
     device: str
-    kind: str
-    key: dict
+    path: str                 # this block's own address; the trunk treats it as opaque
+    kind: str = ""            # a label for diagnosis, not a dispatch key
+    key: dict = field(default_factory=dict)
     value: object = None
-    unit: str = ""
+    unit: str = ""            # the unit the value is stored and applied in
     label: str = ""
     type: str = ""
+    display_unit: str = ""    # the unit the block shows this value in
 
     def __post_init__(self):
-        if self.kind not in KINDS:
-            raise ValueError(f"未知槽类型 {self.kind}")
         if not isinstance(self.device, str) or not self.device:
             raise ValueError("槽需要设备 id")
+        if not isinstance(self.path, str) or not self.path.startswith(self.device + "/"):
+            raise ValueError("槽的地址需要以设备 id 开头")
         if not isinstance(self.key, dict):
             raise ValueError("槽的 key 需要对象")
-
-    @property
-    def path(self):
-        """A string that carries the locator; the backend parses it back."""
-        if self.kind == "param":
-            return f"{self.device}/{self.key['name']}"
-        if self.kind.startswith("timing.edge."):
-            return f"{self.device}/timing/edge[{self.key['edge']}].{self.kind.rsplit('.', 1)[1]}"
-        if self.kind == "timing.cell":
-            return f"{self.device}/timing/cell[{self.key['channel']}][{self.key['column']}]"
-        if self.kind == "timing.column.duration":
-            return f"{self.device}/timing/column[{self.key['column']}].duration"
-        if self.kind == "timing.span":
-            return f"{self.device}/timing/span"
-        if self.kind == "waveform.task_param":
-            return f"{self.device}/waveform[{self.key['channel']}].{self.key['parameter']}"
-        raise ValueError(f"未知槽类型 {self.kind}")
-
-    @property
-    def freezable(self):
-        return self.kind in SWEEPABLE
+        if not isinstance(self.display_unit, str):
+            raise ValueError("槽的显示单位需要文本")
 
     def as_dict(self):
         return {"device": self.device, "kind": self.kind, "key": dict(self.key),
-                "value": self.value, "unit": self.unit, "label": self.label,
-                "type": self.type, "path": self.path, "freezable": self.freezable}
+                "value": self.value, "unit": self.unit,
+                "display_unit": self.display_unit or self.unit, "label": self.label,
+                "type": self.type, "path": self.path}

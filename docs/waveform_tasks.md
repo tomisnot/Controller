@@ -18,16 +18,16 @@
 
 `TASK` 必填字段：`schema_version: 1`、`id`、`version`、`name`、`kind`（AWG/VSG）和 `parameters` 列表。每个参数含 `key`、`label`、`type`、`default`，可选 `unit`、`description`、`minimum`、`maximum`。类型为 `number`、`integer`、`boolean`、`enum`；枚举另外声明字符串列表 `choices`。默认值和输入值必须符合声明，不接受未知参数。
 
-参数值使用声明的显示单位，例如 MHz、µs；任务代码负责转换为通用生成器的 SI 单位。`profile` 是 DeviceProfile 的字典，包含输出类型、幅度上限、最大采样率和点数。`build` 返回现有 `schema_version=2` 波形定义，可以是配方，也可以是脚本。任意内部公式、固定系数和跨参数约束写在该函数中；约束失败应抛出带说明的 ValueError。返回值继续通过通用引擎的硬件范围校验。
+参数值使用声明的显示单位，例如 MHz、µs；任务代码负责转换为通用生成器的 SI 单位。`profile` 是编辑器传给任务的一小组边界：`kind`、`unit`、`amplitude_limit`、`max_sample_rate`、`max_samples`。它们来自编辑器自己的守卫常量，不是注册表项；真实上限由驱动在编译时判定。`build` 返回现有 `schema_version=2` 波形定义，可以是配方，也可以是脚本。任意内部公式、固定系数和跨参数约束写在该函数中；约束失败应抛出带说明的 ValueError。返回值继续通过通用引擎的硬件范围校验。
 
 可直接参考 `examples/waveform_tasks/aom_tone.py` 与 `corrected_gaussian.py`。前者公开频率和电压幅度，后者公开峰值和宽度；高阶系数保留在代码内。它们用于演示，并非实验室校准数据。AOM 示例假设能使用所需采样率，真实设备的离散时钟及循环播放约束仍需宿主适配。
 
 ## 嵌入与状态
 
 ```python
-from ctrl.waveform_editor import DeviceProfile, SpecializedWaveformEditor
+from ctrl.waveform_editor import SpecializedWaveformEditor
 
-block = SpecializedWaveformEditor(DeviceProfile(kind="AWG"))
+block = SpecializedWaveformEditor("AWG")
 layout.addWidget(block)
 block.load_task_file(task_path)
 block.adopted.connect(on_adopted)
@@ -40,7 +40,7 @@ block.adopted.connect(on_adopted)
 
 ## 任务选择
 
-任务不属于设备注册。用户从文件载入任务代码，生成并采用后，任务源码、ID、版本和摘要**作为波形参数**写进实验草稿/快照。注册表只声明设备的波形能力（`settings.waveform_profile`），不保存任务默认值、槽位或源码路径。
+任务不属于设备注册。用户从文件载入任务代码，生成并采用后，任务源码、ID、版本和摘要**作为波形参数**写进实验草稿/快照。注册表只声明设备的输出通道与前端模块（`frontend`），不保存任务默认值、槽位或源码路径。
 
 ## 实验快照与无 GUI 生成
 

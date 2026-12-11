@@ -6,10 +6,12 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import numpy as np
 from PyQt5 import QtCore, QtTest, QtWidgets as W
-from ctrl.waveform_editor.model import DeviceProfile, generate
+from ctrl.waveform_editor import limits
+from ctrl.waveform_editor.model import generate
 from ctrl.waveform_editor.tasks import TaskDefinition, generate_task, validate_instance
 from ctrl.waveform_editor.task_session import TaskSession
 from ctrl.waveform_editor.specialized import SpecializedWaveformEditor
@@ -28,20 +30,20 @@ class TaskTests(unittest.TestCase):
         loaded = TaskDefinition(source)
         self.assertEqual(loaded.meta["id"], "example.aom_tone")
         with self.assertRaises(RuntimeError):
-            generate_task(loaded.instance(), DeviceProfile())
+            generate_task(loaded.instance(), "AWG")
         for source in ("TASK = dict()", task().source.replace('"type": "number"', '"type": "magic"'),
                        task().source.replace('"default": 80.0', '"default": 999.0')):
             with self.assertRaises(ValueError):
                 TaskDefinition(source)
 
     def test_examples_generation_and_hidden_formula(self):
-        definition, result = generate_task(task().instance(), DeviceProfile())
+        definition, result = generate_task(task().instance(), "AWG")
         self.assertEqual(len(result.time_s), 2048)
         self.assertAlmostEqual(result.sample_rate_hz, 640e6)
         np.testing.assert_allclose(result.channels["Y"], .35 * np.cos(2*np.pi*80e6*result.time_s), atol=1e-10)
         gaussian = task("corrected_gaussian")
         self.assertEqual(set(gaussian.defaults()), {"peak_v", "sigma_us"})
-        _, result = generate_task(gaussian.instance(), DeviceProfile())
+        _, result = generate_task(gaussian.instance(), "AWG")
         u = (result.time_s-result.duration_s/2)/2e-6
         expected = np.exp(-.5*u*u)*(1+.08*u*u-.002*u**4)
         expected *= .6/np.max(np.abs(expected))
@@ -54,25 +56,27 @@ class TaskTests(unittest.TestCase):
                        {"frequency_mhz": 80, "amplitude_v": 2}):
             with self.assertRaises(ValueError):
                 item.instance(values)
+        with mock.patch.object(limits, "MAX_SAMPLE_RATE", 100e6):
+            with self.assertRaises(ValueError):
+                generate_task(item.instance(), "AWG")
+        with mock.patch.object(limits, "AMPLITUDE_LIMIT", .1):
+            with self.assertRaises(ValueError):
+                generate_task(item.instance(), "AWG")
         with self.assertRaises(ValueError):
-            generate_task(item.instance(), DeviceProfile(max_sample_rate=100e6))
-        with self.assertRaises(ValueError):
-            generate_task(item.instance(), DeviceProfile(amplitude_limit=.1))
-        with self.assertRaises(ValueError):
-            validate_instance(item.instance(), DeviceProfile(kind="VSG"))
+            validate_instance(item.instance(), "VSG")
         snapshot = item.instance()
         snapshot["task"]["sha256"] = "0"*64
         with self.assertRaises(ValueError):
-            validate_instance(snapshot, DeviceProfile())
+            validate_instance(snapshot, "AWG")
 
     def test_old_snapshot_replays_after_source_revision(self):
         original = task("corrected_gaussian")
         snapshot = json.loads(json.dumps(original.instance()))
         changed = TaskDefinition(original.source.replace("c2=0.08", "c2=0.3"))
-        first = generate(snapshot, DeviceProfile())
-        second = generate(changed.instance(), DeviceProfile())
+        first = generate(snapshot, "AWG")
+        second = generate(changed.instance(), "AWG")
         self.assertFalse(np.allclose(first.channels["Y"], second.channels["Y"]))
-        np.testing.assert_array_equal(first.channels["Y"], generate(snapshot, DeviceProfile()).channels["Y"])
+        np.testing.assert_array_equal(first.channels["Y"], generate(snapshot, "AWG").channels["Y"])
 
 
 class TaskGuiTests(unittest.TestCase):
@@ -81,7 +85,7 @@ class TaskGuiTests(unittest.TestCase):
         cls.app = W.QApplication.instance() or W.QApplication([])
 
     def setUp(self):
-        base = ROOT / "data/device_panel_demo"
+        base = ROOT / "data/runtime"
         base.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(dir=base)
         self.sessions, self.widgets = [], []
@@ -202,7 +206,7 @@ def build(parameters, profile):
         output = editor.current_result().channels["Y"].copy()
         editor.specialized.expand_to_free()
         self.assertEqual(editor.tabs.currentIndex(), 2)
-        np.testing.assert_array_equal(generate(editor.get_definition(), editor.profile).channels["Y"], output)
+        np.testing.assert_array_equal(generate(editor.get_definition(), editor.kind).channels["Y"], output)
         editor.code.setPlainText("samples = np.zeros(len(t))")
         editor._edited()
         editor.tabs.setCurrentIndex(3)

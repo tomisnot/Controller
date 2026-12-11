@@ -5,7 +5,7 @@ import json
 import sys
 import traceback
 
-from .model import DeviceProfile, generate
+from .model import generate
 
 
 def main():
@@ -14,13 +14,13 @@ def main():
     try:
         request = json.load(sys.stdin)
         with contextlib.redirect_stdout(io.StringIO()):
-            profile = DeviceProfile(**request["profile"])
+            kind = request["kind"]
             resolved = None
             if request["definition"].get("schema_version") == 3:
                 from .tasks import generate_task
-                resolved, result = generate_task(request["definition"], profile)
+                resolved, result = generate_task(request["definition"], kind)
             else:
-                result = generate(request["definition"], profile)
+                result = generate(request["definition"], kind)
         response = {"ok": True, "result": result.to_payload()}
         if resolved is not None:
             response["resolved"] = resolved

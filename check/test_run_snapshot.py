@@ -16,7 +16,7 @@ def spec():
 
 class SnapshotTests(unittest.TestCase):
     def setUp(self):
-        root = Path(__file__).resolve().parents[1] / "data/device_manager"
+        root = Path(__file__).resolve().parents[1] / "data/runtime"
         root.mkdir(parents=True, exist_ok=True)
         directory = tempfile.TemporaryDirectory(dir=root)
         self.addCleanup(directory.cleanup)

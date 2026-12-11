@@ -696,18 +696,21 @@ class DeviceBlockTest(unittest.TestCase):
     def test_typing_drafts_and_enter_submits_once(self):
         from ctrl.timing_ui.blocks import build_block
         block = build_block(self.simple())
-        drafts, seen = [], []
+        drafts, commits = [], []
         block.editingChanged.connect(lambda *item: drafts.append(item))
-        block.changed.connect(lambda *item: seen.append(item))
+        block.commitRequested.connect(commits.append)
         field = block.fields["delay"]
+        config = {"parameters": {"delay": {"target": 0.0}}}
         field.setText("5")
         field.textEdited.emit("5")
-        self.assertEqual(seen, [])
+        self.assertEqual(commits, [])
         self.assertEqual(drafts, [("mot", "delay", "5")])
+        self.assertIn("delay", block.dirty_keys(config))
         field.returnPressed.emit()
-        self.assertEqual(seen, [("mot", "delay", 5.0)])
-        field.returnPressed.emit()
-        self.assertEqual(len(seen), 1)          # the same text does not submit twice
+        self.assertEqual(commits, ["mot"])
+        fragment = block.snapshot_fragment(config)
+        self.assertEqual(fragment["parameters"]["delay"]["target"], 5.0)
+        self.assertEqual(block.dirty_keys(fragment), ())
 
     def test_a_complex_device_is_asked_for_its_own_block(self):
         from ctrl.timing_ui.blocks import ComplexBlock, build_block

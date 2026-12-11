@@ -56,9 +56,7 @@ def main(argv=None):
         print(f"无法启动正式设备服务：{exc}", file=sys.stderr)
         return 1
 
-    window = ConsoleWindow(args.data, client=client,
-                           initial_path=ROOT / "data/initial_config.json",
-                           initial_snapshot=ROOT / "data/initial_snapshot.json")
+    window = ConsoleWindow(args.data, client=client)
     window.tabs.setCurrentIndex(args.page)
     if args.shot:
         window.resize(args.width, args.height)

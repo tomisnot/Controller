@@ -199,7 +199,7 @@ class DeviceCard(W.QFrame):
         content = layout(self.content)
         content.setContentsMargins(6, 3, 6, 3)
         content.setSpacing(2)
-        self.inputs, self.rows, self.summary = {}, {}, {}
+        self.inputs, self.rows = {}, {}
         custom = window.body_factory(device, window.state, self.content) if window.body_factory else None
         if custom is not None:
             if not isinstance(custom, W.QWidget):
@@ -223,11 +223,6 @@ class DeviceCard(W.QFrame):
                 fields.addWidget(label(spec["unit"]))
                 content.addWidget(row)
                 self.inputs[key], self.rows[key] = edit, row
-        elif device["kind"] in ("complex", "timing"):
-            for spec in device["parameters"]:
-                value = ElideLabel()
-                content.addWidget(value)
-                self.summary[spec["key"]] = (value, spec["label"], spec["unit"])
         else:
             self.body = DeviceEntry(self.uid, external=True)
             self.body.set_status_text("未配置状态源")
@@ -299,9 +294,6 @@ class DeviceCard(W.QFrame):
         display = getattr(state, "display_value", None)
         field_status = getattr(state, "field_status", None)
         writable = getattr(state, "field_writable", None)
-        for key, (widget, name, unit) in self.summary.items():
-            current = display(uid, key) if display else str(state.values[uid][key])
-            widget.setText(f"{name}  {current} {unit}".rstrip())
         for key, edit in self.inputs.items():
             current = display(uid, key) if display else f"{state.values[uid][key]:g}"
             value = state.drafts[uid].get(key, current)

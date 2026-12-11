@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -18,6 +19,37 @@ from ctrl.device_manager.sim import virtual_driver_loader
 from ctrl.run_snapshot import RunSnapshots
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class PlanAddressTests(unittest.TestCase):
+    """Address resolution is the difference between "scanned" and "quietly not scanned"."""
+
+    def test_an_unknown_address_is_reported(self):
+        from ctrl.app import sequence
+        devices = {"dc": {"parameters": {"voltage": {"target": 1}}}}
+        self.assertEqual(sequence.check(devices, [{"path": "dc/voltage", "values": [2]}]), [])
+        problems = sequence.check(devices, [{"path": "dc/nope", "values": [2]}])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("地址不存在", problems[0][1])
+        with self.assertRaises(sequence.SlotError):
+            sequence.document(devices, {"dc/nope": 2})
+
+    def test_a_stale_timing_edge_address_is_reported(self):
+        from ctrl.app import sequence
+        document = {"form": "table", "span_ns": 100.0, "boundaries_ns": [0.0, 100.0],
+                    "channels": [{"id": "dg_a", "values": [0]}]}
+        definitions = {"dg": {"values": "ctrl/timing/document.py"}}
+        problems = sequence.check({"dg": {"timing": document}},
+                                  [{"path": "dg/timing/edge[dg_a:1].at", "values": [10]}],
+                                  definitions)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("表格文档没有边沿地址", problems[0][1])
+
+    def test_a_device_without_a_declared_resolver_cannot_be_swept(self):
+        from ctrl.app import sequence
+        devices = {"box": {"parameters": {}, "blob": {"x": 1}}}
+        problems = sequence.check(devices, [{"path": "box/blob.x", "values": [2]}], {"box": {}})
+        self.assertEqual(problems, [("box/blob.x", "地址不存在：box/blob.x")])
 
 
 class ConsoleTests(unittest.TestCase):
@@ -42,9 +74,9 @@ class ConsoleTests(unittest.TestCase):
         service = DeviceService(self.manager, run_snapshots=self.runs).start()
         self.addCleanup(service.close)
         self.client = DeviceClient(service.url, service.tokens["human"])
-        self.window = ConsoleWindow(root / "gui", client=self.client,
-                                    initial_path=ROOT / "data/initial_config.json",
-                                    initial_snapshot=ROOT / "data/initial_snapshot.json")
+        shutil.copyfile(ROOT / "check/fixtures/current_snapshot.json",
+                        root / "current_snapshot.json")
+        self.window = ConsoleWindow(root / "gui", client=self.client)
         self.addCleanup(self.window.close)
         self.window.show()
 
@@ -71,9 +103,9 @@ class ConsoleTests(unittest.TestCase):
         dg.canvas._emit(plan)
 
         awg = cells["awg"].body
-        self.assertEqual(window.snapshot.view("vsg"), "full")
-        awg.mode_button.click()
-        self.assertEqual(window.snapshot.view("awg"), "full")
+        self.assertEqual(window.config.canvas.cells["vsg"].body.mode, "full")
+        awg.header_button.click()
+        self.assertEqual(window.config.canvas.cells["awg"].body.mode, "full")
         awg.editor.load_task_file(ROOT / "data/waveform_tasks/aom_tone.py")
         self.assertEqual(awg.session.task.meta["id"], "aom.tone")
         awg.editor.generate_preview()
@@ -102,7 +134,6 @@ class ConsoleTests(unittest.TestCase):
         wave = stored["devices"]["awg"]["parameters"]["Y"]["target"]
         self.assertNotIn("sample_rate_hz", wave)
         self.assertNotIn("count", wave)
-        self.assertEqual(stored["devices"]["awg"]["parameters"]["rate"]["target"], "640")
         self.assertEqual(stored["devices"]["awg"]["parameters"]["view"]["target"], "full")
         self.assertNotIn("samples", wave)
         self.assertIn("task", wave["definition"])
@@ -135,8 +166,8 @@ class ConsoleTests(unittest.TestCase):
         from PyQt5 import QtCore as Core, QtTest
         block = window.config.canvas.cells["dc"].body
         QtTest.QTest.mouseClick(block.fields["mode"], Core.Qt.LeftButton)
-        self.assertEqual(window.picked_slots[-1]["path"], "dc/mode")
-        self.assertEqual(window.picked_slots[-1]["type"], "string")
+        self.assertEqual(window.plan.variables[-1]["path"], "dc/mode")
+        self.assertEqual(window.plan.variables[-1]["type"], "string")
         window.tasks.pick_button.click()
         self.assertFalse(window._picking)
         self.assertFalse(window.config._glow.isVisible())
@@ -150,10 +181,9 @@ class ConsoleTests(unittest.TestCase):
         from PyQt5 import QtCore as Core, QtTest
         QtTest.QTest.mouseClick(awg.fields["frequency_mhz"], Core.Qt.LeftButton)
         window.end_pick()
-        slot = window.picked_slots[-1]
+        slot = window.plan.variables[-1]
         self.assertEqual(slot["path"], "awg/waveform[Y].frequency_mhz")
         self.assertEqual(slot["kind"], "waveform.task_param")
-        self.assertTrue(slot["freezable"])
         self.assertEqual(len(window.tasks.rows), 1)
         self.assertEqual(window.tasks.rows[0].path, "awg/waveform[Y].frequency_mhz")
         self.assertIsNotNone(getattr(awg.fields["frequency_mhz"], "_pick_glow", None))
@@ -209,7 +239,7 @@ class ConsoleTests(unittest.TestCase):
         row = window.tasks.rows[0]
         row.list_edit.setText("80, 85")
         QtTest.QTest.qWait(1500)
-        axis = window.snapshot.plan["axes"][0]
+        axis = window.plan.axes[0]
         self.assertEqual(axis["values"], [80.0, 85.0])
         spec = window.submission_spec()
         self.assertEqual(spec["plan"]["axes"][0],
@@ -225,8 +255,21 @@ class ConsoleTests(unittest.TestCase):
         target = first["devices"]["awg"]["parameters"]["Y"]["target"]
         self.assertAlmostEqual(float(target["definition"]["parameters"]["frequency_mhz"]), 80.0)
         self.assertNotIn("resolved", target["definition"])
-        self.assertAlmostEqual(
-            float(first["devices"]["awg"]["parameters"]["rate"]["target"]), 640.0)
+
+    def test_run_blocks_on_uncommitted_devices_and_commits_all(self):
+        window = self.window
+        field = window.config.canvas.cells["dc"].body.fields["voltage"]
+        field.setText("3.3")
+        field.textEdited.emit("3.3")
+        window.runs._run(submit=True)
+        self.until(lambda: not window.runs._busy)
+        self.assertIn("未提交", window.runs.state.text())
+        self.assertFalse(window.runs.commit_all.isHidden())
+        self.assertEqual(float(window.snapshot.devices["dc"]["parameters"]["voltage"]["target"]), 1.2)
+        window.runs.commit_all.click()
+        self.until(lambda: not window.runs._busy and window.runs.last_result is not None)
+        self.assertEqual(float(window.snapshot.devices["dc"]["parameters"]["voltage"]["target"]), 3.3)
+        self.assertTrue(window.runs.commit_all.isHidden())
 
     def test_plan_expands_to_points(self):
         from ctrl.app.sequence import apply, points
@@ -252,8 +295,8 @@ class ConsoleTests(unittest.TestCase):
         row = window.tasks.rows[0]
         row.list_edit.setText("1, 2, 3")
         QtTest.QTest.qWait(500)
-        self.assertEqual(window.snapshot.plan["axes"][0]["values"], [1.0, 2.0, 3.0])
-        self.assertEqual(window.snapshot.plan["axes"][0]["mode"], "list")
+        self.assertEqual(window.plan.axes[0]["values"], [1.0, 2.0, 3.0])
+        self.assertEqual(window.plan.axes[0]["mode"], "list")
         submitted = window.submission_spec()["plan"]["axes"][0]
         self.assertEqual(set(submitted), {"path", "values"})
         self.assertEqual(submitted["values"], [1.0, 2.0, 3.0])
@@ -264,13 +307,13 @@ class ConsoleTests(unittest.TestCase):
         row.step_edit.setText("0.5")
         row.count_edit.setText("3")
         QtTest.QTest.qWait(500)
-        self.assertEqual(window.snapshot.plan["axes"][0]["values"], [1.0, 1.5, 2.0])
-        self.assertEqual(window.snapshot.plan["axes"][0]["mode"], "linear")
+        self.assertEqual(window.plan.axes[0]["values"], [1.0, 1.5, 2.0])
+        self.assertEqual(window.plan.axes[0]["mode"], "linear")
         self.assertEqual(window.submission_spec()["plan"]["axes"][0]["values"], [1.0, 1.5, 2.0])
         before = window.snapshot.devices["dc"]["parameters"]["voltage"]["target"]
         window.runs._run(submit=True)
         self.until(lambda: window.runs.state.text().startswith("编排 1/"))
-        self.assertAlmostEqual(float(block.fields["voltage"].text()), 1.0)
+        self.assertAlmostEqual(float(block.fields["voltage"].text()), float(before))
         self.until(lambda: not window.runs._busy)
         receipt = window.runs.last_result
         self.assertIsNotNone(receipt, window.runs.state.text())
@@ -281,7 +324,56 @@ class ConsoleTests(unittest.TestCase):
         first = json.loads((folders[0] / "point-0001.json").read_text(encoding="utf-8"))
         self.assertAlmostEqual(float(first["devices"]["dc"]["parameters"]["voltage"]["target"]), 1.0)
         self.assertTrue((folders[0] / "results").is_dir())
+        for index in (2, 3):
+            self.assertTrue((folders[0] / f"point-{index:04d}.json").is_file())
         self.assertEqual(window.snapshot.devices["dc"]["parameters"]["voltage"]["target"], before)
+
+    def test_an_unresolvable_axis_blocks_the_run(self):
+        window = self.window
+        window.plan.variables = [{"device": "dc", "kind": "param", "key": {"name": "nope"},
+                                  "value": 1.0, "unit": "V", "display_unit": "V",
+                                  "label": "无", "type": "number", "path": "dc/nope"}]
+        window.plan.axes = [{"path": "dc/nope", "mode": "list", "direction": "left",
+                             "values": [1.0]}]
+        window._refresh_selection()
+        window.runs._run(submit=True)
+        self.until(lambda: not window.runs._busy)
+        self.assertIn("地址不可用", window.runs.state.text())
+        self.assertIsNone(window.runs.last_result)
+        self.assertFalse(window.snapshot.running)
+
+    def test_a_sequence_can_be_stopped(self):
+        window = self.window
+        folder = window.snapshot.path.parent / "sequences" / "manual"
+        (folder / "results").mkdir(parents=True)
+        window._sequence = {"points": [{"dc/voltage": 2.0}], "index": 0,
+                            "base": window.snapshot.export_document(),
+                            "folder": folder, "count": 1}
+        window._sequence_start()
+        self.assertFalse(window.runs.stop_button.isHidden())
+        window._stop_sequence()
+        self.assertTrue(window.runs.stop_button.isHidden())
+        self.assertFalse(window.snapshot.running)
+        self.assertFalse(window.runs._busy)
+
+    def test_plan_file_survives_refresh_and_snapshot_does_not_own_it(self):
+        from ctrl.app.plan_file import PlanFile
+        window = self.window
+        from PyQt5 import QtCore as Core, QtTest
+        window.begin_pick()
+        block = window.config.canvas.cells["dc"].body
+        QtTest.QTest.mouseClick(block.fields["voltage"], Core.Qt.LeftButton)
+        window.end_pick()
+        window.tasks.rows[0].list_edit.setText("1, 2")
+        QtTest.QTest.qWait(500)
+        self.assertTrue(window.plan.path.is_file())
+        self.assertNotIn("plan", window.snapshot.export_document())
+        self.window._project_devices()
+        self.assertEqual(window.plan.variables[-1]["path"], "dc/voltage")
+        self.assertEqual(window.plan.axes[0]["values"], [1.0, 2.0])
+        restored = PlanFile(window.plan.path.parent)
+        self.assertEqual(restored.variables[-1]["path"], "dc/voltage")
+        self.assertEqual(restored.axes[0]["values"], [1.0, 2.0])
 
     def test_the_enriched_simple_devices_show_their_editors(self):
         from PyQt5 import QtWidgets
@@ -300,8 +392,52 @@ class ConsoleTests(unittest.TestCase):
         from PyQt5 import QtCore as Core, QtTest
         QtTest.QTest.mouseClick(block.fields["voltage"], Core.Qt.LeftButton)
         window.end_pick()
-        self.assertEqual(window.picked_slots[-1]["path"], "dc/voltage")
-        self.assertEqual(window.picked_slots[-1]["unit"], "V")
+        self.assertEqual(window.plan.variables[-1]["path"], "dc/voltage")
+        self.assertEqual(window.plan.variables[-1]["unit"], "V")
+
+    def test_a_picked_scaled_parameter_records_the_stored_value(self):
+        window = self.window
+        from PyQt5 import QtCore as Core, QtTest
+        block = window.config.canvas.cells["blue"].body
+        self.assertEqual(block.fields["frequency"].text(), "80")
+        self.assertEqual(block.unit_labels["frequency"].text(), "MHz")
+        window.begin_pick()
+        QtTest.QTest.mouseClick(block.fields["frequency"], Core.Qt.LeftButton)
+        window.end_pick()
+        slot = window.plan.variables[-1]
+        self.assertEqual(slot["path"], "blue/frequency")
+        self.assertEqual(slot["unit"], "Hz")
+        self.assertEqual(slot["display_unit"], "MHz")
+        self.assertAlmostEqual(float(slot["value"]), 80000000.0)
+
+    def test_axis_values_are_written_in_the_stored_unit(self):
+        window = self.window
+        from PyQt5 import QtCore as Core, QtTest
+        from ctrl.app import sequence
+        block = window.config.canvas.cells["blue"].body
+        window.begin_pick()
+        QtTest.QTest.mouseClick(block.fields["frequency"], Core.Qt.LeftButton)
+        window.end_pick()
+        row = window.tasks.rows[0]
+        self.assertEqual(row.unit_label.text(), "MHz")
+        row.list_edit.setText("80, 85")
+        QtTest.QTest.qWait(600)
+        self.assertEqual(window.plan.axes[0]["values"], [80000000.0, 85000000.0])
+        self.assertEqual(window.plan.axes[0]["unit"], "Hz")
+        self.assertEqual(window.submission_spec()["plan"]["axes"][0]["values"],
+                         [80000000.0, 85000000.0])
+        point = sequence.document(window.snapshot.export_document(),
+                                  {"blue/frequency": 85000000.0})
+        self.assertEqual(point["devices"]["blue"]["parameters"]["frequency"]["target"], 85000000.0)
+
+        row.set_mode("linear")
+        row.start_edit.setText("80")
+        row.step_edit.setText("2.5")
+        row.count_edit.setText("3")
+        QtTest.QTest.qWait(600)
+        self.assertEqual(window.plan.axes[0]["values"], [80000000.0, 82500000.0, 85000000.0])
+        self.assertEqual(window.plan.axes[0]["start"], 80000000.0)
+        self.assertEqual(window.plan.axes[0]["step"], 2500000.0)
 
     def test_timing_header_popup_uses_bound_device(self):
         window = self.window
@@ -315,54 +451,64 @@ class ConsoleTests(unittest.TestCase):
                          type(window.config.canvas.cells[line.device.id].body))
             canvas._close_popup()
 
-    def test_reconcile_fills_seed_devices_and_uses_snapshot_meta(self):
-        from ctrl.app.current_snapshot import CurrentSnapshot
-        with tempfile.TemporaryDirectory() as directory:
-            snapshot = CurrentSnapshot(directory, initial_snapshot=ROOT / "data/initial_snapshot.json")
-            snapshot.devices.pop("awg")
-            notes = snapshot.reconcile(self.window.definitions)
-            self.assertIn("awg", snapshot.devices)
-            self.assertTrue(any("补入基准设备" in item for item in notes))
-            snapshot.environment["machine"] = "lab-pc"
-            spec = snapshot.spec(self.window.definitions)
-            self.assertEqual(spec["environment"]["machine"], "lab-pc")
-            self.assertEqual(spec["stop"], snapshot.stop)
-            self.assertEqual(spec["expect"], snapshot.expect)
+    def test_timing_popup_block_uses_the_same_light_as_the_grid_block(self):
+        window = self.window
+        canvas = window.timing_blocks["dg"].editor.canvas
+        line = canvas.plan().lines[0]
+        canvas._open_popup(line)
+        popup_block = canvas._popup.block
+        uid = popup_block.device_id()
+        key = next(iter(popup_block.fields))
+        field = popup_block.fields[key]
+        value = str(float(field.text() or 0) + 1)
+        field.setText(value)
+        field.textEdited.emit(value)
+        self.assertIn("#fff3cf", field.styleSheet())
+        grid = window.config.canvas.cells[uid].body
+        self.assertIn("#fff3cf", grid.fields[key].styleSheet())
+        field.returnPressed.emit()
+        self.assertIn("#e7f5ee", field.styleSheet())
+        self.assertIn("#e7f5ee", grid.fields[key].styleSheet())
+        canvas._close_popup()
 
-    def test_snapshot_owns_parameter_status(self):
-        snapshot = self.window.snapshot
-        states = []
-        snapshot.statusChanged.connect(lambda *args: states.append(args))
-        self.assertEqual(snapshot.status("awg", "amplitude")[0], "compiled")
-        snapshot.begin_edit("awg", "amplitude")
-        self.assertEqual(snapshot.status("awg", "amplitude")[0], "dirty")
-        snapshot.parameter("awg", "amplitude", 0.9)
-        self.assertEqual(snapshot.status("awg", "amplitude")[0], "dirty")
-        snapshot.mark_all_compiled({"devices": snapshot.devices}, "sha256:test")
-        self.assertEqual(snapshot.status("awg", "amplitude")[0], "compiled")
-        self.assertTrue(states)
-
-    def test_snapshot_seeds_from_base(self):
-        from ctrl.app.current_snapshot import CurrentSnapshot
-        with tempfile.TemporaryDirectory() as directory:
-            snapshot = CurrentSnapshot(directory, initial_snapshot=ROOT / "data/initial_snapshot.json")
-            self.assertEqual(snapshot.devices["awg"]["parameters"]["Y"]["target"]["definition"]["task"]["id"],
-                             "aom.tone")
-            self.assertEqual(snapshot.view("awg"), "compact")
+    def test_snapshot_status_is_written_or_failed_and_draft_lives_in_the_block(self):
+        window = self.window
+        snapshot = window.snapshot
+        block = window.config.canvas.cells["dc"].body
+        self.assertEqual(snapshot.status("dc", "voltage")[0], "neutral")
+        self.assertEqual(snapshot.status("dc", "limit")[0], "neutral")
+        self.assertEqual(block.dirty_keys(snapshot.devices["dc"]), ())
+        block.fields["voltage"].setText("2.9")
+        block.fields["voltage"].textEdited.emit("2.9")
+        self.assertIn("voltage", block.dirty_keys(snapshot.devices["dc"]))
+        self.assertEqual(snapshot.devices["dc"]["parameters"]["voltage"]["target"], "1.2")
+        block.fields["voltage"].returnPressed.emit()
+        self.assertEqual(block.dirty_keys(snapshot.devices["dc"]), ())
+        self.assertEqual(float(snapshot.devices["dc"]["parameters"]["voltage"]["target"]), 2.9)
+        self.assertEqual(snapshot.status("dc", "voltage")[0], "compiled")
+        self.assertEqual(snapshot.status("dc", "limit")[0], "neutral")
+        block.fields["voltage"].setText("3.1")
+        block.fields["voltage"].textEdited.emit("3.1")
+        self.assertEqual(snapshot.status("dc", "voltage")[0], "neutral")
+        self.assertIn("#fff3cf", block.fields["voltage"].styleSheet())
+        snapshot.mark_write_failed("dc", "disk full")
+        self.assertEqual(snapshot.status("dc", "voltage")[0], "failed")
 
     def test_load_snapshot_rebuilds_awg_block_and_keeps_layout(self):
-        document = json.loads((ROOT / "data/initial_snapshot.json").read_text(encoding="utf-8"))
+        document = json.loads((ROOT / "check/fixtures/current_snapshot.json").read_text(encoding="utf-8"))
         before = dict(self.window.config.canvas.place["awg"])
         self.window._import_current(document)
         awg = self.window.config.canvas.cells["awg"].body
         self.assertEqual(awg.session.task.meta["id"], "aom.tone")
         self.assertEqual(list(awg.fields), ["frequency_mhz", "amplitude_v"])
         self.assertEqual(self.window.config.canvas.place["awg"], before)
-        self.assertEqual(self.window.snapshot.status("awg", "Y~frequency_mhz")[0], "compiled")
+        self.assertEqual(self.window.snapshot.status("awg", "Y~frequency_mhz")[0], "neutral")
         awg.fields["frequency_mhz"].setText("90")
         awg.fields["frequency_mhz"].textEdited.emit("90")
-        self.assertEqual(self.window.snapshot.status("awg", "Y~frequency_mhz")[0], "dirty")
+        self.assertIn("Y~frequency_mhz", awg.dirty_keys(self.window.snapshot.devices["awg"]))
         self.assertIn("#fff3cf", awg.fields["frequency_mhz"].styleSheet())
+        definition = self.window.snapshot.devices["awg"]["parameters"]["Y"]["target"]["definition"]
+        self.assertEqual(definition["parameters"]["frequency_mhz"], 80.0)
 
     def test_file_submission_and_management_edits_keep_the_grid_and_experiment_in_sync(self):
         window = self.window

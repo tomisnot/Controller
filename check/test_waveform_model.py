@@ -6,14 +6,14 @@ from unittest.mock import patch
 
 import numpy as np
 
-from ctrl.waveform_editor import DeviceProfile, Waveform, default_definition, generate
+from ctrl.waveform_editor import Waveform, default_definition, generate
 from ctrl.waveform_editor.tasks import TaskDefinition, generate_task
 
 
 class WaveformTests(unittest.TestCase):
     def test_awg_snapshot_owns_data_and_definition(self):
         definition = default_definition()
-        result = generate(definition, DeviceProfile())
+        result = generate(definition, "AWG")
         result = replace(result, channels={k: v.copy() for k, v in result.channels.items()})
         waveform = result.to_waveform(definition)
         np.testing.assert_array_equal(waveform.channels["Y"], result.channels["Y"])
@@ -34,7 +34,7 @@ class WaveformTests(unittest.TestCase):
 
     def test_vsg_rf_is_separate_and_task_source_not_executed(self):
         definition = default_definition("VSG")
-        result = generate(definition, DeviceProfile(kind="VSG"))
+        result = generate(definition, "VSG")
         task_snapshot = dict(schema_version=3, name="task name", kind="VSG",
                              resolved=definition, task={"source": "raise RuntimeError()"})
         with patch("builtins.exec", side_effect=AssertionError("must not execute")):
@@ -53,7 +53,7 @@ class WaveformTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1] / "examples/waveform_tasks"
         for name in ("aom_tone", "corrected_gaussian"):
             instance = TaskDefinition.from_file(root / (name + ".py")).instance()
-            resolved, result = generate_task(instance, DeviceProfile())
+            resolved, result = generate_task(instance, "AWG")
             instance["resolved"] = resolved
             waveform = result.to_waveform(instance)
             np.testing.assert_array_equal(waveform.channels["Y"], result.channels["Y"])
@@ -72,7 +72,7 @@ class WaveformTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Waveform("test", "VSG", 10, {"I": [0], "Q": [0]})
         definition = default_definition()
-        result = generate(definition, DeviceProfile())
+        result = generate(definition, "AWG")
         with self.assertRaises(ValueError):
             replace(result, time_s=result.time_s + 1).to_waveform(definition)
         with self.assertRaises(ValueError):

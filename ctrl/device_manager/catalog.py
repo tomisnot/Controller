@@ -113,15 +113,8 @@ def validate_specs(specs, *, strict=False):
                     "共享传输必须属于同一物理资源组", device=spec.id)
         channels = channel_table(spec)
         timing = timing_table(spec, strict=strict)
-        require(spec.settings.keys() <= {"timing", "waveform_profile", "waveform_parameters"},
-                "invalid_schema", "设置只允许 timing、waveform_profile、waveform_parameters", device=spec.id)
-        targets = spec.settings.get("waveform_parameters", {})
-        require(isinstance(targets, dict), "invalid_schema", "波形参数映射须为对象", device=spec.id)
-        for parameter, field in targets.items():
-            profile = spec.parameters.get(parameter)
-            require(profile is not None and profile.writable and profile.kind in {"number", "integer"}
-                    and field in ("sample_rate_hz", "carrier_hz", "power_dbm"),
-                    "invalid_schema", "波形字段需映射到已登记的可写数值参数", device=spec.id, parameter=parameter)
+        require(spec.settings.keys() <= {"timing"},
+                "invalid_schema", "设置只允许 timing", device=spec.id)
         if strict:
             if spec.kind == "simple":
                 require(spec.parameters, "invalid_schema",
@@ -131,6 +124,13 @@ def validate_specs(specs, *, strict=False):
                             and row["direction"] in {"out", "inout"}
                             for row in channels.values()), "invalid_schema",
                         "时序设备必须声明逐路输出通道", device=spec.id)
+                require(spec.values, "invalid_schema",
+                        "时序设备必须声明地址解析模块 values", device=spec.id)
+            if spec.kind == "complex":
+                require(spec.frontend, "invalid_schema",
+                        "复杂设备必须声明前端块模块 frontend", device=spec.id)
+                require(not spec.parameters, "invalid_schema",
+                        "复杂设备不声明普通参数", device=spec.id)
         if timing:
             require(timing["role"] not in roles, "invalid_timing", "时序角色重复", role=timing["role"])
             roles[timing["role"]] = timing["parent_role"]

@@ -170,6 +170,24 @@ def apply_override(document, path, value):
     raise DocumentError(path, "未知的时序地址")
 
 
+def apply(devices, path, value):
+    """Write one {device}/timing/... override into a snapshot document."""
+    uid, _, key = str(path).partition("/")
+    config = devices.get(uid)
+    if not isinstance(config, dict):
+        raise ValueError(f"设备不存在：{uid}")
+    document = config.get("timing") if key else None
+    if not isinstance(document, dict):
+        raise ValueError(f"设备没有时序文档：{path}")
+    try:
+        edited = apply_override({**document, "device": uid}, str(path), value)
+    except DocumentError as exc:
+        raise ValueError(str(exc)) from exc
+    edited.pop("device", None)
+    config["timing"] = edited
+    return uid
+
+
 def _number(value, path):
     try:
         number = float(value)

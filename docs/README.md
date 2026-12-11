@@ -5,7 +5,8 @@
 ## 顶层
 
 - [系统骨架](system_skeleton.md)：五个概念、六条定理、前后端分工。**先读这一篇**。
-- [时序系统的概念与命题](timing_system.md)：D1–D20、P1–P15，时序子系统手册。
+- [时序系统设计](timing_system.md)：整个项目的当前设计（注册、当前快照、plan、布局、时序、波形、运行）。
+- [时序系统设计](timing_system.md) 第八节：复杂设备与接入协议（机制推导要求、注册是写入点、失败与接入步骤）。
 - [设备/参数/命令模型](logic_model.md)：参数是槽、配置是全赋值、命令是赋值的执行形态。
 - [命令模型](command_model.md)：命令结构、约定槽、证据与快照。
 
@@ -18,7 +19,7 @@
 
 ## 组件手册
 
-- [设备块](gui/device_blocks.md)：块由 `kind` 与波形能力映射，宿主只放不渲染。
+- [设备块](gui/device_blocks.md)：块由注册的 `frontend` 模块决定，宿主只放不渲染。
 - [设备配置页](gui/device_config_page.md)：8×6 网格、翻页、拖动避让、布局本地保存。
 - [波形专用模式](gui/waveform_specialized_mode.md)：任务协议与专用编辑器。
 - [波形任务协议](waveform_tasks.md)：任务源码、参数声明、生成会话；任务选择属于运行参数。

@@ -8,6 +8,8 @@ import re
 
 from PyQt5 import QtCore, QtWidgets
 
+from ctrl import units
+
 MAX_POINTS = 100_000
 MAX_VALUES = 10_000
 NUMERIC = {"number", "integer"}
@@ -15,6 +17,11 @@ TRUE = {"1", "true", "yes", "on", "是", "真"}
 FALSE = {"0", "false", "no", "off", "否", "假"}
 MODES = ("list", "linear", "log", "script")
 DIRECTIONS = ("left", "right", "middle")
+
+
+def storage_scale(display_unit, storage_unit):
+    """How many storage units one value typed in the display unit is worth."""
+    return units.to_base(1.0, display_unit) / units.to_base(1.0, storage_unit)
 
 
 def parse_list(slot, text):
@@ -176,6 +183,9 @@ class AxisRow(QtWidgets.QFrame):
         self._numeric = str(slot.get("type") or "string") in NUMERIC
         self._mode = "list"
         self._direction = "left"
+        self._unit = str(slot.get("unit") or "")
+        self._display_unit = str(slot.get("display_unit") or self._unit)
+        self._scale = storage_scale(self._display_unit, self._unit) if self._numeric else 1.0
         axis = axis or {}
         self.setObjectName("axisRow")
 
@@ -200,6 +210,9 @@ class AxisRow(QtWidgets.QFrame):
         path = QtWidgets.QLabel(self.path)
         path.setObjectName("axisPath")
         header.addWidget(path)
+        self.unit_label = QtWidgets.QLabel(self._display_unit if self._numeric else "")
+        self.unit_label.setObjectName("axisUnit")
+        header.addWidget(self.unit_label)
         header.addStretch(1)
         self.status = QtWidgets.QLabel("")
         self.status.setObjectName("axisStatus")
@@ -291,12 +304,14 @@ class AxisRow(QtWidgets.QFrame):
         if not self._numeric:
             return
         mode = axis.get("mode", "list")
-        self.list_edit.setText(", ".join(str(value) for value in (axis.get("values") or []))
+        values = [float(value) / self._scale for value in (axis.get("values") or [])]
+        self.list_edit.setText(", ".join(_short(value) for value in values)
                                if mode == "list" else "")
-        for edit, key in ((self.start_edit, "start"), (self.step_edit, "step"),
-                          (self.count_edit, "count")):
+        for edit, key in ((self.start_edit, "start"), (self.step_edit, "step")):
             if axis.get(key) is not None:
-                edit.setText(str(axis[key]))
+                edit.setText(_short(float(axis[key]) / self._scale))
+        if axis.get("count") is not None:
+            self.count_edit.setText(str(axis["count"]))
         self.script_edit.setText(axis.get("expression") or "")
         self._set_direction(axis.get("direction", "left"))
         self.set_mode(mode)
@@ -338,20 +353,31 @@ class AxisRow(QtWidgets.QFrame):
         if not self._loading:
             self.changed.emit()
 
-    def values(self):
+    def _display_values(self):
+        """Values as typed, in the display unit shown next to the row."""
         return generate(self.slot, self._mode, self._direction,
                         self.start_edit.text(), self.step_edit.text(), self.count_edit.text(),
                         self.script_edit.text(), self.list_edit.text())
+
+    def values(self):
+        """Values as applied, in the storage unit the snapshot declares."""
+        values, error = self._display_values()
+        if not self._numeric or error or not values or self._scale == 1:
+            return values, error
+        return [value * self._scale for value in values], ""
 
     def axis(self):
         values, error = self.values()
         if error or not values:
             return None, error
         axis = {"path": self.path, "mode": self._mode, "direction": self._direction,
-                "values": values}
+                "values": values, "unit": self._unit}
+        if self._display_unit and self._display_unit != self._unit:
+            axis["display_unit"] = self._display_unit
         if self._mode in ("linear", "log"):
             try:
-                axis.update(start=float(self.start_edit.text()), step=float(self.step_edit.text()),
+                axis.update(start=float(self.start_edit.text()) * self._scale,
+                            step=float(self.step_edit.text()) * self._scale,
                             count=int(self.count_edit.text()))
             except ValueError:
                 pass
@@ -360,7 +386,8 @@ class AxisRow(QtWidgets.QFrame):
         return axis, ""
 
     def _refresh(self):
-        values, error = self.values()
+        values, error = self._display_values()
+        suffix = f" {self._display_unit}" if self._numeric and self._display_unit else ""
         if error:
             self.status.setText(error)
             self.status.setStyleSheet("color:#c0392b")
@@ -374,7 +401,7 @@ class AxisRow(QtWidgets.QFrame):
         self.status.setText(f"{len(values)} 个值")
         self.status.setStyleSheet("color:#2e7d32")
         head = ", ".join(_short(value) for value in values[:6])
-        self.preview.setText(f"预览：{head}{' …' if len(values) > 6 else ''}")
+        self.preview.setText(f"预览：{head}{' …' if len(values) > 6 else ''}{suffix}")
 
 
 class TaskPage(QtWidgets.QWidget):
@@ -428,6 +455,7 @@ class TaskPage(QtWidgets.QWidget):
             QLabel#axisTitle { font-size:16px; font-weight:600; }
             QLabel#axisIndex { font-size:15px; color:#7a8794; font-weight:600; }
             QLabel#axisPath { font-size:13px; color:#7a8794; }
+            QLabel#axisUnit { font-size:13px; color:#b8860b; }
             QLabel#axisStatus { font-size:15px; }
             QLabel#axisPreview { font-size:14px; color:#33414f; }
             QPushButton#axisMode { font-size:15px; padding:3px 10px; border:1px solid #cfd6dd;
@@ -471,6 +499,17 @@ class TaskPage(QtWidgets.QWidget):
         if self._timer.isActive():
             self._timer.stop()
         self._emit_plan()
+
+    def set_problems(self, problems):
+        """Address problems override the generator status; clearing restores it."""
+        reasons = {path: reason for path, reason in problems}
+        for row in self.rows:
+            reason = reasons.get(row.path)
+            if reason:
+                row.status.setText(reason)
+                row.status.setStyleSheet("color:#c0392b")
+            else:
+                row._refresh()
 
     def _schedule(self):
         self._timer.start()

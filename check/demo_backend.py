@@ -23,10 +23,8 @@ def seed_registry():
             [p("frequency", "频率", freq, "MHz", 0, 6000), p("power", "功率", power, "dBm", -120, 20)])
     add("trap", "Trap RF", "射频源", "ctrl/devices/adapters/rf.py", "simple",
         [p("frequency", "频率", 85, "MHz", 0, 6000), p("power", "功率", -8, "dBm", -120, 20)])
-    add("awg", "Raman AWG", "AWG", "ctrl/devices/adapters/awg.py", "complex",
-        [p("rate", "采样率", 250, "MSa/s", 1, 1000), p("amplitude", "幅度", .8, "Vpp", 0, 10)])
-    add("vsg", "Rydberg VSG", "VSG", "ctrl/devices/adapters/vsg.py", "complex",
-        [p("frequency", "载频", 6.834, "GHz", .001, 40), p("power", "功率", -20, "dBm", -120, 20)])
+    add("awg", "Raman AWG", "AWG", "ctrl/devices/adapters/awg.py", "complex", [])
+    add("vsg", "Rydberg VSG", "VSG", "ctrl/devices/adapters/vsg.py", "complex", [])
     add("camera", "原子成像相机", "相机", "demo/camera.py（展示占位）", "independent",
         [p("exposure", "曝光", 12, "ms", .01, 10000), p("gain", "增益", 1, "×", 1, 32)])
     add("slm", "光阱 SLM", "SLM", "demo/slm.py（展示占位）", "independent",

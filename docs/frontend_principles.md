@@ -13,12 +13,12 @@
 
 ## 二、一个设备就是一个块，块形态由能力决定
 
-- 前端按 `kind` 和波形能力选择块：时序设备 → `TimingBlock`，声明 `waveform_profile` 的设备 → `WaveformBlock`，其余 → `ParamBlock` / `ComplexBlock`；
+- 前端按注册的 `frontend` 模块选择块，未声明时按 `kind` 取默认：时序设备 → `TimingBlock`，简单设备 → `ParamBlock`，其余 → `ComplexBlock`；
 - 注册表不再保存块入口、摘要参数、默认尺寸或任务绑定；
 - 宿主只负责把块放进配置网格、转发信号，不猜参数；
 - 块内部由它自己的编辑器决定。
 
-代码：`ctrl/device_blocks.py`、`ctrl/app/waveform_blocks.py`、`device_config.py`（格子）。
+代码：`ctrl/device_blocks.py`、`ctrl/frontends/`、`device_config.py`（格子）。
 
 ## 三、设备配置属于当前快照
 

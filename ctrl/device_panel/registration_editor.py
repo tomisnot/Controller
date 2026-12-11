@@ -10,6 +10,8 @@ from ctrl.device_manager.catalog import PORT_KINDS
 
 DEVICE_KINDS = (("simple", "简单"), ("complex", "复杂"),
                 ("independent", "独立"), ("timing", "时序"))
+UNIT_CHOICES = ("", "Hz", "s", "V", "A", "dBm", "rad", "×", "FS", "Vpp", "Sa/s")
+
 PARAMETER_KINDS = ("number", "integer", "boolean", "string", "samples")
 PARAMETER_WIDGETS = (("", "自动"), ("line", "单行"), ("scientific", "数值"),
                      ("combo", "下拉"), ("multiline", "多行"),
@@ -165,6 +167,13 @@ class ParametersTable(QtWidgets.QWidget):
         for column, value in enumerate(cells):
             self.table.setItem(row, column, QtWidgets.QTableWidgetItem(value))
         self.table.setCellWidget(row, 2, self._combo(PARAMETER_KINDS, cells[2]))
+        unit_combo = self._combo(UNIT_CHOICES, cells[3])
+        if cells[3] and unit_combo.currentText() != cells[3]:
+            unit_combo.addItem(cells[3])
+            unit_combo.setCurrentText(cells[3])
+        unit_combo.currentTextChanged.connect(
+            lambda text, row=row: self._set_cell(row, 3, text))
+        self.table.setCellWidget(row, 3, unit_combo)
         widget_combo = QtWidgets.QComboBox()
         for value, caption in PARAMETER_WIDGETS:
             widget_combo.addItem(caption, value)
@@ -179,6 +188,13 @@ class ParametersTable(QtWidgets.QWidget):
         combo.setCurrentText(current)
         return combo
 
+    def _set_cell(self, row, column, text):
+        item = self.table.item(row, column)
+        if item is None:
+            self.table.setItem(row, column, QtWidgets.QTableWidgetItem(text))
+        else:
+            item.setText(text)
+
     def remove_row(self):
         row = self.table.currentRow()
         if row >= 0:
@@ -191,9 +207,12 @@ class ParametersTable(QtWidgets.QWidget):
             if not key:
                 continue
             kind = self.table.cellWidget(row, 2).currentText()
+            unit_widget = self.table.cellWidget(row, 3)
+            unit = (unit_widget.currentText() if isinstance(unit_widget, QtWidgets.QComboBox)
+                    else self.table.item(row, 3).text() if self.table.item(row, 3) else "")
             item = {"label": self.table.item(row, 1).text() if self.table.item(row, 1) else key,
                     "kind": kind,
-                    "unit": self.table.item(row, 3).text() if self.table.item(row, 3) else "",
+                    "unit": unit,
                     "minimum": _number(self.table.item(row, 4).text() if self.table.item(row, 4) else ""),
                     "maximum": _number(self.table.item(row, 5).text() if self.table.item(row, 5) else ""),
                     "writable": (self.table.item(row, 6).text() if self.table.item(row, 6) else "1") not in ("0", "false", "")}
@@ -249,6 +268,13 @@ class ChannelsTable(QtWidgets.QWidget):
         combo.addItems(list(choices))
         combo.setCurrentText(current)
         return combo
+
+    def _set_cell(self, row, column, text):
+        item = self.table.item(row, column)
+        if item is None:
+            self.table.setItem(row, column, QtWidgets.QTableWidgetItem(text))
+        else:
+            item.setText(text)
 
     def remove_row(self):
         row = self.table.currentRow()
@@ -308,6 +334,12 @@ class RegistrationEditor(QtWidgets.QWidget):
         form.addRow("类别（标签）", self.category_edit)
         self.kind_edit = ScalarEditor(spec.get("kind", "simple"), choices=DEVICE_KINDS)
         form.addRow("设备类别", self.kind_edit)
+        self.frontend_edit = QtWidgets.QLineEdit(spec.get("frontend") or "")
+        self.frontend_edit.setPlaceholderText("ctrl/frontends/waveform_awg.py")
+        form.addRow("前端块模块", self.frontend_edit)
+        self.values_edit = QtWidgets.QLineEdit(spec.get("values") or "")
+        self.values_edit.setPlaceholderText("ctrl/timing/document.py")
+        form.addRow("地址解析模块", self.values_edit)
         self.identity_edit = ScalarEditor((spec.get("identity") or {}).get("kind", "manual"),
                                           choices=IDENTITIES)
         form.addRow("身份", self.identity_edit)
@@ -351,6 +383,8 @@ class RegistrationEditor(QtWidgets.QWidget):
         spec.update(label=self.label_edit.text().strip(),
                     category=self.category_edit.currentText(),
                     kind=self.kind_edit.value(),
+                    frontend=self.frontend_edit.text().strip(),
+                    values=self.values_edit.text().strip(),
                     identity={"kind": self.identity_edit.value()},
                     simulated=bool(self.simulated_edit.value()),
                     endpoint=self.endpoint_edit.value(),

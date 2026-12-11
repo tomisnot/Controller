@@ -19,12 +19,11 @@
 | `resource_id` | spec | 身份 · 物理资源（有才显示） | 否 | — |
 | `endpoint` | spec / 记录 | 连接 · 端点 / 地址 | 经改址对话框 | 传输形态与字段由 `addressing` 校验 |
 | `driver` | spec | 连接 · 驱动模块路径 | 是 | 项目内 Python 模块；版本从模块 `DRIVER_VERSION` 读取 |
+| `frontend` | spec | 身份 · 前端块模块 | 是 | 项目内 Python 模块，需提供 `build_block`；复杂设备必需 |
 | `parameters` | spec | 参数 · N（每行：键 · 名称 · 类型 · 单位 · 范围 · 读写） | 否 | 以注册表为准 |
 | `channels` | spec | 通道 · N（每行：键 · 类型/方向 #号 · 单位 · 范围 · 初值） | 否 | 同类通道路号唯一 |
 | `actions` | spec | 动作 · N（每行：键 · 名称 · 参数数 · 副作用） | 否 | — |
 | `settings.timing` | spec | 类别声明 · timing | 否 | 时序设备必需 |
-| `settings.waveform_profile` | spec | 类别声明 · waveform_profile | 否 | — |
-| `settings.waveform_parameters` | spec | 类别声明 · waveform_parameters | 否 | — |
 | `status_source` | spec | 类别声明（独立设备） | 否 | — |
 | 运行状态/证据 | 服务 | 运行证据区 | 否 | — |
 
@@ -50,6 +49,6 @@
 - 测试夹具：`check.registry_fixture.RegistryDocument.apply_spec` 把它映射回扁平记录（仅测试用，不属于 `ctrl` 正式包）；
 - 接服务：`ServiceRegistry.apply_spec` 用服务快照里的其它设备 + 这份 spec 组文档，发 `registry_apply`，服务端按原规则校验（类别已声明、kind 与能力相符、通道号唯一…），失败即拒绝。
 
-可编辑的字段：名称、类别、设备类别、身份类型、模拟标记、端点（传输形态与字段）、驱动模块路径、参数表、通道表，以及 `settings` 中的硬件能力。
+可编辑的字段：名称、类别、设备类别、前端块模块、身份类型、模拟标记、端点（传输形态与字段）、驱动模块路径、参数表、通道表，以及 `settings` 中的硬件能力。
 
 动作目前只列出（键 · 名称 · 参数数 · 副作用），动作自己的参数表还没做成可编辑。

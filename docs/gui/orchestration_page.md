@@ -72,7 +72,7 @@
 4. 多个轴按行号嵌套；拖拽调整顺序。
 5. 切「显式点表」时，表格变成每行一个点，可导入/导出。
 6. 「检查」调 `snapshot.preview`，显示诊断、点数、预计时长。
-7. 运行仍在运行页；plan 已随快照保存。
+7. 运行仍在运行页；plan 独立保存在 `data/runtime/plan.json`，运行时与当前快照组合。
 
 ## 四、状态
 
@@ -97,7 +97,11 @@ plan 里同时存“生成器”和“展开后的值”，前者给界面重开
 ]}
 ```
 
-后端以 `values` 为准；`mode/start/step/count/direction` 只用于恢复界面。扇出与虚拟变量后续再加：
+后端以 `values` 为准；`mode/start/step/count/direction` 只用于恢复界面。
+
+`values`、`start`、`step` 一律是参数的**存储单位**；`unit` 记录存储单位，`display_unit` 记录界面上的换算单位（MHz、µs 等）。界面按显示单位输入，行头标出单位，落盘前换算回存储单位。
+
+扇出与虚拟变量后续再加：
 
 ```json
 {"path": "daq/timing/column[1].duration", "scope": "all_steps", "values": [...]}

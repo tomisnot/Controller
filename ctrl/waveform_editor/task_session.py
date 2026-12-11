@@ -1,6 +1,5 @@
 """GUI-independent QObject session for dedicated task drafts and worker results."""
 from copy import deepcopy
-from dataclasses import asdict
 import json
 from pathlib import Path
 import sys
@@ -8,7 +7,7 @@ import sys
 import numpy as np
 from PyQt5 import QtCore
 
-from .model import DeviceProfile, WaveformResult
+from .model import WaveformResult
 from .tasks import TaskDefinition, validate_instance
 
 
@@ -17,9 +16,9 @@ class TaskSession(QtCore.QObject):
     ready = QtCore.pyqtSignal(object)
     failed = QtCore.pyqtSignal(str)
 
-    def __init__(self, profile=None, parent=None):
+    def __init__(self, kind="AWG", parent=None):
         super().__init__(parent)
-        self.profile = profile or DeviceProfile()
+        self.kind = kind
         self.task = None
         self.parameters = {}
         self.revision = 0
@@ -36,7 +35,7 @@ class TaskSession(QtCore.QObject):
 
     def set_source(self, source, parameters=None):
         task = TaskDefinition(source)
-        instance = validate_instance(task.instance(parameters), self.profile)
+        instance = validate_instance(task.instance(parameters), self.kind)
         self.task = task
         self.parameters = instance["parameters"]
         self._touch()
@@ -63,7 +62,6 @@ class TaskSession(QtCore.QObject):
         if self.task is None or self.draft_error:
             raise ValueError(self.draft_error or "请先加载任务定义")
         instance = self.task.instance(self.parameters)
-        instance["profile"] = asdict(self.profile)
         if self.result_revision == self.revision and self.resolved is not None:
             instance["resolved"] = deepcopy(self.resolved)
         return instance
@@ -89,7 +87,7 @@ class TaskSession(QtCore.QObject):
         process.setWorkingDirectory(str(Path(__file__).resolve().parents[2]))
         process.setProgram(str(executable))
         process.setArguments(["-m", "ctrl.waveform_editor.worker"])
-        payload = json.dumps(dict(definition=definition, profile=asdict(self.profile)), ensure_ascii=False).encode("utf-8")
+        payload = json.dumps(dict(definition=definition, kind=self.kind), ensure_ascii=False).encode("utf-8")
         process.started.connect(lambda: (process.write(payload), process.closeWriteChannel()))
         process.readyReadStandardOutput.connect(self._read)
         process.readyReadStandardError.connect(self._read)
