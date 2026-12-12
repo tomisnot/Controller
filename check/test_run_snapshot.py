@@ -44,5 +44,26 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotEqual(first["snapshot_id"], second["snapshot_id"])
 
 
+class CurrentSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(__file__).resolve().parents[1] / "data/runtime"
+        root.mkdir(parents=True, exist_ok=True)
+        self.directory = tempfile.TemporaryDirectory(dir=root)
+        self.addCleanup(self.directory.cleanup)
+
+    def test_commit_fragment_merges_and_drops_removed_parameters(self):
+        from ctrl.app.current_snapshot import CurrentSnapshot
+        snapshot = CurrentSnapshot(self.directory.name)
+        snapshot.devices["awg"] = {"parameters": {
+            "1": {"target": 1}, "2": {"target": 2}, "view": {"target": "compact"}}}
+        snapshot.commit_fragment(
+            "awg", {"parameters": {"1": {"target": 3}, "view": {"target": "full"}}},
+            (), ("2",))
+        parameters = snapshot.devices["awg"]["parameters"]
+        self.assertEqual(parameters["1"]["target"], 3)
+        self.assertEqual(parameters["view"]["target"], "full")
+        self.assertNotIn("2", parameters)
+
+
 if __name__ == "__main__":
     unittest.main()

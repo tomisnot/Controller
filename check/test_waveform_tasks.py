@@ -14,7 +14,7 @@ from ctrl.waveform_editor import limits
 from ctrl.waveform_editor.model import generate
 from ctrl.waveform_editor.tasks import TaskDefinition, generate_task, validate_instance
 from ctrl.waveform_editor.task_session import TaskSession
-from ctrl.waveform_editor.specialized import SpecializedWaveformEditor
+from ctrl.waveform_editor.task_dialog import TaskDialog
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples/waveform_tasks"
@@ -68,6 +68,21 @@ class TaskTests(unittest.TestCase):
         snapshot["task"]["sha256"] = "0"*64
         with self.assertRaises(ValueError):
             validate_instance(snapshot, "AWG")
+
+    def test_scanning_a_task_parameter_writes_every_channel_of_the_task(self):
+        from ctrl.waveform_editor import values
+        item = task()
+        group = item.group_id(("1", "2"))
+        devices = {"awg": {"parameters": {
+            channel: {"target": {"definition": item.slice(channel, {"frequency_mhz": 80.0,
+                                                                    "amplitude_v": 0.2}, group)}}
+            for channel in ("1", "2")
+        }}}
+        values.apply(devices, "awg/waveform[1].frequency_mhz", 85.0)
+        for channel in ("1", "2"):
+            definition = devices["awg"]["parameters"][channel]["target"]["definition"]
+            self.assertEqual(definition["parameters"]["frequency_mhz"], 85.0)
+            self.assertNotIn("resolved", definition)
 
     def test_old_snapshot_replays_after_source_revision(self):
         original = task("corrected_gaussian")
@@ -145,32 +160,37 @@ class TaskGuiTests(unittest.TestCase):
         session.cancel("已取消")
         self.assertIsNone(session.process)
 
-    def test_compact_fields_invalid_input_and_external_session(self):
+    def test_task_dialog_confirms_one_task(self):
         session = self.session()
-        widget = SpecializedWaveformEditor(session=session)
-        self.widgets.append(widget)
-        widget.show()
-        self.assertEqual(set(widget.fields), {"frequency_mhz", "amplitude_v"})
-        self.generate(session)
+        dialog = TaskDialog("AWG", ["1"], {"1": session}, {"1": "#2f6fd0"})
+        self.widgets.append(dialog)
+        self.assertEqual(set(dialog.fields), {"frequency_mhz", "amplitude_v"})
         adopted = []
-        widget.adopted.connect(adopted.append)
-        widget.adopt_current()
-        self.assertIn("source", adopted[0]["definition"]["task"])
-        self.assertIn("resolved", adopted[0]["definition"])
-        edit = widget.fields["frequency_mhz"]
+        dialog.adopted.connect(adopted.append)
+        edit = dialog.fields["frequency_mhz"]
+        edit.setText("82")
+        dialog._edited()
+        self.assertEqual(session.parameters["frequency_mhz"], 82)
+        dialog.confirm()
+        self.assertIn("source", adopted[0]["1"]["task"])
+        self.assertNotIn("resolved", adopted[0]["1"])
+        self.assertEqual(adopted[0]["1"]["parameters"]["frequency_mhz"], 82)
+        dialog.shutdown()
+        self.generate(session)  # borrowing the session does not kill it
+
+    def test_invalid_input_blocks_confirmation(self):
+        session = self.session()
+        dialog = TaskDialog("AWG", ["1"], {"1": session}, {})
+        self.widgets.append(dialog)
+        edit = dialog.fields["frequency_mhz"]
         edit.selectAll()
         QtTest.QTest.keyClicks(edit, "invalid")
-        self.assertFalse(widget.adopt_button.isEnabled())
-        with self.assertRaises(ValueError):
-            widget.get_definition()
+        self.assertFalse(dialog.confirm_button.isEnabled())
         edit.setText("82")
-        widget._parameters_edited()
-        self.assertEqual(session.parameters["frequency_mhz"], 82)
-        widget.shutdown()
-        self.generate(session)  # removing a borrowed view does not kill its session
+        dialog._edited()
+        self.assertTrue(dialog.confirm_button.isEnabled())
 
-
-    def test_specialized_multi_channel_builds_a_block_per_channel(self):
+    def test_task_dialog_shows_one_parameter_set_for_all_channels(self):
         source = '''TASK = {"schema_version":1,"id":"test.pair","version":"1","name":"Pair","kind":"AWG",
 "channels":[{"key":"I"},{"key":"Q"}],
 "parameters":[{"key":"amp","label":"幅度","type":"number","default":1.0}]}
@@ -178,14 +198,21 @@ def build(parameters, profile):
     from ctrl.waveform_editor.recipe import preset
     return preset("AWG")
 '''
-        widget = SpecializedWaveformEditor("AWG")
-        self.widgets.append(widget)
-        widget.set_task_source(source)
-        self.assertEqual(set(widget.fields_by_channel), {"I", "Q"})
-        self.assertEqual([session.channel for session in widget.sessions.values()], ["I", "Q"])
-        self.assertEqual(widget.fields["amp"].text(), "1.0")
+        first, second = TaskSession(channel="1"), TaskSession(channel="2")
+        self.sessions.extend([first, second])
+        first.set_source(source)
+        second.set_source(source)
+        dialog = TaskDialog("AWG", ["1", "2"], {"1": first, "2": second}, {})
+        self.widgets.append(dialog)
+        self.assertEqual(set(dialog.fields), {"amp"})
+        self.assertEqual(dialog.fields["amp"].text(), "1.0")
+        self.assertEqual(first.parameters["amp"], 1.0)
+        dialog.fields["amp"].setText("2.5")
+        dialog._edited()
+        self.assertEqual(second.parameters["amp"], 2.5)
+        self.assertEqual(first.parameters["amp"], 2.5)
 
-    def test_form_boolean_enum_integer_and_invalid_source_keeps_definition(self):
+    def test_task_dialog_form_types_and_invalid_source_keeps_definition(self):
         source = '''TASK = {"schema_version":1,"id":"test.types","version":"1","name":"Types","kind":"AWG",
 "parameters":[{"key":"n","label":"次数","type":"integer","default":2,"minimum":1},
 {"key":"on","label":"启用","type":"boolean","default":True},
@@ -195,44 +222,85 @@ def build(parameters, profile):
     return preset("AWG")
 '''
         session = self.session(source)
-        widget = SpecializedWaveformEditor(session=session)
-        self.widgets.append(widget)
-        self.assertIsInstance(widget.fields["on"], W.QCheckBox)
-        self.assertIsInstance(widget.fields["choice"], W.QComboBox)
-        widget.fields["on"].setChecked(False)
-        widget.fields["choice"].setCurrentText("b")
+        dialog = TaskDialog("AWG", ["1"], {"1": session}, {})
+        self.widgets.append(dialog)
+        self.assertIsInstance(dialog.fields["on"], W.QCheckBox)
+        self.assertIsInstance(dialog.fields["choice"], W.QComboBox)
+        dialog.fields["on"].setChecked(False)
+        dialog.fields["choice"].setCurrentText("b")
         self.assertEqual(session.parameters, dict(n=2, on=False, choice="b"))
         before = session.definition()
         with self.assertRaises(ValueError):
             session.set_source("invalid code !")
         self.assertEqual(session.definition(), before)
 
-    def test_workbench_fourth_mode_and_roundtrip_to_free(self):
+    def test_task_dialog_cancel_restores_parameters(self):
+        session = self.session()
+        dialog = TaskDialog("AWG", ["1"], {"1": session}, {})
+        self.widgets.append(dialog)
+        dialog.fields["frequency_mhz"].setText("90")
+        dialog._edited()
+        self.assertEqual(session.parameters["frequency_mhz"], 90)
+        dialog.reject()
+        self.assertEqual(session.parameters["frequency_mhz"], 80.0)
+
+    def test_loading_a_four_channel_task_expands_the_dialog_to_free_channels(self):
+        from ctrl.device_blocks import block_for
+        spec = {"id": "awg_four", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_4ch.py"}
+        block = block_for(spec, None, None)
+        source = TaskDefinition.from_file(ROOT / "data/waveform_tasks/four_tone.py").source
+        dialog = TaskDialog("AWG", ["1"], {"1": block.session_for("1")}, {}, host=block)
+        self.widgets.append(dialog)
+        self.widgets.append(block)
+        dialog._set_source(source)
+        self.assertEqual(dialog.channels, ["1", "2", "3", "4"])
+        self.assertEqual(set(dialog.fields), {"frequency_mhz", "amplitude_v", "phase_step_deg"})
+        adopted = []
+        dialog.adopted.connect(adopted.append)
+        dialog.confirm()
+        self.assertEqual(set(adopted[0]), {"1", "2", "3", "4"})
+
+    def test_a_task_needing_more_channels_than_the_device_has_is_refused(self):
+        from ctrl.device_blocks import block_for
+        spec = {"id": "awg_two", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        source = TaskDefinition.from_file(ROOT / "data/waveform_tasks/four_tone.py").source
+        dialog = TaskDialog("AWG", ["1"], {"1": block.session_for("1")}, {}, host=block)
+        self.widgets.append(dialog)
+        self.widgets.append(block)
+        with self.assertRaises(ValueError):
+            dialog._set_source(source)
+        self.assertEqual(dialog.channels, ["1"])
+
+    def test_the_workbench_keeps_three_general_pages(self):
         from ctrl.waveform_editor.workbench import WaveformWorkbench
         editor = WaveformWorkbench()
         self.widgets.append(editor)
-        self.assertEqual(editor.tabs.count(), 4)
-        free = editor.get_definition()
-        editor.load_task_file(EXAMPLES/"corrected_gaussian.py")
-        self.assertEqual(editor.tabs.currentIndex(), 3)
-        self.assertTrue(editor.preview_panel.isHidden())
-        self.assertEqual(editor.get_definition()["schema_version"], 3)
-        self.generate(editor.specialized.session)
-        specialized = editor.get_definition()
-        output = editor.current_result().channels["Y"].copy()
-        editor.specialized.expand_to_free()
-        self.assertEqual(editor.tabs.currentIndex(), 2)
-        np.testing.assert_array_equal(generate(editor.get_definition(), editor.kind).channels["Y"], output)
-        editor.code.setPlainText("samples = np.zeros(len(t))")
-        editor._edited()
-        editor.tabs.setCurrentIndex(3)
-        self.assertEqual(editor.get_definition(), specialized)
-        editor.set_definition(free)
-        self.assertNotEqual(editor.tabs.currentIndex(), 3)
-        editor.set_definition(json.loads(json.dumps(specialized)))
-        self.assertEqual(editor.tabs.currentIndex(), 3)
-        with self.assertRaises(ValueError):
-            editor.current_result()
+        self.assertEqual(editor.tabs.count(), 3)
+
+    def test_the_full_view_expands_the_task_into_the_general_editor(self):
+        from ctrl.device_blocks import block_for
+        spec = {"id": "awg_demo", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        self.widgets.append(block)
+        block.assign_task(["1"], task("corrected_gaussian").source)
+        session = block.session
+        self.generate(session)
+        block.adopt_task(["1"])
+        self.assertIn("1", block._definitions)
+        block.set_view("full")
+        self.assertEqual(block.editor.tabs.count(), 4)
+        definition = block.editor.get_definition()
+        self.assertEqual(definition["schema_version"], 2)
+        np.testing.assert_array_equal(
+            generate(definition, "AWG").channels["Y"], session.current_result().channels["Y"])
+
 
 
 if __name__ == "__main__":

@@ -33,11 +33,12 @@ class IsolationTests(unittest.TestCase):
             isolated = Path(directory)
             self.assertEqual(isolated.resolve().parent, base.resolve())
             for relative in ("ctrl/device_manager", "ctrl/device_panel", "ctrl/waveform_editor",
-                             "ctrl/run_snapshot", "ctrl/timing", "examples", "check"):
+                             "ctrl/run_snapshot", "ctrl/timing", "examples", "check",
+                             "data/waveform_tasks"):
                 shutil.copytree(ROOT / relative, isolated / relative,
                                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             for name in ("ctrl/device_blocks.py", "ctrl/pick.py", "ctrl/param_state.py",
-                         "ctrl/parameter_editors.py"):
+                         "ctrl/parameter_editors.py", "ctrl/protocol.py", "ctrl/units.py"):
                 shutil.copy2(ROOT / name, isolated / name)
             self.assertFalse((isolated / "ctrl/gui").exists())
             self.assertFalse((isolated / "ctrl/bridge").exists())

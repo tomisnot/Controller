@@ -1,14 +1,12 @@
 """GUI-independent QObject session for dedicated task drafts and worker results."""
 from copy import deepcopy
-import json
-from pathlib import Path
-import sys
 
 import numpy as np
 from PyQt5 import QtCore
 
 from .model import WaveformResult
 from .tasks import TaskDefinition, validate_instance
+from .worker_bridge import WorkerBridge
 
 
 class TaskSession(QtCore.QObject):
@@ -27,12 +25,19 @@ class TaskSession(QtCore.QObject):
         self.result = self.resolved = None
         self.error = ""
         self.draft_error = ""
-        self.process = None
+        self._pending_revision = -1
         self._closed = False
-        self.timeout = QtCore.QTimer(self)
-        self.timeout.setSingleShot(True)
-        self.timeout.setInterval(8000)
-        self.timeout.timeout.connect(lambda: self.cancel("生成超时（8 秒）"))
+        self._bridge = WorkerBridge(self)
+        self._bridge.result.connect(self._generated)
+        self._bridge.failure.connect(self._failed)
+
+    @property
+    def process(self):
+        return self._bridge.process
+
+    @property
+    def timeout(self):
+        return self._bridge.timeout
 
     def set_source(self, source, parameters=None):
         task = TaskDefinition(source)
@@ -88,61 +93,33 @@ class TaskSession(QtCore.QObject):
         self.error = ""
         self.result_revision = -1
         self._pending_revision = self.revision
-        self._out, self._err = bytearray(), bytearray()
-        process = self.process = QtCore.QProcess(self)
-        executable = Path(sys.executable)
-        if executable.name.lower() == "pythonw.exe":
-            executable = executable.with_name("python.exe")
-        process.setWorkingDirectory(str(Path(__file__).resolve().parents[2]))
-        process.setProgram(str(executable))
-        process.setArguments(["-m", "ctrl.waveform_editor.worker"])
-        payload = json.dumps(dict(definition=definition, kind=self.kind), ensure_ascii=False).encode("utf-8")
-        process.started.connect(lambda: (process.write(payload), process.closeWriteChannel()))
-        process.readyReadStandardOutput.connect(self._read)
-        process.readyReadStandardError.connect(self._read)
-        process.finished.connect(self._finished)
-        process.errorOccurred.connect(self._process_error)
-        self.timeout.start()
-        process.start()
+        if not self._bridge.start(definition, self.kind):
+            self.cancel("无法启动波形生成进程")
+            return
         self.changed.emit()
 
-    def _process_error(self, error):
-        if error == QtCore.QProcess.FailedToStart:
-            self.cancel("无法启动波形生成进程")
+    def cancel(self, message=""):
+        self._bridge.cancel()
+        if message:
+            self.result_revision = -1
+            self.error = message
+            self.failed.emit(message)
+        self.changed.emit()
 
-    def _read(self):
-        if self.process is None:
-            return
-        self._out.extend(bytes(self.process.readAllStandardOutput()))
-        self._err.extend(bytes(self.process.readAllStandardError()))
-        if len(self._out) + len(self._err) > 64 * 1024 * 1024:
-            self.cancel("任务输出超过 64 MiB")
-
-    def _finished(self, code, status):
-        if self.process is None:
-            return
-        self.timeout.stop()
-        self._read()
-        if self.process is None:
-            return
-        process, self.process = self.process, None
-        process.deleteLater()
+    def _generated(self, response):
         if self._pending_revision != self.revision:
             self.changed.emit()
             return
         try:
-            if code:
-                raise ValueError(bytes(self._err).decode("utf-8", "replace")[-1500:] or "任务进程退出")
-            response = json.loads(bytes(self._out).decode("utf-8"))
-            if not response["ok"]:
-                raise ValueError(response["error"])
             payload = response["result"]
-            channels = {k: np.array(v, dtype=float) for k, v in payload["channels"].items()}
-            t = np.arange(len(next(iter(channels.values())))) / payload["sample_rate_hz"]
-            for values in (t, *channels.values()):
+            channels = {key: np.array(values, dtype=float)
+                        for key, values in payload["channels"].items()}
+            time_s = np.arange(len(next(iter(channels.values())))) / payload["sample_rate_hz"]
+            for values in (time_s, *channels.values()):
                 values.setflags(write=False)
-            self.result = WaveformResult(payload["sample_rate_hz"], t, channels, tuple(payload["warnings"]))
-            self.resolved = response["resolved"]
+            self.result = WaveformResult(payload["sample_rate_hz"], time_s, channels,
+                                         tuple(payload["warnings"]))
+            self.resolved = response.get("resolved")
             self.result_revision = self.revision
             self.error = ""
             self.ready.emit(self.result)
@@ -151,18 +128,12 @@ class TaskSession(QtCore.QObject):
             self.failed.emit(self.error)
         self.changed.emit()
 
-    def cancel(self, message=""):
-        self.timeout.stop()
-        if self.process is not None:
-            process, self.process = self.process, None
-            process.blockSignals(True)
-            process.kill()
-            process.waitForFinished(2000)
-            process.deleteLater()
-        if message:
-            self.result_revision = -1
-            self.error = message
-            self.failed.emit(message)
+    def _failed(self, message):
+        if self._pending_revision != self.revision:
+            self.changed.emit()
+            return
+        self.error = str(message)
+        self.failed.emit(self.error)
         self.changed.emit()
 
     def expanded_definition(self):
@@ -173,4 +144,4 @@ class TaskSession(QtCore.QObject):
 
     def shutdown(self):
         self._closed = True
-        self.cancel()
+        self._bridge.shutdown()

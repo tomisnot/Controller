@@ -282,14 +282,14 @@ class DeviceClassTest(unittest.TestCase):
             validate_specs({"complex_one": spec}, strict=True)
         self.assertIn("frontend", str(raised.exception))
         declared = virtual_spec("complex_one", kind="complex", parameters={},
-                                frontend="ctrl/frontends/waveform_awg.py")
+                                frontend="ctrl/waveform_editor/block.py")
         validate_specs({"complex_one": declared}, strict=True)
-        self.assertEqual(declared.to_dict()["frontend"], "ctrl/frontends/waveform_awg.py")
+        self.assertEqual(declared.to_dict()["frontend"], "ctrl/waveform_editor/block.py")
 
     def test_a_complex_device_declares_no_plain_parameters(self):
         from ctrl.device_manager.catalog import validate_specs
         hardware = virtual_spec("complex_one", kind="complex",
-                                frontend="ctrl/frontends/waveform_awg.py")
+                                frontend="ctrl/waveform_editor/block.py")
         with self.assertRaises(DeviceError) as raised:
             validate_specs({"complex_one": hardware}, strict=True)
         self.assertIn("普通参数", str(raised.exception))

@@ -335,7 +335,7 @@ class RegistrationEditor(QtWidgets.QWidget):
         self.kind_edit = ScalarEditor(spec.get("kind", "simple"), choices=DEVICE_KINDS)
         form.addRow("设备类别", self.kind_edit)
         self.frontend_edit = QtWidgets.QLineEdit(spec.get("frontend") or "")
-        self.frontend_edit.setPlaceholderText("ctrl/frontends/waveform_awg.py")
+        self.frontend_edit.setPlaceholderText("ctrl/waveform_editor/block.py")
         form.addRow("前端块模块", self.frontend_edit)
         self.values_edit = QtWidgets.QLineEdit(spec.get("values") or "")
         self.values_edit.setPlaceholderText("ctrl/timing/document.py")

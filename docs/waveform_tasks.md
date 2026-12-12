@@ -8,8 +8,10 @@
 | --- | --- |
 | tasks.py | 无 Qt 的任务协议、静态元数据解析、编译和生成 |
 | task_session.py | 独立于 QWidget 的草稿、修订号和后台进程状态 |
-| specialized.py | 紧凑参数表单、代码编辑、预览和采用 |
-| workbench.py | 四种视图的装配与单向展开 |
+| task_dialog.py | 任务弹窗：一个任务的参数（通道只是输出）、确认写入、代码与方案、波形预览 |
+| minimal.py | 极简页：通道芯片下的任务框（一套参数 + 通道徽记） |
+| block.py | 设备块：持有会话与定义、显隐页签、快照与选取契约 |
+| workbench.py | 01/02/03 三页通用编辑器的装配 |
 | ../../examples/waveform_tasks/ | 独立具体示例，核心模块不导入它们 |
 
 ## 任务代码
@@ -24,27 +26,30 @@
 
 ## 嵌入与状态
 
-```python
-from ctrl.waveform_editor import SpecializedWaveformEditor
+设备块是唯一入口（`ctrl/waveform_editor/block.py`），AWG 与 VSG 共用同一份代码：kind 与通道集合来自驱动模块的 `WAVEFORM_PROFILE`。块自己持有每通道一个 `TaskSession`；任务弹窗只借用这些会话，不拥有也不关闭它们。
 
-block = SpecializedWaveformEditor("AWG")
-layout.addWidget(block)
-block.load_task_file(task_path)
-block.adopted.connect(on_adopted)
+```python
+from ctrl.device_blocks import block_for
+
+block = block_for(device, None, parent)   # 注册表 frontend 指向 ctrl/waveform_editor/block.py
+block.assign_task(["1", "2"], source)     # 脚本入口：把任务装到指定通道
+block.generate_task(["1", "2"])
+block.adopt_task(["1", "2"])              # 写回块并请求提交
+block.set_view("full")                    # 极简 / 完整
 # 宿主卸载时调用 block.shutdown()
 ```
 
-也可传入 `session=TaskSession(profile)`，由宿主持有会话。借用会话的视图 shutdown 只解除自身连接；会话所有者负责最终 shutdown。会话是真值，控件呈现草稿与状态。参数编辑使旧结果失效；仅当前修订生成成功后可采用、预览或展开。`adopted` 单通道包含 definition、result、revision；多通道包含 definitions、results、revision，由宿主决定如何提交实验或下发设备。
+会话是真值，控件呈现草稿与状态。「确认」直接把定义写入设备并提交，不执行任务代码；只有「查看当前波形」和实际运行才执行 `build` 与采样生成。**参数属于任务，通道只是任务的输出**：一套参数同时写进该任务的每个通道切片（`task.group` 标识同一任务实例，`task.channel` 是物理通道），灯的键也按这一套参数算，不按通道重复。
 
-完整工作台使用 `WaveformEditor.load_task_file(path)` 自动进入第四个视图。专用页镜像前端任务卡：每个前端任务显示一个参数块，块内按该任务的物理通道列出各自参数；新任务使用前端已选中的空通道，只生成一个块，不再让用户选通道。采用时按通道提交 schema-3 切片。通用和专用草稿分别保留。“展开到通用工作台”使用当前已生成的 v2 定义并附上任务来源；后续通用编辑不会反向改变专用任务。
+完整态就是同一台编辑器的页签视图：01 快捷 / 02 组合 / 03 自定义 / 04 极简。进入完整态时会按当前通道已有的 resolved 定义装载通用页；通用页的编辑不反向改变任务参数。极简页的参数就是任务的一套参数：框里直接改、回车提交；点空通道新建任务、点任务框改任务，都在任务弹窗里完成确认写入、代码与方案读写、波形预览和删除。任务声明几个通道就占几个：载入任务文件时，弹窗按声明的通道数占用已选空通道及其后的邻近空通道，设备没有足够空通道时明确报错。`data/waveform_tasks/four_tone.py` 是四通道示例（相位差 0/90/180/270）。
 
 ## 任务选择
 
-任务不属于设备注册。用户从文件载入任务代码，生成并采用后，任务源码、ID、版本和摘要**作为波形参数**写进实验草稿/快照。注册表只声明设备的输出通道与前端模块（`frontend`），不保存任务默认值、槽位或源码路径。
+任务不属于设备注册。用户从文件载入任务代码，确认后，任务源码、ID、版本和摘要**作为波形参数**写进实验草稿/快照。注册表只声明设备的输出通道与前端模块（`frontend`），不保存任务默认值、槽位或源码路径。
 
 ## 实验快照与无 GUI 生成
 
-专用方案使用 `schema_version=3`，保存完整任务源码、ID、版本、摘要及参数。会话还保存设备能力快照；生成后包含 resolved v2 定义。载入方案后需重新生成才可采用。普通 `generate(definition, profile)` 支持专用方案；在无 GUI 调用中同步执行可信任务代码。
+专用方案使用 `schema_version=3`，保存完整任务源码、ID、版本、摘要及参数。确认写入时不含 resolved；预览或运行时才执行任务代码并生成 resolved。载入方案后可直接确认。普通 `generate(definition, profile)` 支持专用方案；在无 GUI 调用中同步执行可信任务代码。
 
 当前快照完整保存单文件任务，外部文件、第三方库版本和校准资产尚不自动打包。任务应尽量自包含、确定性生成，避免读取 GUI 状态或控制设备。快照保存任务定义、源码摘要和参数；`resolved` 可选。没有 `resolved` 时，采样率和点数在导入或执行时生成，不保存 samples。运行结果经运行记录保存。
 

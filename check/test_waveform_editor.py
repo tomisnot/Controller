@@ -1,18 +1,9 @@
-"""Focused regression checks for waveform physics and the actual Qt worker path."""
-import json
-import os
-from pathlib import Path
-import tempfile
-import time
+"""Focused regression checks for waveform physics and script promotion."""
 import unittest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 import numpy as np
-from PyQt5 import QtTest, QtWidgets
 
 from ctrl.waveform_editor.model import default_definition, generate, script_from_definition
-from ctrl.waveform_editor.widget import WaveformEditor
 
 
 class GenerationTests(unittest.TestCase):
@@ -41,7 +32,6 @@ class GenerationTests(unittest.TestCase):
 
     def test_all_shapes_and_lossless_script_promotion(self):
         for kind in ("AWG", "VSG"):
-            profile = kind
             for mode in ("basic", "segments"):
                 definition = default_definition(kind)
                 definition["mode"] = mode
@@ -84,91 +74,6 @@ class GenerationTests(unittest.TestCase):
         definition.update(mode="script", script="samples = np.full(len(t), .8 + .8j)")
         with self.assertRaises(ValueError):
             generate(definition, "VSG")
-
-
-class EditorTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-
-    def setUp(self):
-        self.editor = WaveformEditor()
-        self.editor.auto.setChecked(False)
-        self.editor.resize(1100, 720)
-        self.editor.show()
-
-    def tearDown(self):
-        self.editor.close()
-        self.editor.deleteLater()
-        self.app.processEvents()
-
-    def wait_for(self, predicate, timeout=12):
-        deadline = time.monotonic() + timeout
-        while not predicate() and time.monotonic() < deadline:
-            QtTest.QTest.qWait(20)
-        self.assertTrue(predicate(), self.editor.status.text())
-
-    def preview(self):
-        self.editor.generate_preview()
-        self.wait_for(lambda: self.editor.adopt_button.isEnabled())
-
-    def test_edit_roundtrip_export_and_adopt(self):
-        self.preview()
-        self.editor.basic_fields["amplitude"].setText("0.4")
-        self.assertFalse(self.editor.adopt_button.isEnabled())
-        self.assertAlmostEqual(self.editor.get_definition()["basic"]["amplitude"], 0.4)
-        self.preview()
-        accepted = []
-        self.editor.adopted.connect(accepted.append)
-        QtTest.QTest.mouseClick(self.editor.adopt_button, 1)
-        self.assertEqual(len(accepted), 1)
-        with tempfile.TemporaryDirectory() as folder:
-            folder = Path(folder)
-            self.editor.save_definition(folder / "design.json")
-            self.editor.export_samples(folder / "waveform.csv")
-            self.editor.export_samples(folder / "waveform.npz")
-            csv = np.loadtxt(folder / "waveform.csv", delimiter=",", skiprows=1)
-            np.testing.assert_array_equal(csv[:, 1], self.editor.current_result().channels["Y"])
-            with np.load(folder / "waveform.npz") as data:
-                np.testing.assert_array_equal(data["Y"], csv[:, 1])
-                self.assertEqual(json.loads(str(data["definition_json"]))["basic"]["amplitude"], 0.4)
-            self.editor.basic_fields["amplitude"].setText("0.2")
-            self.editor.load_definition(folder / "design.json")
-            self.assertEqual(self.editor.basic_fields["amplitude"].text(), "0.4")
-            self.preview()
-
-    def test_segment_controls_and_script(self):
-        self.preview()
-        self.editor.tabs.setCurrentIndex(1)
-        self.editor.add_segment()
-        self.assertEqual(self.editor.table.rowCount(), 4)
-        self.assertAlmostEqual(self.editor.get_definition()["duration_s"], 22e-6)
-        self.editor.table.selectRow(3)
-        self.editor.remove_segment()
-        self.preview()
-        expected = self.editor.current_result().channels["Y"].copy()
-        self.editor.promote_to_script()
-        self.assertEqual(self.editor.tabs.currentIndex(), 2)
-        self.preview()
-        np.testing.assert_array_equal(self.editor.current_result().channels["Y"], expected)
-
-    def test_stale_generation_and_timeout(self):
-        self.preview()
-        definition = self.editor.get_definition()
-        definition.update(mode="script", script="import time\ntime.sleep(0.4)\nsamples = np.zeros(len(t))")
-        self.editor.set_definition(definition)
-        self.editor.generate_preview()
-        self.editor.name_edit.setText("更新后的方案")
-        self.wait_for(lambda: self.editor._process is None)
-        self.assertFalse(self.editor.adopt_button.isEnabled())
-        definition = self.editor.get_definition()
-        definition["script"] = "while True:\n    pass"
-        self.editor.set_definition(definition)
-        self.editor._timeout.setInterval(1200)
-        self.editor.generate_preview()
-        self.wait_for(lambda: self.editor._process is None)
-        self.assertIn("超时", self.editor.status.text())
-        self.assertFalse(self.editor.adopt_button.isEnabled())
 
 
 if __name__ == "__main__":

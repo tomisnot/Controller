@@ -1,10 +1,17 @@
 """Address resolution for waveform values. No Qt, no widgets.
 
-A task parameter lives inside the adopted definition, not at the parameter's
-target, so the trunk cannot write it by itself. Waveform devices point at this
-module through the values field in the registry.
+A task parameter lives once per task, inside the schema-3 definition, and every
+channel the task outputs carries the same copy. Writing one parameter therefore
+updates every channel of that task and drops their cached waveforms.
 """
 from __future__ import annotations
+
+
+def _definition(config, channel):
+    entry = (config.get("parameters") or {}).get(channel)
+    target = entry.get("target") if isinstance(entry, dict) else None
+    definition = target.get("definition") if isinstance(target, dict) else None
+    return definition if isinstance(definition, dict) else None
 
 
 def apply(devices, path, value):
@@ -16,12 +23,20 @@ def apply(devices, path, value):
     if not key.startswith("waveform[") or "]." not in key:
         raise ValueError(f"不是波形地址：{path}")
     channel, _, name = key[len("waveform["):].partition("].")
-    entry = (config.get("parameters") or {}).get(channel)
-    target = entry.get("target") if isinstance(entry, dict) else None
-    definition = target.get("definition") if isinstance(target, dict) else None
-    if not isinstance(definition, dict):
+    definition = _definition(config, channel)
+    if definition is None:
         raise ValueError(f"波形通道没有定义：{path}")
     if not name:
         raise ValueError(f"波形任务参数名缺失：{path}")
-    definition.setdefault("parameters", {})[name] = value
+    group = (definition.get("task") or {}).get("group")
+    targets = [definition]
+    if group:
+        targets = []
+        for cid in (config.get("parameters") or {}):
+            other = _definition(config, cid)
+            if other is not None and (other.get("task") or {}).get("group") == group:
+                targets.append(other)
+    for target in targets:
+        target.setdefault("parameters", {})[name] = value
+        target.pop("resolved", None)
     return uid

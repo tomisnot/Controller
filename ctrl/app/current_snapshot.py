@@ -89,12 +89,12 @@ class CurrentSnapshot(QtCore.QObject):
 
     # ---------- compile state ----------
 
-    def commit_fragment(self, uid, fragment, keys=()):
+    def commit_fragment(self, uid, fragment, keys=(), remove=()):
         """Merge one device's draft fragment into the snapshot and mark it committed.
 
         "parameters" merges per key, so a block can write one target without
-        restating the others. Every other top-level key is the device's own
-        structure and is replaced whole.
+        restating the others; keys in ``remove`` are dropped from it. Every
+        other top-level key is the device's own structure and is replaced whole.
         """
         config = self.devices.setdefault(uid, {})
         for top, value in fragment.items():
@@ -106,6 +106,8 @@ class CurrentSnapshot(QtCore.QObject):
                     merged = dict(current.get(key) or {})
                     merged.update(deepcopy(entry))
                     current[key] = merged
+                for key in remove:
+                    current.pop(str(key), None)
             else:
                 config[top] = deepcopy(value)
         self.compile[uid] = {"state": "compiled", "hash": None,

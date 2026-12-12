@@ -9,14 +9,11 @@ from .recipe import preset, block, group
 from .waveform import Waveform
 
 __all__ = ["Waveform", "WaveformResult", "default_definition", "generate", "unit_of",
-           "WaveformEditor", "SpecializedWaveformEditor", "TaskSession", "TaskDefinition",
+           "WaveformEditor", "TaskSession", "TaskDefinition",
            "preset", "block", "group"]
 
 
 def __getattr__(name):
-    if name == "SpecializedWaveformEditor":
-        from .specialized import SpecializedWaveformEditor
-        return SpecializedWaveformEditor
     if name == "TaskSession":
         from .task_session import TaskSession
         return TaskSession

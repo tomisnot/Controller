@@ -10,14 +10,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pathlib import Path
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtTest, QtWidgets
 
 from ctrl.device_blocks import ComplexBlock, ParamBlock, UnavailableBlock, block_for
 
 
 def complex_spec(kind="awg"):
+    driver = {"awg": "ctrl/device_manager/sim_awg_2ch.py",
+              "vsg": "ctrl/device_manager/sim_vsg.py"}[kind]
     return {"id": "awg_1", "label": "Raman AWG", "kind": "complex",
-            "frontend": f"ctrl/frontends/waveform_{kind}.py"}
+            "frontend": "ctrl/waveform_editor/block.py", "driver": driver}
 
 
 class EntryTest(unittest.TestCase):
@@ -26,7 +28,7 @@ class EntryTest(unittest.TestCase):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
     def test_the_device_block_wins(self):
-        from ctrl.frontends.waveform import WaveformBlock
+        from ctrl.waveform_editor.block import WaveformBlock
         block = block_for(complex_spec(), None, None)
         self.assertIsInstance(block, WaveformBlock)
         self.assertEqual(block.kind, "AWG")
@@ -56,7 +58,7 @@ class EntryTest(unittest.TestCase):
     def test_a_declared_module_wins_over_the_kind_default(self):
         spec = {"id": "custom", "label": "Custom", "kind": "simple",
                 "parameters": {"x": {"label": "x"}},
-                "frontend": "ctrl/frontends/waveform_awg.py"}
+                "frontend": "ctrl/waveform_editor/block.py"}
         block = block_for(spec, None, None)
         self.assertEqual(type(block).__name__, "WaveformBlock")
         block.shutdown()
@@ -218,7 +220,7 @@ def build(parameters, profile):
         from ctrl.device_blocks import block_for
         from ctrl.waveform_editor.tasks import TaskDefinition
         spec = {"id": "awg_demo", "label": "AWG", "kind": "complex",
-                "frontend": "ctrl/frontends/waveform_awg.py",
+                "frontend": "ctrl/waveform_editor/block.py",
                 "driver": "ctrl/device_manager/sim_awg_2ch.py"}
         block = block_for(spec, None, None)
         try:
@@ -256,7 +258,7 @@ def build(parameters, profile):
 
 
 
-    def test_waveform_task_adoption_maps_declared_channels_to_physical(self):
+    def test_waveform_task_adoption_uses_one_parameter_set_for_all_channels(self):
         from ctrl.device_blocks import block_for
         from ctrl.waveform_editor.tasks import TaskDefinition
         source = '''TASK = {"schema_version":1,"id":"pair","version":"1","name":"双通道","kind":"AWG",
@@ -267,23 +269,350 @@ def build(parameters, profile):
 '''
         task = TaskDefinition(source)
         spec = {"id": "awg_adopt", "label": "AWG", "kind": "complex",
-                "frontend": "ctrl/frontends/waveform_awg.py",
+                "frontend": "ctrl/waveform_editor/block.py",
                 "driver": "ctrl/device_manager/sim_awg_2ch.py"}
         block = block_for(spec, None, None)
         try:
             block.selected_channels = {"1", "2"}
-            block._adopted({"definitions": {
+            block._adopted_definitions({
                 "1": task.instance({"amp": 2.0}),
                 "2": task.instance({"amp": 3.0}),
-            }})
+            })
             self.assertEqual(block._group_channels("1"), ["1", "2"])
+            # one task owns one parameter set: the first channel's set is the task's
             self.assertEqual(block._definitions["1"]["parameters"]["amp"], 2.0)
-            self.assertEqual(block._definitions["2"]["parameters"]["amp"], 3.0)
+            self.assertEqual(block._definitions["2"]["parameters"]["amp"], 2.0)
             self.assertEqual(block._definitions["1"]["task"]["channel"], "1")
             self.assertEqual(block._definitions["2"]["task"]["channel"], "2")
         finally:
             block.shutdown()
             block.deleteLater()
+    def test_deleting_a_task_removes_its_channels_from_the_fragment(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"pair","version":"1","name":"双通道","kind":"AWG",
+"channels":[{"key":"I"},{"key":"Q"}],
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        group = task.group_id(("1", "2"))
+        spec = {"id": "awg_drop", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.load({"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 2.0}, group)}},
+                "2": {"target": {"definition": task.slice("2", {"amp": 3.0}, group)}},
+            }, "view": "compact"})
+            stale = {"parameters": {"1": {"target": 1}, "2": {"target": 2},
+                                    "Y": {"target": 3}, "view": {"target": "compact"}}}
+            self.assertEqual(block.removed_parameters(stale), ("Y",))
+            block._delete_channels(["1", "2"])
+            self.assertEqual(set(block.removed_parameters(stale)), {"1", "2", "Y"})
+            self.assertEqual(block.removed_parameters({"parameters": {"view": {}}}), ())
+            self.assertEqual(set(block.snapshot_fragment({})["parameters"]), {"view"})
+            self.assertEqual(block._empty_channels(), ["1", "2"])
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_loading_a_full_view_restores_the_waveform_in_the_workbench(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.recipe import preset
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"tone","version":"1","name":"Tone","kind":"AWG",
+"parameters":[{"key":"frequency_mhz","label":"f","type":"number","unit":"MHz","default":80.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        definition = task.instance({"frequency_mhz": 80.0})
+        definition["resolved"] = preset("AWG")
+        spec = {"id": "awg_full", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.load({"parameters": {"1": {"target": {"definition": definition}},
+                                       "view": {"target": "full"}}})
+            self.assertEqual(block.mode, "full")
+            self.assertEqual(block.editor.tabs.count(), 4)
+            self.assertEqual(block.editor.get_definition()["schema_version"], 2)
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_a_deleted_channel_does_not_come_back_after_commit_and_reload(self):
+        from ctrl.app.current_snapshot import CurrentSnapshot
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"pair","version":"1","name":"双通道","kind":"AWG",
+"channels":[{"key":"I"},{"key":"Q"}],
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        group = task.group_id(("1", "2"))
+        spec = {"id": "awg_loop", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = CurrentSnapshot(directory)
+            snapshot.devices["awg_loop"] = {"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 2.0}, group)}},
+                "2": {"target": {"definition": task.slice("2", {"amp": 3.0}, group)}},
+            }}
+            block = block_for(spec, None, None)
+            try:
+                block.load(snapshot.devices["awg_loop"])
+                self.assertEqual(block._group_channels("1"), ["1", "2"])
+                block._delete_channels(["1", "2"])
+                config = snapshot.devices["awg_loop"]
+                snapshot.commit_fragment("awg_loop", block.snapshot_fragment(config), (),
+                                         block.removed_parameters(config))
+                block.load(snapshot.devices["awg_loop"])
+                self.assertEqual(block._definitions, {})
+                self.assertEqual(block._empty_channels(), ["1", "2"])
+            finally:
+                block.shutdown()
+                block.deleteLater()
+
+    def test_task_frames_show_one_badge_per_channel(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        single = '''TASK = {"schema_version":1,"id":"one","version":"1","name":"单通道","kind":"AWG",
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        four = '''TASK = {"schema_version":1,"id":"four","version":"1","name":"四通道","kind":"AWG",
+"channels":[{"key":"1"},{"key":"2"},{"key":"3"},{"key":"4"}],
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        two_spec = {"id": "awg_badge", "label": "AWG", "kind": "complex",
+                    "frontend": "ctrl/waveform_editor/block.py",
+                    "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        four_spec = {"id": "awg_badge", "label": "AWG", "kind": "complex",
+                     "frontend": "ctrl/waveform_editor/block.py",
+                     "driver": "ctrl/device_manager/sim_awg_4ch.py"}
+        one, quad = TaskDefinition(single), TaskDefinition(four)
+        block = block_for(two_spec, None, None)
+        try:
+            block.load({"parameters": {
+                "1": {"target": {"definition": one.slice("1", {"amp": 1.0}, one.group_id(("1",)))}},
+                "2": {"target": {"definition": one.slice("2", {"amp": 2.0}, one.group_id(("2",)))}},
+            }, "view": "compact"})
+            self.assertEqual([[badge.text() for badge in card.badges] for card in block.group_cards],
+                             [["1"], ["2"]])
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+        block = block_for(four_spec, None, None)
+        try:
+            group = quad.group_id(("1", "2", "3", "4"))
+            block.load({"parameters": {
+                channel: {"target": {"definition": quad.slice(channel, {"amp": 1.0}, group)}}
+                for channel in ("1", "2", "3", "4")
+            }, "view": "compact"})
+            self.assertEqual([[badge.text() for badge in card.badges] for card in block.group_cards],
+                             [["1", "2", "3", "4"]])
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_channels_for_task_fills_the_selected_and_free_channels(self):
+        from ctrl.device_blocks import block_for
+        spec = {"id": "awg_fill", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_4ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            self.assertEqual(block.channels_for_task(4, ["1"]), ["1", "2", "3", "4"])
+            self.assertEqual(block.channels_for_task(2, ["3"]), ["3", "4"])
+            self.assertEqual(block.channels_for_task(1, ["1", "2"]), ["1"])
+            block._definitions["2"] = {"task": {}}
+            self.assertIsNone(block.channels_for_task(4, ["1"]))
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_task_frame_fields_edit_in_place_and_enter_commits(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"one","version":"1","name":"单通道","kind":"AWG",
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        spec = {"id": "awg_edit", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.load({"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 1.0}, task.group_id(("1",)))}},
+            }, "view": "compact"})
+            field = block.group_cards[0].fields["amp"]
+            self.assertFalse(field.isReadOnly())
+            field.setText("2.5")
+            field.textEdited.emit("2.5")
+            self.assertEqual(block._definitions["1"]["parameters"]["amp"], 2.5)
+            field.setText("abc")
+            field.textEdited.emit("abc")
+            self.assertEqual(block._definitions["1"]["parameters"]["amp"], 2.5)
+            self.assertIn("1~amp", block.dirty_keys({"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 1.0}, task.group_id(("1",)))}}}}))
+            field.setText("2.5")
+            commits = []
+            block.commitRequested.connect(commits.append)
+            field.returnPressed.emit()
+            self.assertEqual(commits, ["awg_edit"])
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_one_task_edits_one_parameter_set_for_all_its_channels(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"quad","version":"1","name":"四通道","kind":"AWG",
+"channels":[{"key":"1"},{"key":"2"},{"key":"3"},{"key":"4"}],
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        group = task.group_id(("1", "2", "3", "4"))
+        spec = {"id": "awg_multi", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_4ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.load({"parameters": {
+                channel: {"target": {"definition": task.slice(channel, {"amp": 1.0}, group)}}
+                for channel in ("1", "2", "3", "4")
+            }, "view": "compact"})
+            card = block.group_cards[0]
+            self.assertEqual(set(card.fields), {"amp"})
+            field = card.fields["amp"]
+            field.setText("2.5")
+            field.textEdited.emit("2.5")
+            for channel in ("1", "2", "3", "4"):
+                self.assertEqual(block._definitions[channel]["parameters"]["amp"], 2.5)
+            self.assertEqual(block.status_keys(), ("1~amp",))
+            block.set_status("awg_multi", "1~amp", "dirty", "有未提交修改")
+            self.assertIn("#fff3cf", field.styleSheet())
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_each_task_frame_keeps_its_own_lights(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"one","version":"1","name":"单通道","kind":"AWG",
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        spec = {"id": "awg_lights", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.load({"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 1.0}, task.group_id(("1",)))}},
+                "2": {"target": {"definition": task.slice("2", {"amp": 2.0}, task.group_id(("2",)))}},
+            }, "view": "compact"})
+            self.assertEqual(block.status_keys(), ("1~amp", "2~amp"))
+            block.set_status("awg_lights", "2~amp", "dirty", "有未提交修改")
+            self.assertIn("#fff3cf", block.group_cards[1].fields["amp"].styleSheet())
+            self.assertEqual(block.group_cards[0].fields["amp"].styleSheet(), "")
+            card = block.group_cards[1]
+            commits = []
+            block.commitRequested.connect(commits.append)
+            field = card.fields["amp"]
+            field.setText("2.5")
+            field.textEdited.emit("2.5")
+            field.returnPressed.emit()
+            self.assertEqual(commits, ["awg_lights"])
+            self.assertIs(block.group_cards[1], card)   # one commit, no double rebuild
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_commit_of_the_second_task_is_not_reported_dirty_again(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"one","version":"1","name":"单通道","kind":"AWG",
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        spec = {"id": "awg_again", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.load({"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 1.0}, task.group_id(("1",)))}},
+                "2": {"target": {"definition": task.slice("2", {"amp": 1.0}, task.group_id(("2",)))}},
+                "view": {"target": "compact"},
+            }})
+            field = block.group_cards[1].fields["amp"]
+            field.setText("2.0")
+            field.textEdited.emit("2.0")
+            committed = {"parameters": {"view": {"target": "compact"}}}
+            for channel, definition in block._definitions.items():
+                committed["parameters"][channel] = {"target": {"definition": block._clean(definition)}}
+            self.assertEqual(block.dirty_keys(committed), ())
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+    def test_picking_and_glow_work_on_the_second_task_too(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"one","version":"1","name":"单通道","kind":"AWG",
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        spec = {"id": "awg_pick", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.load({"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 1.0}, task.group_id(("1",)))}},
+                "2": {"target": {"definition": task.slice("2", {"amp": 2.0}, task.group_id(("2",)))}},
+                "view": {"target": "compact"},
+            }})
+            field = block.group_cards[1].fields["amp"]
+            seen = []
+            block.slotPicked.connect(seen.append)
+            block.set_pick_mode(True)
+            QtTest.QTest.mouseClick(field, QtCore.Qt.LeftButton)
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(seen[0]["path"], "awg_pick/waveform[2].amp")
+            self.assertAlmostEqual(float(seen[0]["value"]), 2.0)
+            block.set_pick_mode(False)
+            block.mark_selected(["awg_pick/waveform[2].amp"])
+            self.assertIsNotNone(getattr(field, "_pick_glow", None))
+            self.assertIsNone(getattr(block.group_cards[0].fields["amp"], "_pick_glow", None))
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
     def test_a_simple_device_is_a_parameter_block(self):
         spec = {"id": "dc", "label": "电源", "kind": "simple",
                 "parameters": {"voltage": {"label": "电压", "unit": "V"}}}
@@ -389,9 +718,11 @@ def build(parameters, profile):
         from ctrl.waveform_editor import WaveformEditor
         block = block_for(complex_spec(), None, None)
         self.assertIsInstance(block.editor, WaveformEditor)
-        self.assertEqual(block.editor.tabs.count(), 4)
+        self.assertEqual(block.editor.tabs.count(), 3)
         self.assertTrue(block.editor.isHidden())
         self.assertIsNone(block.session.task)
+        block.set_view("full")
+        self.assertEqual(block.editor.tabs.count(), 4)
         block.shutdown()
         block.deleteLater()
 
@@ -416,18 +747,67 @@ def build(parameters, profile):
         block.shutdown()
         block.deleteLater()
 
-    def test_task_button_opens_the_full_editor_popup(self):
+    def test_an_empty_channel_opens_the_task_dialog(self):
         from ctrl.device_blocks import block_for
         block = block_for(complex_spec(), None, None)
-        def check_visible():
-            self.assertIsNotNone(block._dialog)
-            self.assertTrue(block.editor.isVisible())
-            block._dialog.accept()
 
-        QtCore.QTimer.singleShot(0, check_visible)
-        block._open_editor()
+        def check_dialog():
+            self.assertIsNotNone(block._dialog)
+            self.assertEqual(block._dialog.channels, ["1"])
+            block._dialog.reject()
+
+        QtCore.QTimer.singleShot(0, check_dialog)
+        QtTest.QTest.mouseClick(block.channel_buttons["1"], QtCore.Qt.LeftButton)
         self.assertIsNone(block._dialog)
         self.assertTrue(block.editor.isHidden())
+        block.shutdown()
+        block.deleteLater()
+
+    def test_clicking_a_task_frame_opens_the_task_dialog(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"pair","version":"1","name":"双通道","kind":"AWG",
+"channels":[{"key":"I"},{"key":"Q"}],
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        group = task.group_id(("1", "2"))
+        spec = {"id": "awg_demo", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/waveform_editor/block.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        block.load({"parameters": {
+            "1": {"target": {"definition": task.slice("1", {"amp": 2.0}, group)}},
+            "2": {"target": {"definition": task.slice("2", {"amp": 3.0}, group)}},
+        }, "view": "compact"})
+        # only the task name opens the dialog; the frame body and fields do not
+        QtTest.QTest.mouseClick(block.group_cards[0], QtCore.Qt.LeftButton)
+        self.assertIsNone(block._dialog)
+
+        def check_dialog():
+            self.assertIsNotNone(block._dialog)
+            self.assertEqual(block._dialog.channels, ["1", "2"])
+            block._dialog.reject()
+
+        QtCore.QTimer.singleShot(0, check_dialog)
+        QtTest.QTest.mouseClick(block.group_cards[0].name, QtCore.Qt.LeftButton)
+        self.assertIsNone(block._dialog)
+        block.shutdown()
+        block.deleteLater()
+
+    def test_the_full_tab_shows_the_minimal_page_and_folds_back(self):
+        from ctrl.device_blocks import block_for
+        block = block_for(complex_spec(), None, None)
+        block.set_view("full")
+        self.assertEqual(block.editor.tabs.tabText(3), "04 极简")
+        self.assertIs(block.editor.tabs.widget(3), block.minimal)
+        block.editor.tabs.setCurrentIndex(0)
+        self.assertEqual(block.mode, "full")
+        block.editor.tabs.setCurrentIndex(3)
+        self.assertEqual(block.mode, "compact")
+        self.assertIs(block.minimal.parent(), block)
         block.shutdown()
         block.deleteLater()
 

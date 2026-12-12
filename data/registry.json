@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "registry_revision": 10,
+  "registry_revision": 12,
   "categories": [
     "射频源",
     "AWG",
@@ -210,7 +210,7 @@
     {
       "id": "awg",
       "label": "Raman AWG",
-      "driver": "ctrl/device_manager/sim_awg_2ch.py",
+      "driver": "ctrl/device_manager/sim_awg_4ch.py",
       "parameters": {},
       "actions": {},
       "channels": {},
@@ -228,7 +228,7 @@
       "category": "AWG",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -252,7 +252,7 @@
       "category": "VSG",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_vsg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -882,7 +882,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -911,7 +911,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -940,7 +940,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -969,13 +969,13 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
       "id": "do_op",
       "label": "光泵浦 AOM",
-      "driver": "ctrl/device_manager/sim_awg_2ch.py",
+      "driver": "ctrl/device_manager/sim_awg_4ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -998,7 +998,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -1027,7 +1027,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -1072,7 +1072,7 @@
     {
       "id": "do_raman_repump",
       "label": "拉曼 AOM",
-      "driver": "ctrl/device_manager/sim_awg_2ch.py",
+      "driver": "ctrl/device_manager/sim_awg_4ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1095,7 +1095,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -1268,7 +1268,7 @@
     {
       "id": "do_tweezer",
       "label": "镊子 AOM",
-      "driver": "ctrl/device_manager/sim_awg_2ch.py",
+      "driver": "ctrl/device_manager/sim_awg_4ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1291,7 +1291,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -1359,7 +1359,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -1427,7 +1427,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -1456,7 +1456,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -2135,7 +2135,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -2437,7 +2437,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {
@@ -2466,7 +2466,7 @@
       "category": "AOM",
       "kind": "complex",
       "status_source": null,
-      "frontend": "ctrl/frontends/waveform_awg.py",
+      "frontend": "ctrl/waveform_editor/block.py",
       "values": "ctrl/waveform_editor/values.py"
     },
     {

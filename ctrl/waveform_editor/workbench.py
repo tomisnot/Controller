@@ -120,14 +120,6 @@ class WaveformWorkbench(WorkerEditor):
         self.tabs.addTab(self._quick_page(), "01 快捷")
         self.tabs.addTab(self._composition_page(), "02 组合")
         self.tabs.addTab(self._custom_page(), "03 自定义")
-        from .specialized import SpecializedWaveformEditor
-        self.specialized = SpecializedWaveformEditor(self.kind)
-        self.specialized.definition_changed.connect(self._special_changed)
-        self.specialized.waveform_ready.connect(self._special_ready)
-        self.specialized.adopted.connect(self.adopted)
-        self.specialized.generation_failed.connect(self.generation_failed)
-        self.specialized.freeRequested.connect(self._expand_specialized)
-        self.tabs.addTab(self.specialized, "04 专用")
         self.tabs.currentChanged.connect(self._view_changed)
         self.splitter = W.QSplitter(QtCore.Qt.Vertical)
         self.splitter.setChildrenCollapsible(False)
@@ -342,10 +334,6 @@ class WaveformWorkbench(WorkerEditor):
         return panel
 
     def set_definition(self, definition):
-        if definition.get("schema_version") == 3:
-            self.specialized.set_definition(definition)
-            self.tabs.setCurrentIndex(3)
-            return
         if hasattr(self, "tabs") and self.tabs.currentIndex() == 3:
             self.tabs.setCurrentIndex(2 if definition.get("mode") == "script" else 1)
         if definition.get("schema_version") == 1:
@@ -541,21 +529,19 @@ class WaveformWorkbench(WorkerEditor):
         self._replace(definition)
 
     def _view_changed(self, index):
-        specialized = index == 3
-        self.general_header.setVisible(not specialized)
+        minimal = index == 3
+        self.general_header.setVisible(not minimal)
         if hasattr(self, "general_footer"):
-            self.general_footer.setVisible(not specialized)
+            self.general_footer.setVisible(not minimal)
         if hasattr(self, "preview_panel"):
-            self.preview_panel.setVisible(not specialized)
-        if specialized:
+            self.preview_panel.setVisible(not minimal)
+        if minimal:
             self.settings.hide()
             self._debounce.stop()
             if self._process is not None:
                 super().cancel_generation()
             self.tabs.setMinimumHeight(0)
             self.tabs.setMaximumHeight(16777215)
-            if self.specialized.session.task and not self.specialized.session.draft_error:
-                self._special_changed(self.specialized.get_definition())
             return
         self.tabs.setMinimumHeight((93, 155, 140)[index])
         self.tabs.setMaximumHeight(93 if index == 0 else 16777215)
@@ -563,48 +549,6 @@ class WaveformWorkbench(WorkerEditor):
             height = max(400, self.splitter.height())
             desired = (93, 210, 210)[index]
             self.splitter.setSizes([desired, height - desired])
-
-    def _special_changed(self, definition):
-        if self.tabs.currentIndex() == 3:
-            self.definition_changed.emit(definition)
-
-    def _special_ready(self, result):
-        if self.tabs.currentIndex() == 3:
-            self.waveform_ready.emit(result)
-
-    def _expand_specialized(self, definition):
-        self.tabs.setCurrentIndex(2 if definition["mode"] == "script" else 1)
-        self._replace(definition)
-
-    def load_task_file(self, path):
-        self.specialized.load_task_file(path)
-        self.tabs.setCurrentIndex(3)
-
-    def get_definition(self):
-        if hasattr(self, "tabs") and self.tabs.currentIndex() == 3:
-            return self.specialized.get_definition()
-        return super().get_definition()
-
-    def generate_preview(self):
-        if getattr(self, "_closed", False):
-            return
-        if hasattr(self, "tabs") and self.tabs.currentIndex() == 3:
-            return self.specialized.generate_preview()
-        return super().generate_preview()
-
-    def current_result(self):
-        if self.tabs.currentIndex() == 3:
-            return self.specialized.current_result()
-        return super().current_result()
-
-    def adopt_current(self):
-        if self.tabs.currentIndex() == 3:
-            return self.specialized.adopt_current()
-        return super().adopt_current()
-
-    def shutdown(self):
-        self.specialized.shutdown()
-        super().shutdown()
 
     def _load_details(self):
         item = self._rows()[self._inspector_row]

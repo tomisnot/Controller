@@ -106,11 +106,11 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(window.config.canvas.cells["vsg"].body.mode, "full")
         awg.full_button.click()
         self.assertEqual(window.config.canvas.cells["awg"].body.mode, "full")
-        awg.editor.load_task_file(ROOT / "data/waveform_tasks/aom_tone.py")
+        awg.assign_task(["1"], (ROOT / "data/waveform_tasks/aom_tone.py").read_text(encoding="utf-8"))
         self.assertEqual(awg.session.task.meta["id"], "aom.tone")
-        awg.editor.generate_preview()
+        awg.generate_task(["1"])
         self.until(lambda: awg.session.process is None)
-        awg.editor.adopt_current()
+        awg.adopt_task(["1"])
 
         def submit():
             window.runs._run(submit=True)
@@ -176,17 +176,17 @@ class ConsoleTests(unittest.TestCase):
         window = self.window
         awg = window.config.canvas.cells["awg"].body
         self.assertEqual(awg.mode, "compact")
-        self.assertIn("frequency_mhz", awg.fields)
+        self.assertIn("1~frequency_mhz", awg.fields)
         window.begin_pick()
         from PyQt5 import QtCore as Core, QtTest
-        QtTest.QTest.mouseClick(awg.fields["frequency_mhz"], Core.Qt.LeftButton)
+        QtTest.QTest.mouseClick(awg.fields["1~frequency_mhz"], Core.Qt.LeftButton)
         window.end_pick()
         slot = window.plan.variables[-1]
         self.assertEqual(slot["path"], "awg/waveform[1].frequency_mhz")
         self.assertEqual(slot["kind"], "waveform.task_param")
         self.assertEqual(len(window.tasks.rows), 1)
         self.assertEqual(window.tasks.rows[0].path, "awg/waveform[1].frequency_mhz")
-        self.assertIsNotNone(getattr(awg.fields["frequency_mhz"], "_pick_glow", None))
+        self.assertIsNotNone(getattr(awg.fields["1~frequency_mhz"], "_pick_glow", None))
 
     def test_selected_variables_stay_marked_and_appear_in_the_table(self):
         window = self.window
@@ -228,13 +228,13 @@ class ConsoleTests(unittest.TestCase):
         window = self.window
         from PyQt5 import QtCore as Core, QtTest
         awg = window.config.canvas.cells["awg"].body
-        awg.editor.load_task_file(ROOT / "data/waveform_tasks/aom_tone.py")
+        awg.assign_task(["1"], (ROOT / "data/waveform_tasks/aom_tone.py").read_text(encoding="utf-8"))
         self.assertEqual(awg.session.task.meta["id"], "aom.tone")
-        awg.editor.generate_preview()
+        awg.generate_task(["1"])
         self.until(lambda: awg.session.process is None)
-        awg.editor.adopt_current()
+        awg.adopt_task(["1"])
         window.begin_pick()
-        QtTest.QTest.mouseClick(awg.fields["frequency_mhz"], Core.Qt.LeftButton)
+        QtTest.QTest.mouseClick(awg.fields["1~frequency_mhz"], Core.Qt.LeftButton)
         window.end_pick()
         row = window.tasks.rows[0]
         row.list_edit.setText("80, 85")
@@ -247,7 +247,7 @@ class ConsoleTests(unittest.TestCase):
 
         window.runs._run(submit=True)
         self.until(lambda: window.runs.state.text().startswith("编排 1/"))
-        self.assertAlmostEqual(float(awg.fields["frequency_mhz"].text()), 80.0)
+        self.assertAlmostEqual(float(awg.fields["1~frequency_mhz"].text()), 80.0)
         self.until(lambda: not window.runs._busy)
         folders = list((window.snapshot.path.parent / "sequences").iterdir())
         self.assertEqual(len(folders), 1)
@@ -500,15 +500,26 @@ class ConsoleTests(unittest.TestCase):
         self.window._import_current(document)
         awg = self.window.config.canvas.cells["awg"].body
         self.assertEqual(awg.session.task.meta["id"], "aom.tone")
-        self.assertEqual(list(awg.fields), ["frequency_mhz", "amplitude_v"])
+        self.assertEqual(list(awg.fields), ["1~frequency_mhz", "1~amplitude_v"])
         self.assertEqual(self.window.config.canvas.place["awg"], before)
         self.assertEqual(self.window.snapshot.status("awg", "1~frequency_mhz")[0], "neutral")
-        awg.fields["frequency_mhz"].setText("90")
-        awg.fields["frequency_mhz"].textEdited.emit("90")
+        awg.fields["1~frequency_mhz"].setText("90")
+        awg.fields["1~frequency_mhz"].textEdited.emit("90")
         self.assertIn("1~frequency_mhz", awg.dirty_keys(self.window.snapshot.devices["awg"]))
-        self.assertIn("#fff3cf", awg.fields["frequency_mhz"].styleSheet())
+        self.assertIn("#fff3cf", awg.fields["1~frequency_mhz"].styleSheet())
         definition = self.window.snapshot.devices["awg"]["parameters"]["1"]["target"]["definition"]
         self.assertEqual(definition["parameters"]["frequency_mhz"], 80.0)
+
+    def test_deleting_a_waveform_task_is_written_and_the_block_updates(self):
+        window = self.window
+        awg = window.config.canvas.cells["awg"].body
+        self.assertIn("1", awg._definitions)
+        awg._delete_channels(["1"])
+        self.assertNotIn("1", window.snapshot.devices["awg"]["parameters"])
+        self.assertEqual(awg._empty_channels(), ["1", "2", "3", "4"])
+        window._import_current(json.loads(window.snapshot.path.read_text(encoding="utf-8")))
+        awg = window.config.canvas.cells["awg"].body
+        self.assertEqual(awg._empty_channels(), ["1", "2", "3", "4"])
 
     def test_file_submission_and_management_edits_keep_the_grid_and_experiment_in_sync(self):
         window = self.window

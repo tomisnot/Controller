@@ -94,6 +94,22 @@ class WorkbenchTests(unittest.TestCase):
         self.wait_result()
         self.assertEqual(self.editor.get_definition()["mode"], "script")
 
+    def test_stale_generation_is_skipped(self):
+        self.wait_result()
+        definition = self.editor.get_definition()
+        definition.update(mode="script",
+                          script="import time\ntime.sleep(0.4)\nsamples = np.zeros(len(t))")
+        self.editor.set_definition(definition)
+        self.editor.generate_preview()
+        self.editor.name_edit.setText("更新后的方案")
+        self.editor.name_edit.editingFinished.emit()
+        deadline = time.monotonic() + 12
+        while self.editor._process is not None and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(.02)
+        self.assertIn("旧版本", self.editor.status.text())
+        self.assertFalse(self.editor.adopt_button.isEnabled())
+
     def test_render_views_and_invalid_draft(self):
         output = os.environ.get("WAVEFORM_SCREENSHOT_DIR")
         self.editor.template.setCurrentIndex(self.editor.template.findData("free"))

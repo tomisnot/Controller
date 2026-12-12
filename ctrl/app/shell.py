@@ -331,11 +331,12 @@ class ConsoleWindow(QtWidgets.QMainWindow):
         try:
             changed = set(block.dirty_keys(config))
             fragment = block.snapshot_fragment(config)
+            remove = block.removed_parameters(config) if hasattr(block, "removed_parameters") else ()
         except (ValueError, KeyError, TypeError) as exc:
             self.snapshot.mark_write_failed(uid, str(exc))
             self._paint_device(uid)
             return False
-        self.snapshot.commit_fragment(uid, fragment, changed)
+        self.snapshot.commit_fragment(uid, fragment, changed, remove)
         if not self._save_snapshot(uid):
             return False
         for item in self._blocks(uid):
