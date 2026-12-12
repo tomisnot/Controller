@@ -62,6 +62,228 @@ class EntryTest(unittest.TestCase):
         block.shutdown()
         block.deleteLater()
 
+    def test_an_slm_panel_commit_asks_the_host_to_write_the_snapshot(self):
+        from types import SimpleNamespace
+        from ctrl.frontends.slm import SlmBlock
+        block = SlmBlock({"id": "slm", "label": "SLM", "kind": "complex"})
+        block.host = SimpleNamespace(
+            registry=SimpleNamespace(submit_changes=lambda *args, **kwargs: {"values": {}}))
+        commits = []
+        block.commitRequested.connect(commits.append)
+        block._watch_commits()
+        block.host.registry.submit_changes({"主控页.Tiny.gain": 1.5}, True, "user")
+        self.assertEqual(commits, ["slm"])
+        block.deleteLater()
+
+    def test_slm_lights_compare_widget_values_with_the_snapshot(self):
+        from types import SimpleNamespace
+        from ctrl.frontends.slm import SlmBlock
+        field = QtWidgets.QLineEdit("1.5")
+        binding = SimpleNamespace(spec=SimpleNamespace(type=float, unit="V"),
+                                  read=lambda: field.text(),
+                                  stage_write=lambda value: None, widget=field)
+
+        painted = []
+
+        class Registry:
+            _bindings = {"g.S.gain": binding}
+            _committed = {"g.S.gain": 1.0}
+
+            def wired(self):
+                return ["g.S.gain"]
+
+            def committed(self):
+                return dict(self._committed)
+
+            @staticmethod
+            def _values_differ(old, new):
+                try:
+                    return float(old) != float(new)
+                except (TypeError, ValueError):
+                    return old != new
+
+            @staticmethod
+            def _coerce(spec, value):
+                return float(value)
+
+            def paint(self, name, state, text=""):
+                painted.append((name, state, text))
+
+        block = SlmBlock({"id": "slm", "label": "SLM", "kind": "complex"})
+        block.host = SimpleNamespace(registry=Registry())
+        self.assertEqual(block.status_keys(), ("g.S.gain",))
+        self.assertEqual(block.dirty_keys({"params": {"g.S.gain": 1.0}}), ("g.S.gain",))
+        self.assertEqual(block.dirty_keys({"params": {"g.S.gain": 1.5}}), ())
+        block.set_status("slm", "g.S.gain", "dirty", "有未提交修改")
+        block.set_status("slm", "g.S.gain", "compiled", "已写入快照")
+        self.assertEqual(painted, [("g.S.gain", "dirty", "有未提交修改"),
+                                   ("g.S.gain", "compiled", "已写入快照")])
+        self.assertEqual(block.snapshot_fragment({})["params"], {"g.S.gain": 1.5})
+        self.assertNotIn("link", block.snapshot_fragment({}))
+        block.deleteLater()
+
+    def test_slm_link_config_is_a_file_outside_the_snapshot(self):
+        from ctrl.frontends import slm_link
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "link.json"
+            slm_link.write_link("10.0.0.7", 1234, path)
+            self.assertEqual(slm_link.read_link(path), {"host": "10.0.0.7", "port": 1234})
+            path.write_text("{", encoding="utf-8")
+            self.assertEqual(slm_link.read_link(path),
+                             {"host": slm_link.DEFAULT_HOST, "port": slm_link.DEFAULT_PORT})
+            with self.assertRaises(ValueError):
+                slm_link.write_link("", 7600, path)
+
+    def test_slm_pick_slot_speaks_the_console_type_vocabulary(self):
+        from types import SimpleNamespace
+        from ctrl.frontends.slm import SlmBlock
+        gain = QtWidgets.QLineEdit("1.5")
+        mode = QtWidgets.QLineEdit("single")
+        writable = SimpleNamespace(type=float, type_name="number", unit="V", desc="增益", writable=True)
+        readonly = SimpleNamespace(type=str, type_name="string", unit="", desc="模式", writable=False)
+
+        class Registry:
+            _bindings = {
+                "g.S.gain": SimpleNamespace(spec=writable, read=lambda: gain.text(),
+                                            stage_write=lambda value: None, widget=gain),
+                "g.S.mode": SimpleNamespace(spec=readonly, read=lambda: mode.text(),
+                                            stage_write=lambda value: None, widget=mode),
+            }
+            _committed = {"g.S.gain": 1.0, "g.S.mode": "single"}
+
+            @staticmethod
+            def _coerce(spec, value):
+                return float(value) if spec.type is float else str(value)
+
+        block = SlmBlock({"id": "slm", "label": "SLM", "kind": "complex"})
+        block.host = SimpleNamespace(registry=Registry())
+        self.assertEqual(tuple(block.pick_fields()), ("g.S.gain",))   # read-only is not offered
+        slot = block.pick_slot("g.S.gain")
+        self.assertEqual(slot["path"], "slm/params/g.S.gain")
+        self.assertEqual(slot["type"], "number")
+        self.assertEqual(slot["value"], 1.5)
+        self.assertEqual(slot["unit"], "V")
+        self.assertEqual(slot["label"], "增益")
+        block.deleteLater()
+
+    def test_slm_addresses_apply_to_params_and_reject_unknown_names(self):
+        from ctrl.frontends import slm_values
+        from ctrl.protocol import check
+        definitions = {"slm": {"values": "ctrl/frontends/slm_values.py"}}
+        devices = {"slm": {"params": {"g.S.gain": 1.0}}}
+        slm_values.apply(devices, "slm/params/g.S.gain", 2.0)
+        self.assertEqual(devices["slm"]["params"]["g.S.gain"], 2.0)
+        with self.assertRaises(ValueError):
+            slm_values.apply(devices, "slm/params/g.S.missing", 1.0)
+        with self.assertRaises(ValueError):
+            slm_values.apply(devices, "slm/link", 1.0)
+        fresh = {"slm": {"link": {"host": "127.0.0.1", "port": 7600}}}
+        slm_values.apply(fresh, "slm/params/g.S.gain", 3.0)   # no baseline yet: create it
+        self.assertEqual(fresh["slm"]["params"], {"g.S.gain": 3.0})
+        self.assertEqual(check(devices, [{"path": "slm/params/g.S.gain", "values": [2.0]}],
+                               definitions), [])
+        problems = check(devices, [{"path": "slm/params/g.S.missing", "values": [2.0]}],
+                         definitions)
+        self.assertEqual(problems[0][0], "slm/params/g.S.missing")
+        from ctrl.app import sequence as run_sequence
+        point = run_sequence.document(
+            {"devices": {"slm": {"params": {"g.S.gain": 1.0}}}},
+            {"slm/params/g.S.gain": 2.0}, definitions)
+        self.assertEqual(point["devices"]["slm"]["params"]["g.S.gain"], 2.0)
+
+
+    def test_waveform_task_declares_required_channels(self):
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''
+TASK = {
+  "schema_version": 1, "id": "pair", "version": "1", "name": "双通道",
+  "kind": "AWG",
+  "channels": [{"key": "I", "label": "I"}, {"key": "Q", "label": "Q"}],
+  "parameters": [{"key": "amp", "label": "幅度", "type": "number", "unit": "V", "default": 1.0}],
+}
+
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        self.assertEqual(task.channels, ("I", "Q"))
+        group = task.group_id(("1", "2"))
+        first = task.slice("1", {"amp": 2.0}, group)
+        second = task.slice("2", {"amp": 3.0}, group)
+        self.assertEqual(first["parameters"]["amp"], 2.0)
+        self.assertEqual(second["parameters"]["amp"], 3.0)
+        self.assertEqual(first["task"]["group"], second["task"]["group"])
+
+    def test_waveform_block_uses_driver_channels_and_one_task_group(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        spec = {"id": "awg_demo", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/frontends/waveform_awg.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            self.assertEqual(block.channels, ("1", "2"))
+            self.assertIn("1", block.channel_buttons)
+            source = '''
+TASK = {
+  "schema_version": 1, "id": "pair", "version": "1", "name": "双通道",
+  "kind": "AWG",
+  "channels": [{"key": "I"}, {"key": "Q"}],
+  "parameters": [{"key": "amp", "label": "幅度", "type": "number", "unit": "V", "default": 1.0}],
+}
+
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+            task = TaskDefinition(source)
+            group = task.group_id(("1", "2"))
+            block.load({"parameters": {
+                "1": {"target": {"definition": task.slice("1", {"amp": 2.0}, group)}},
+                "2": {"target": {"definition": task.slice("2", {"amp": 3.0}, group)}},
+            }, "view": "compact"})
+            fragment = block.snapshot_fragment({})
+            self.assertEqual(set(fragment["parameters"]), {"view", "1", "2"})
+            self.assertEqual(fragment["parameters"]["1"]["target"]["definition"]["parameters"]["amp"], 2.0)
+            self.assertEqual(fragment["parameters"]["2"]["target"]["definition"]["parameters"]["amp"], 3.0)
+            self.assertEqual(block._group_channels("1"), ["1", "2"])
+            self.assertEqual(block._empty_channels(), [])
+            self.assertEqual(block.channel_buttons, {})
+            self.assertEqual(len(block.group_cards), 1)
+            self.assertEqual(block._group_channels("2"), ["1", "2"])
+        finally:
+            block.shutdown()
+            block.deleteLater()
+
+
+
+    def test_waveform_task_adoption_maps_declared_channels_to_physical(self):
+        from ctrl.device_blocks import block_for
+        from ctrl.waveform_editor.tasks import TaskDefinition
+        source = '''TASK = {"schema_version":1,"id":"pair","version":"1","name":"双通道","kind":"AWG",
+"channels":[{"key":"I"},{"key":"Q"}],
+"parameters":[{"key":"amp","label":"幅度","type":"number","unit":"V","default":1.0}]}
+def build(parameters, profile):
+    return {"schema_version": 2}
+'''
+        task = TaskDefinition(source)
+        spec = {"id": "awg_adopt", "label": "AWG", "kind": "complex",
+                "frontend": "ctrl/frontends/waveform_awg.py",
+                "driver": "ctrl/device_manager/sim_awg_2ch.py"}
+        block = block_for(spec, None, None)
+        try:
+            block.selected_channels = {"1", "2"}
+            block._adopted({"definitions": {
+                "1": task.instance({"amp": 2.0}),
+                "2": task.instance({"amp": 3.0}),
+            }})
+            self.assertEqual(block._group_channels("1"), ["1", "2"])
+            self.assertEqual(block._definitions["1"]["parameters"]["amp"], 2.0)
+            self.assertEqual(block._definitions["2"]["parameters"]["amp"], 3.0)
+            self.assertEqual(block._definitions["1"]["task"]["channel"], "1")
+            self.assertEqual(block._definitions["2"]["task"]["channel"], "2")
+        finally:
+            block.shutdown()
+            block.deleteLater()
     def test_a_simple_device_is_a_parameter_block(self):
         spec = {"id": "dc", "label": "电源", "kind": "simple",
                 "parameters": {"voltage": {"label": "电压", "unit": "V"}}}
@@ -178,7 +400,6 @@ class EntryTest(unittest.TestCase):
         block = block_for(complex_spec(), None, None)
         block.set_view("full")
         self.assertFalse(block.editor.isHidden())
-        self.assertTrue(block.task_button.isHidden())
         self.assertEqual(block.default_size, (4, 4))
         block.shutdown()
         block.deleteLater()
@@ -188,7 +409,7 @@ class EntryTest(unittest.TestCase):
         block = block_for(complex_spec(), None, None)
         changed = []
         block.waveformModeChanged.connect(lambda uid, mode: changed.append((uid, mode)))
-        block.header_action().click()
+        block.full_button.click()
         self.assertEqual(block.mode, "full")
         self.assertEqual(changed, [("awg_1", "full")])
         self.assertEqual(block.default_size, (4, 4))

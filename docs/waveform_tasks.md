@@ -18,7 +18,7 @@
 
 `TASK` 必填字段：`schema_version: 1`、`id`、`version`、`name`、`kind`（AWG/VSG）和 `parameters` 列表。每个参数含 `key`、`label`、`type`、`default`，可选 `unit`、`description`、`minimum`、`maximum`。类型为 `number`、`integer`、`boolean`、`enum`；枚举另外声明字符串列表 `choices`。默认值和输入值必须符合声明，不接受未知参数。
 
-参数值使用声明的显示单位，例如 MHz、µs；任务代码负责转换为通用生成器的 SI 单位。`profile` 是编辑器传给任务的一小组边界：`kind`、`unit`、`amplitude_limit`、`max_sample_rate`、`max_samples`。它们来自编辑器自己的守卫常量，不是注册表项；真实上限由驱动在编译时判定。`build` 返回现有 `schema_version=2` 波形定义，可以是配方，也可以是脚本。任意内部公式、固定系数和跨参数约束写在该函数中；约束失败应抛出带说明的 ValueError。返回值继续通过通用引擎的硬件范围校验。
+参数值使用声明的显示单位，例如 MHz、µs；任务代码负责转换为通用生成器的 SI 单位。`profile` 是编辑器传给任务的一小组边界：`kind`、`unit`、`channel`、`amplitude_limit`、`max_sample_rate`、`max_samples`；多通道任务按每个物理通道分别生成，`channel` 告诉任务当前块对应哪个通道。它们来自编辑器自己的守卫常量，不是注册表项；真实上限由驱动在编译时判定。`build` 返回现有 `schema_version=2` 波形定义，可以是配方，也可以是脚本。任意内部公式、固定系数和跨参数约束写在该函数中；约束失败应抛出带说明的 ValueError。返回值继续通过通用引擎的硬件范围校验。
 
 可直接参考 `examples/waveform_tasks/aom_tone.py` 与 `corrected_gaussian.py`。前者公开频率和电压幅度，后者公开峰值和宽度；高阶系数保留在代码内。它们用于演示，并非实验室校准数据。AOM 示例假设能使用所需采样率，真实设备的离散时钟及循环播放约束仍需宿主适配。
 
@@ -34,9 +34,9 @@ block.adopted.connect(on_adopted)
 # 宿主卸载时调用 block.shutdown()
 ```
 
-也可传入 `session=TaskSession(profile)`，由宿主持有会话。借用会话的视图 shutdown 只解除自身连接；会话所有者负责最终 shutdown。会话是真值，控件呈现草稿与状态。参数编辑使旧结果失效；仅当前修订生成成功后可采用、预览或展开。`adopted` 包含 definition、result、revision，由宿主决定如何提交实验或下发设备。
+也可传入 `session=TaskSession(profile)`，由宿主持有会话。借用会话的视图 shutdown 只解除自身连接；会话所有者负责最终 shutdown。会话是真值，控件呈现草稿与状态。参数编辑使旧结果失效；仅当前修订生成成功后可采用、预览或展开。`adopted` 单通道包含 definition、result、revision；多通道包含 definitions、results、revision，由宿主决定如何提交实验或下发设备。
 
-完整工作台使用 `WaveformEditor.load_task_file(path)` 自动进入第四个视图。通用和专用草稿分别保留。“展开到通用工作台”使用当前已生成的 v2 定义并附上任务来源；后续通用编辑不会反向改变专用任务。
+完整工作台使用 `WaveformEditor.load_task_file(path)` 自动进入第四个视图。专用页镜像前端任务卡：每个前端任务显示一个参数块，块内按该任务的物理通道列出各自参数；新任务使用前端已选中的空通道，只生成一个块，不再让用户选通道。采用时按通道提交 schema-3 切片。通用和专用草稿分别保留。“展开到通用工作台”使用当前已生成的 v2 定义并附上任务来源；后续通用编辑不会反向改变专用任务。
 
 ## 任务选择
 

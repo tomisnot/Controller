@@ -16,9 +16,10 @@ class TaskSession(QtCore.QObject):
     ready = QtCore.pyqtSignal(object)
     failed = QtCore.pyqtSignal(str)
 
-    def __init__(self, kind="AWG", parent=None):
+    def __init__(self, kind="AWG", parent=None, channel=None):
         super().__init__(parent)
         self.kind = kind
+        self.channel = channel
         self.task = None
         self.parameters = {}
         self.revision = 0
@@ -35,7 +36,10 @@ class TaskSession(QtCore.QObject):
 
     def set_source(self, source, parameters=None):
         task = TaskDefinition(source)
-        instance = validate_instance(task.instance(parameters), self.kind)
+        instance = task.instance(parameters)
+        if self.channel is not None:
+            instance["task"]["channel"] = str(self.channel)
+        instance = validate_instance(instance, self.kind)
         self.task = task
         self.parameters = instance["parameters"]
         self._touch()
@@ -43,7 +47,10 @@ class TaskSession(QtCore.QObject):
     def set_parameters(self, parameters):
         if self.task is None:
             raise ValueError("请先加载任务定义")
-        self.parameters = self.task.validate_parameters(parameters)
+        values = self.task.validate_parameters(parameters)
+        if values == self.parameters:
+            return
+        self.parameters = values
         self._touch()
 
     def invalidate(self, message):
@@ -62,6 +69,8 @@ class TaskSession(QtCore.QObject):
         if self.task is None or self.draft_error:
             raise ValueError(self.draft_error or "请先加载任务定义")
         instance = self.task.instance(self.parameters)
+        if self.channel is not None:
+            instance["task"]["channel"] = str(self.channel)
         if self.result_revision == self.revision and self.resolved is not None:
             instance["resolved"] = deepcopy(self.resolved)
         return instance

@@ -30,9 +30,10 @@ def unit_of(kind):
     return "V" if kind == "AWG" else "FS"
 
 
-def task_profile(kind):
+def task_profile(kind, channel=None):
     """What a task's build(parameters, profile) receives."""
-    return {"kind": kind, "unit": unit_of(kind), "amplitude_limit": limits.AMPLITUDE_LIMIT,
+    return {"kind": kind, "unit": unit_of(kind), "channel": channel,
+            "amplitude_limit": limits.AMPLITUDE_LIMIT,
             "max_sample_rate": limits.MAX_SAMPLE_RATE, "max_samples": limits.MAX_SAMPLES}
 
 

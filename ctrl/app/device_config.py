@@ -174,7 +174,8 @@ class DeviceCanvas(QtWidgets.QWidget):
         for uid, device in devices.items():
             if uid in self.place:
                 continue
-            w, h = block_size(device)
+            cell = self.cells.get(uid)
+            w, h = block_size(device, getattr(cell, "body", None))
             for page in range(self.pages() + 1):
                 found = self._find_free(page, w, h)
                 if found:

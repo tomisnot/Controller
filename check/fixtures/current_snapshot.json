@@ -69,7 +69,10 @@
     },
     "awg": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -90,9 +93,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -730,7 +730,10 @@
     },
     "dg_d": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -751,9 +754,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -827,7 +827,10 @@
     },
     "do_image": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -848,9 +851,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -864,7 +864,10 @@
     },
     "do_mot_aom": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -885,9 +888,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -901,7 +901,10 @@
     },
     "do_op": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -922,15 +925,15 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
     "do_pump": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -951,15 +954,15 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
     "do_push": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -980,15 +983,15 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
     "do_raman_push": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1009,9 +1012,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -1025,7 +1025,10 @@
     },
     "do_raman_repump": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1046,9 +1049,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -1078,7 +1078,10 @@
     },
     "do_repump": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1099,15 +1102,15 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
     "do_ryd_blue": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1128,15 +1131,15 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
     "do_ryd_red": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1157,9 +1160,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -1197,7 +1197,10 @@
     },
     "do_tweezer": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1218,9 +1221,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
@@ -1395,7 +1395,10 @@
     },
     "ps_d": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1416,15 +1419,15 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },
     "ps_e": {
       "parameters": {
-        "Y": {
+        "view": {
+          "target": "compact"
+        },
+        "1": {
           "target": {
             "definition": {
               "kind": "AWG",
@@ -1445,9 +1448,6 @@
             },
             "unit": "V"
           }
-        },
-        "view": {
-          "target": "compact"
         }
       }
     },

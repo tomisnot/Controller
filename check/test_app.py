@@ -104,7 +104,7 @@ class ConsoleTests(unittest.TestCase):
 
         awg = cells["awg"].body
         self.assertEqual(window.config.canvas.cells["vsg"].body.mode, "full")
-        awg.header_button.click()
+        awg.full_button.click()
         self.assertEqual(window.config.canvas.cells["awg"].body.mode, "full")
         awg.editor.load_task_file(ROOT / "data/waveform_tasks/aom_tone.py")
         self.assertEqual(awg.session.task.meta["id"], "aom.tone")
@@ -131,7 +131,7 @@ class ConsoleTests(unittest.TestCase):
             float(stored["devices"]["dc"]["parameters"]["limit"]["target"]), 0.05)
         self.assertEqual(window.snapshot.status("dc", "voltage")[0], "compiled")
         self.assertIn("#e7f5ee", cells["dc"].body.fields["voltage"].styleSheet())
-        wave = stored["devices"]["awg"]["parameters"]["Y"]["target"]
+        wave = stored["devices"]["awg"]["parameters"]["1"]["target"]
         self.assertNotIn("sample_rate_hz", wave)
         self.assertNotIn("count", wave)
         self.assertEqual(stored["devices"]["awg"]["parameters"]["view"]["target"], "full")
@@ -182,10 +182,10 @@ class ConsoleTests(unittest.TestCase):
         QtTest.QTest.mouseClick(awg.fields["frequency_mhz"], Core.Qt.LeftButton)
         window.end_pick()
         slot = window.plan.variables[-1]
-        self.assertEqual(slot["path"], "awg/waveform[Y].frequency_mhz")
+        self.assertEqual(slot["path"], "awg/waveform[1].frequency_mhz")
         self.assertEqual(slot["kind"], "waveform.task_param")
         self.assertEqual(len(window.tasks.rows), 1)
-        self.assertEqual(window.tasks.rows[0].path, "awg/waveform[Y].frequency_mhz")
+        self.assertEqual(window.tasks.rows[0].path, "awg/waveform[1].frequency_mhz")
         self.assertIsNotNone(getattr(awg.fields["frequency_mhz"], "_pick_glow", None))
 
     def test_selected_variables_stay_marked_and_appear_in_the_table(self):
@@ -243,7 +243,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(axis["values"], [80.0, 85.0])
         spec = window.submission_spec()
         self.assertEqual(spec["plan"]["axes"][0],
-                         {"path": "awg/waveform[Y].frequency_mhz", "values": [80.0, 85.0]})
+                         {"path": "awg/waveform[1].frequency_mhz", "values": [80.0, 85.0]})
 
         window.runs._run(submit=True)
         self.until(lambda: window.runs.state.text().startswith("编排 1/"))
@@ -252,7 +252,7 @@ class ConsoleTests(unittest.TestCase):
         folders = list((window.snapshot.path.parent / "sequences").iterdir())
         self.assertEqual(len(folders), 1)
         first = json.loads((folders[0] / "point-0001.json").read_text(encoding="utf-8"))
-        target = first["devices"]["awg"]["parameters"]["Y"]["target"]
+        target = first["devices"]["awg"]["parameters"]["1"]["target"]
         self.assertAlmostEqual(float(target["definition"]["parameters"]["frequency_mhz"]), 80.0)
         self.assertNotIn("resolved", target["definition"])
 
@@ -502,12 +502,12 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(awg.session.task.meta["id"], "aom.tone")
         self.assertEqual(list(awg.fields), ["frequency_mhz", "amplitude_v"])
         self.assertEqual(self.window.config.canvas.place["awg"], before)
-        self.assertEqual(self.window.snapshot.status("awg", "Y~frequency_mhz")[0], "neutral")
+        self.assertEqual(self.window.snapshot.status("awg", "1~frequency_mhz")[0], "neutral")
         awg.fields["frequency_mhz"].setText("90")
         awg.fields["frequency_mhz"].textEdited.emit("90")
-        self.assertIn("Y~frequency_mhz", awg.dirty_keys(self.window.snapshot.devices["awg"]))
+        self.assertIn("1~frequency_mhz", awg.dirty_keys(self.window.snapshot.devices["awg"]))
         self.assertIn("#fff3cf", awg.fields["frequency_mhz"].styleSheet())
-        definition = self.window.snapshot.devices["awg"]["parameters"]["Y"]["target"]["definition"]
+        definition = self.window.snapshot.devices["awg"]["parameters"]["1"]["target"]["definition"]
         self.assertEqual(definition["parameters"]["frequency_mhz"], 80.0)
 
     def test_file_submission_and_management_edits_keep_the_grid_and_experiment_in_sync(self):

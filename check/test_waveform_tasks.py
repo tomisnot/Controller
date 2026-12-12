@@ -169,6 +169,22 @@ class TaskGuiTests(unittest.TestCase):
         widget.shutdown()
         self.generate(session)  # removing a borrowed view does not kill its session
 
+
+    def test_specialized_multi_channel_builds_a_block_per_channel(self):
+        source = '''TASK = {"schema_version":1,"id":"test.pair","version":"1","name":"Pair","kind":"AWG",
+"channels":[{"key":"I"},{"key":"Q"}],
+"parameters":[{"key":"amp","label":"幅度","type":"number","default":1.0}]}
+def build(parameters, profile):
+    from ctrl.waveform_editor.recipe import preset
+    return preset("AWG")
+'''
+        widget = SpecializedWaveformEditor("AWG")
+        self.widgets.append(widget)
+        widget.set_task_source(source)
+        self.assertEqual(set(widget.fields_by_channel), {"I", "Q"})
+        self.assertEqual([session.channel for session in widget.sessions.values()], ["I", "Q"])
+        self.assertEqual(widget.fields["amp"].text(), "1.0")
+
     def test_form_boolean_enum_integer_and_invalid_source_keeps_definition(self):
         source = '''TASK = {"schema_version":1,"id":"test.types","version":"1","name":"Types","kind":"AWG",
 "parameters":[{"key":"n","label":"次数","type":"integer","default":2,"minimum":1},
@@ -221,3 +237,4 @@ def build(parameters, profile):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "registry_revision": 9,
+  "registry_revision": 10,
   "categories": [
     "射频源",
     "AWG",
@@ -210,7 +210,7 @@
     {
       "id": "awg",
       "label": "Raman AWG",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {},
@@ -234,7 +234,7 @@
     {
       "id": "vsg",
       "label": "Rydberg VSG",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_vsg.py",
       "parameters": {},
       "actions": {},
       "channels": {},
@@ -301,32 +301,9 @@
     },
     {
       "id": "slm",
-      "label": "光阱 SLM",
+      "label": "SLM 空间光调制器",
       "driver": "",
-      "parameters": {
-        "phase": {
-          "label": "相位深度",
-          "kind": "number",
-          "unit": "rad",
-          "minimum": 0,
-          "maximum": 6.284,
-          "choices": [],
-          "readable": true,
-          "writable": false,
-          "max_items": 4096
-        },
-        "spots": {
-          "label": "光阱数量",
-          "kind": "number",
-          "unit": "",
-          "minimum": 1,
-          "maximum": 100,
-          "choices": [],
-          "readable": true,
-          "writable": false,
-          "max_items": 4096
-        }
-      },
+      "parameters": {},
       "actions": {},
       "channels": {},
       "settings": {},
@@ -340,8 +317,10 @@
       },
       "resource_id": "",
       "category": "SLM",
-      "kind": "independent",
-      "status_source": null
+      "kind": "complex",
+      "status_source": null,
+      "frontend": "ctrl/frontends/slm.py",
+      "values": "ctrl/frontends/slm_values.py"
     },
     {
       "id": "dc",
@@ -880,7 +859,7 @@
     {
       "id": "do_mot_aom",
       "label": "MOT AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -909,7 +888,7 @@
     {
       "id": "do_pump",
       "label": "泵浦 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -938,7 +917,7 @@
     {
       "id": "do_repump",
       "label": "回泵 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -967,7 +946,7 @@
     {
       "id": "do_push",
       "label": "推离 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -996,7 +975,7 @@
     {
       "id": "do_op",
       "label": "光泵浦 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1025,7 +1004,7 @@
     {
       "id": "do_image",
       "label": "成像 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1093,7 +1072,7 @@
     {
       "id": "do_raman_repump",
       "label": "拉曼 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1289,7 +1268,7 @@
     {
       "id": "do_tweezer",
       "label": "镊子 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1357,7 +1336,7 @@
     {
       "id": "do_raman_push",
       "label": "拉曼推离 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1425,7 +1404,7 @@
     {
       "id": "do_ryd_red",
       "label": "里德堡红 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -1454,7 +1433,7 @@
     {
       "id": "do_ryd_blue",
       "label": "里德堡蓝 AOM",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -2133,7 +2112,7 @@
     {
       "id": "dg_d",
       "label": "Switch_rf_AOM_420",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -2435,7 +2414,7 @@
     {
       "id": "ps_d",
       "label": "AOM 1013",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
@@ -2464,7 +2443,7 @@
     {
       "id": "ps_e",
       "label": "AOM traps",
-      "driver": "ctrl/device_manager/sim.py",
+      "driver": "ctrl/device_manager/sim_awg_2ch.py",
       "parameters": {},
       "actions": {},
       "channels": {
